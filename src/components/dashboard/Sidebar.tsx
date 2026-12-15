@@ -29,6 +29,8 @@ import {
   Check,
   QrCode,
   Award,
+  Film,
+  Crown,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES, getRelevantModulesForVertical } from "../../services/businessConfig";
@@ -55,6 +57,8 @@ export type DashboardTab =
   | "offers"
   | "stamp_card"
   | "counter_hub"
+  | "reel_finder"
+  | "vip_club"
   | "analytics"
   | "modules"
   | "payments"
@@ -155,28 +159,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
     icon: React.ElementType;
     badge?: string;
     visible: boolean;
+    section?: "core" | "growth" | "system";
   }[] = isCreator
     ? [
-        { id: "overview", label: "Overview", icon: LayoutDashboard, visible: true },
-        { id: "share", label: "Profile Link & QR", icon: Share2, badge: "Public", visible: true },
-        { id: "modules", label: "Creator Modules", icon: Layers, badge: "Modules", visible: true },
-        { id: "portfolio", label: "Portfolio", icon: Briefcase, badge: "Showcase", visible: isCreatorModuleEnabled(business, 'portfolio') },
-        { id: "biolink", label: "Bio Link", icon: Link, badge: "@link", visible: isCreatorModuleEnabled(business, 'universal_links') },
-        { id: "catalog", label: "Digital Products", icon: ShoppingBag, visible: isCreatorModuleEnabled(business, 'digital_products') },
-        { id: "orders", label: "Digital Sales", icon: Package, visible: isCreatorModuleEnabled(business, 'digital_products') },
-        { id: "bookings", label: "1:1 Consultations", icon: CalendarCheck, visible: isCreatorModuleEnabled(business, 'booking_appointments') },
-        { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isCreatorModuleEnabled(business, 'custom_quotes') },
-        { id: "events", label: "Events & Workshops", icon: Ticket, visible: isCreatorModuleEnabled(business, 'events_tickets') },
-        { id: "offers", label: "Offers & Passes", icon: Tag, badge: "QR", visible: true },
-        { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: true },
-        { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: true },
-        { id: "customers", label: "VIP Leads & CRM", icon: Users, visible: true },
-        { id: "reviews", label: "Reviews", icon: Star, visible: isCreatorModuleEnabled(business, 'reviews') },
-        { id: "recommendations", label: "Recommendations", icon: Tag, visible: isCreatorModuleEnabled(business, 'affiliate_products') },
-        { id: "analytics", label: "Traffic & Sales", icon: BarChart3, visible: true },
-        { id: "payments", label: "Payments", icon: CreditCard, visible: true },
-        { id: "notifications", label: "Activity", icon: Bell, visible: true },
-        { id: "settings", label: "Creator Profile", icon: Settings, visible: true },
+        { id: "overview", label: "Overview", icon: LayoutDashboard, visible: true, section: "core" },
+        { id: "share", label: "Profile Link & QR", icon: Share2, badge: "Public", visible: true, section: "core" },
+        { id: "modules", label: "Creator Modules", icon: Layers, badge: "Modules", visible: true, section: "core" },
+        { id: "portfolio", label: "Portfolio", icon: Briefcase, badge: "Showcase", visible: isCreatorModuleEnabled(business, 'portfolio'), section: "core" },
+        { id: "biolink", label: "Bio Link", icon: Link, badge: "@link", visible: isCreatorModuleEnabled(business, 'universal_links'), section: "core" },
+        { id: "catalog", label: "Digital Products", icon: ShoppingBag, visible: isCreatorModuleEnabled(business, 'digital_products'), section: "core" },
+        { id: "orders", label: "Digital Sales", icon: Package, visible: isCreatorModuleEnabled(business, 'digital_products'), section: "core" },
+        { id: "bookings", label: "1:1 Consultations", icon: CalendarCheck, visible: isCreatorModuleEnabled(business, 'booking_appointments'), section: "core" },
+        { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isCreatorModuleEnabled(business, 'custom_quotes'), section: "core" },
+        { id: "events", label: "Events & Workshops", icon: Ticket, visible: isCreatorModuleEnabled(business, 'events_tickets'), section: "core" },
+        { id: "recommendations", label: "Recommendations", icon: Tag, visible: isCreatorModuleEnabled(business, 'affiliate_products'), section: "core" },
+        { id: "customers", label: "Unified CRM & Leads", icon: Users, visible: true, section: "core" },
+        // Growth & QR Modules (toggle-aware, standalone URLs)
+        { id: "offers", label: "Offers & Passes", icon: Tag, badge: "QR", visible: modules?.offers !== false, section: "growth" },
+        { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: modules?.stamp_card !== false, section: "growth" },
+        { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: modules?.counter_hub !== false, section: "growth" },
+        { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: modules?.reel_finder !== false, section: "growth" },
+        { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: modules?.vip_club !== false, section: "growth" },
+        { id: "reviews", label: "Reviews Hub", icon: Star, visible: isCreatorModuleEnabled(business, 'reviews') && modules?.reviews !== false, section: "growth" },
+        // System & Analytics
+        { id: "analytics", label: "Traffic & Sales", icon: BarChart3, visible: true, section: "system" },
+        { id: "payments", label: "Payments", icon: CreditCard, visible: true, section: "system" },
+        { id: "notifications", label: "Activity", icon: Bell, visible: true, section: "system" },
+        { id: "settings", label: "Creator Profile", icon: Settings, visible: true, section: "system" },
       ]
     : [
         {
@@ -184,6 +193,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: t("sidebar.dashboard"),
           icon: LayoutDashboard,
           visible: true,
+          section: "core",
         },
         {
           id: "share",
@@ -191,6 +201,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: Share2,
           badge: "QR & Link",
           visible: true,
+          section: "core",
         },
         {
           id: "catalog",
@@ -202,6 +213,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (relevantModules.has('menu') && !!modules?.menu) ||
             (relevantModules.has('rooms') && !!modules?.rooms) ||
             (relevantModules.has('vehicles') && !!modules?.vehicles),
+          section: "core",
         },
         {
           id: "categories",
@@ -213,6 +225,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (relevantModules.has('menu') && !!modules?.menu) ||
             (relevantModules.has('rooms') && !!modules?.rooms) ||
             (relevantModules.has('vehicles') && !!modules?.vehicles),
+          section: "core",
         },
         {
           id: "orders",
@@ -225,6 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (relevantModules.has('products') && !!modules?.products) ||
             (relevantModules.has('table_delivery') && !!modules?.table_delivery) ||
             (relevantModules.has('inquiries') && !!modules?.inquiries),
+          section: "core",
         },
         {
           id: "bookings",
@@ -234,70 +248,104 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (relevantModules.has('booking_appointments') && !!modules?.booking_appointments) ||
             (relevantModules.has('stay_booking') && !!modules?.stay_booking) ||
             (relevantModules.has('rental_booking') && !!modules?.rental_booking),
+          section: "core",
         },
         {
           id: "customers",
           label: t("sidebar.customers"),
           icon: Users,
           visible: true,
+          section: "core",
         },
-        {
-          id: "reviews",
-          label: t("sidebar.reviews"),
-          icon: Star,
-          visible: relevantModules.has('reviews') && !!modules?.reviews,
-        },
+        // Growth & QR Modules (standalone, toggle-aware)
         {
           id: "offers",
           label: t("sidebar.offers"),
           icon: Tag,
-          visible: relevantModules.has('offers') && !!modules?.offers,
+          badge: "QR",
+          visible: modules?.offers !== false,
+          section: "growth",
         },
         {
           id: "stamp_card",
           label: "Stamp Card",
           icon: Award,
           badge: "Loyalty",
-          visible: true,
+          visible: modules?.stamp_card !== false,
+          section: "growth",
         },
         {
           id: "counter_hub",
           label: "Counter Hub",
           icon: QrCode,
           badge: "1-Scan",
-          visible: true,
+          visible: modules?.counter_hub !== false,
+          section: "growth",
         },
+        {
+          id: "reel_finder",
+          label: "Reel Finder",
+          icon: Film,
+          badge: "#Code",
+          visible: modules?.reel_finder !== false,
+          section: "growth",
+        },
+        {
+          id: "vip_club",
+          label: "VIP Club",
+          icon: Crown,
+          badge: "VIP",
+          visible: modules?.vip_club !== false,
+          section: "growth",
+        },
+        {
+          id: "reviews",
+          label: t("sidebar.reviews"),
+          icon: Star,
+          visible: modules?.reviews !== false,
+          section: "growth",
+        },
+        // System & Analytics
         {
           id: "analytics",
           label: t("sidebar.analytics"),
           icon: BarChart3,
           visible: true,
+          section: "system",
         },
         {
           id: "modules",
           label: t("sidebar.modules"),
           icon: Sliders,
           visible: true,
+          section: "system",
         },
         {
           id: "payments",
           label: t("sidebar.payments"),
           icon: CreditCard,
           visible: true,
+          section: "system",
         },
         {
           id: "notifications",
           label: t("sidebar.notifications"),
           icon: Bell,
           visible: true,
+          section: "system",
         },
         {
           id: "settings",
           label: t("sidebar.settings"),
           icon: Settings,
           visible: true,
+          section: "system",
         },
       ];
+
+  const coreNavItems = navItems.filter((item) => item.visible && item.section === "core");
+  const growthNavItems = navItems.filter((item) => item.visible && item.section === "growth");
+  const systemNavItems = navItems.filter((item) => item.visible && item.section === "system");
 
   return (
     <>
@@ -430,46 +478,57 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {/* Navigation Links - Scrolls smoothly in available space */}
-          <div className="flex-1 min-h-0 px-3 py-2 space-y-1 overflow-y-auto">
-            {navItems
-              .filter((item) => item.visible)
-              .map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      onClose();
-                    }}
-                    className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
-                      isActive
-                        ? "bg-[var(--g100)] text-[var(--g700)] font-bold shadow-[var(--shadow-xs)]"
-                        : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center transition-colors ${
+          {/* Navigation Links - Grouped into Core Workspace, Growth & QR Modules, and System */}
+          <div className="flex-1 min-h-0 px-3 py-2 space-y-3 overflow-y-auto">
+            {[
+              { title: "Core Workspace", items: coreNavItems },
+              { title: "Growth & QR Modules", items: growthNavItems },
+              { title: "Analytics & Settings", items: systemNavItems },
+            ]
+              .filter((group) => group.items.length > 0)
+              .map((group) => (
+                <div key={group.title} className="space-y-1">
+                  <div className="px-3 pt-1 pb-0.5 text-[10px] font-black uppercase tracking-widest text-[var(--t3)]">
+                    {group.title}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          onClose();
+                        }}
+                        className={`w-full touch-target-accessible min-h-[42px] flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
                           isActive
-                            ? "bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]"
-                            : "bg-[var(--bg)] text-[var(--t3)] group-hover:bg-[var(--card)]"
+                            ? "bg-[var(--g100)] text-[var(--g700)] font-bold shadow-[var(--shadow-xs)]"
+                            : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)]"
                         }`}
                       >
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <span>{item.label}</span>
-                    </div>
-                    {item.badge && (
-                      <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-[var(--r4)] bg-[var(--g100)] text-[var(--g700)]">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center transition-colors ${
+                              isActive
+                                ? "bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]"
+                                : "bg-[var(--bg)] text-[var(--t3)] group-hover:bg-[var(--card)]"
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <span>{item.label}</span>
+                        </div>
+                        {item.badge && (
+                          <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-[var(--r4)] bg-[var(--g100)] text-[var(--g700)]">
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
           </div>
 
         {/* Footer Actions - Fixed at bottom, NEVER pushed off-screen or overlapped */}

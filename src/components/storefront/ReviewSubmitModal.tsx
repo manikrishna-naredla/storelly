@@ -261,6 +261,7 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
 
       await submitPublicMediaReview({
         businessId: business.id,
+        ownerId: business.ownerId,
         pageSlug: business.slug,
         autoApprove: business.autoApproveReviews === true,
         customerName: customerName.trim(),

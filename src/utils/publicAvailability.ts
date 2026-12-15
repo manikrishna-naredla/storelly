@@ -283,6 +283,61 @@ export function evaluatePublicAvailability(
         business,
       };
     }
+  } else if (targetView === 'offers') {
+    const isOffersEnabled = modules.offers !== false && modules.offers_promotions !== false;
+    if (!isOffersEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Offers & Gift Passes Paused',
+        message: `Exclusive offers and counter gift passes for ${business.name} are currently paused.`,
+        business,
+      };
+    }
+  } else if (targetView === 'reels') {
+    const isReelsEnabled = modules.reel_finder !== false;
+    if (!isReelsEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Reel Code Finder Paused',
+        message: `The Reel Code finder for ${business.name} is currently paused.`,
+        business,
+      };
+    }
+  } else if (targetView === 'vip') {
+    const isVipEnabled = modules.vip_club !== false;
+    if (!isVipEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'VIP Offer Club Paused',
+        message: `The VIP Offer Club for ${business.name} is currently paused.`,
+        business,
+      };
+    }
+  } else if (targetView === 'stamp') {
+    const isStampEnabled = modules.stamp_card !== false;
+    if (!isStampEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Digital Stamp Card Paused',
+        message: `The Digital Loyalty Stamp Card for ${business.name} is currently paused.`,
+        business,
+      };
+    }
+  } else if (targetView === 'hub') {
+    const isHubEnabled = modules.counter_hub !== false;
+    if (!isHubEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Smart Counter Hub Paused',
+        message: `The 1-Scan Smart Counter Hub for ${business.name} is currently paused.`,
+        business,
+      };
+    }
   } else if (targetView === 'card') {
     const isCardEnabled = business.trustCardSettings?.enabled !== false;
     if (!isCardEnabled && !isExplicitOwnerPreview) {

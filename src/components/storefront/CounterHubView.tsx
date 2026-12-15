@@ -26,6 +26,8 @@ import {
 } from '../../services/counterModulesService';
 import { OffersPassGrid } from './OffersPassGrid';
 import { ReviewSubmitModal } from './ReviewSubmitModal';
+import { useGrowthModuleAnalytics } from '../../hooks/useModuleAnalytics';
+import { PublicModuleUnavailableView } from '../common/PublicModuleUnavailableView';
 
 interface CounterHubViewProps {
   business: BusinessProfile;
@@ -38,6 +40,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [reviewSubmittedNotice, setReviewSubmittedNotice] = useState(false);
+  const { trackAction } = useGrowthModuleAnalytics(business.id, 'counter_hub');
 
   useEffect(() => {
     let active = true;
@@ -79,24 +82,12 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
 
   if (!hub || !hub.isEnabled) {
     return (
-      <div className="min-h-screen bg-[#F6FAF7] flex items-center justify-center p-5">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#F6FAF7] text-[#14532D] flex items-center justify-center mx-auto">
-            <QrCode className="w-7 h-7" />
-          </div>
-          <h1 className="text-xl font-extrabold text-[#0F172A]">{business.name}</h1>
-          <p className="text-sm text-slate-600">
-            This Smart Counter Hub is currently paused. Visit our main storefront to browse products and offers.
-          </p>
-          <a
-            href={`/${business.slug}`}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#166534]"
-          >
-            <Store className="w-4 h-4" />
-            Visit {business.name}
-          </a>
-        </div>
-      </div>
+      <PublicModuleUnavailableView
+        business={business}
+        moduleType="hub"
+        title="Smart Counter Hub Paused"
+        message={`The 1-Scan Smart Counter Hub for ${business.name} is currently paused.`}
+      />
     );
   }
 
@@ -183,6 +174,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
           <section>
             <a
               href={`/${business.slug}/stamp`}
+              onClick={() => trackAction('hub_open_stamp_card')}
               className="block bg-[#14532D] text-white rounded-3xl p-5 shadow-sm hover:bg-[#166534] transition-colors"
             >
               <div className="flex items-center justify-between gap-4">
@@ -219,6 +211,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
               href={safeWhatsappGroupUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackAction('hub_join_whatsapp_group')}
               className="flex items-center justify-between gap-3 bg-white border-2 border-[#14532D]/25 rounded-3xl p-4 sm:p-5 shadow-xs hover:border-[#14532D] transition-colors"
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -334,6 +327,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
                   href={safeGoogleReviewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackAction('hub_google_review_click')}
                   className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#F6FAF7] border border-[#14532D]/25 text-[#14532D] text-sm font-bold hover:bg-emerald-50 transition-colors"
                 >
                   <Star className="w-4 h-4" />
@@ -344,7 +338,10 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
               {hub.voiceReview.enabled && (
                 <button
                   type="button"
-                  onClick={() => setIsReviewModalOpen(true)}
+                  onClick={() => {
+                    trackAction('hub_open_voice_review');
+                    setIsReviewModalOpen(true);
+                  }}
                   className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#166534] transition-colors cursor-pointer"
                 >
                   <Mic className="w-4 h-4" />

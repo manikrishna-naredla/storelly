@@ -22,6 +22,7 @@ import {
   LayoutGrid,
   GalleryHorizontalEnd,
   BadgeCheck,
+  ExternalLink,
 } from 'lucide-react';
 import { BusinessProfile, Review } from '../../types';
 import {
@@ -246,8 +247,9 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     return base.sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0));
   }, [reviews, statusFilter]);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://storelly.in';
   const embedBrandSlug = business.slug || business.id;
+  const standaloneReviewsUrl = `${origin}/${embedBrandSlug}/reviews`;
   const embedSnippet = `<script src="${origin}/widget.js" data-brand="${embedBrandSlug}" data-theme="${embedStyle}" async></script>`;
 
   const handleCopyEmbed = () => {
@@ -327,6 +329,44 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
           >
             <Plus className="w-4 h-4" />
             <span>Add Manual</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Standalone Reviews Public URL Bar */}
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-[#F6FAF7] border border-[#14532D]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0 text-xs">
+          <span className="font-extrabold text-[#0F172A] shrink-0">Standalone Reviews URL:</span>
+          <span className="font-mono font-semibold text-[#14532D] truncate">{standaloneReviewsUrl}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(standaloneReviewsUrl);
+              showToast('Standalone Reviews URL copied!');
+            }}
+            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5 text-[#14532D]" />
+            Copy URL
+          </button>
+          <a
+            href={standaloneReviewsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-[#14532D]" />
+            Open Live
+          </a>
+          <button
+            type="button"
+            onClick={() => setIsQrModalOpen(true)}
+            className="px-3 py-1.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            QR &amp; Standee
           </button>
         </div>
       </div>
@@ -777,10 +817,10 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
         <ModuleQrModal
           isOpen={isQrModalOpen}
           onClose={() => setIsQrModalOpen(false)}
-          title="Customer Reviews & Voice Feedback QR"
+          title="Customer Reviews & Voice Feedback"
           subtitle={`Let customers scan and leave a 5-star text, voice note, or video review for ${business.name}.`}
-          badge="Reviews & Social Proof"
-          url={getModuleDeepUrl(business, 'reviews')}
+          badge="Standalone Reviews Module"
+          url={standaloneReviewsUrl}
           businessName={business.name}
           logoUrl={business.logo || business.profileImage}
           accentColor="emerald"

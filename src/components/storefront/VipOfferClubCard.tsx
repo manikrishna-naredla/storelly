@@ -39,10 +39,12 @@ export const VipOfferClubCard: React.FC<VipOfferClubCardProps> = ({
       setIsSubmitting(true);
       const { alreadyJoined } = await joinVipClubLead({
         businessId: business.id,
+        ownerId: business.ownerId,
         pageSlug: business.slug,
         name: name.trim(),
         phone: phone.trim(),
         source: 'VIP Club',
+        sourceKey: 'vip_club',
       });
       setJoinedState(alreadyJoined ? 'already' : 'joined');
       setName('');

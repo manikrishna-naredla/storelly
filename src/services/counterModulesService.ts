@@ -15,7 +15,9 @@ import {
   isValid10DigitPhone,
   joinVipClubLead,
   normalizeIndianPhone,
+  upsertPageLead,
 } from './growthModulesService';
+import { trackEvent } from '../utils/analytics';
 
 // =========================================================================
 // TYPES — MODULE A: DIGITAL STAMP CARD
@@ -442,6 +444,7 @@ export async function listStampMembers(businessId: string): Promise<StampMember[
 
 export async function collectStampForMember(params: {
   businessId: string;
+  ownerId?: string;
   pageSlug?: string;
   name: string;
   phone: string;
@@ -558,10 +561,33 @@ export async function collectStampForMember(params: {
 
   joinVipClubLead({
     businessId: params.businessId,
+    ownerId: params.ownerId,
     pageSlug: params.pageSlug,
     name: trimmedName,
     phone: cleanPhone,
     source: 'Stamp Card',
+    sourceKey: 'stamp_card',
+  }).catch(() => {});
+
+  if (params.ownerId && params.pageSlug) {
+    upsertPageLead({
+      businessId: params.businessId,
+      ownerId: params.ownerId,
+      pageSlug: params.pageSlug,
+      phone: cleanPhone,
+      name: trimmedName,
+      source: 'stamp_card',
+      tags: reachedGoal ? ['Stamp Card', 'Reward Ready'] : ['Stamp Card'],
+      lastPassCode: reachedGoal ? rewardCode : undefined,
+      stampCount: updatedMember.stampCount,
+      totalRewardsRedeemed: updatedMember.totalRewardsRedeemed,
+    }).catch(() => {});
+  }
+
+  trackEvent(params.businessId, 'growth_module_action', {
+    moduleKey: 'stamp_card',
+    action: reachedGoal ? 'stamp_reward_unlocked' : 'collect_stamp',
+    stampCount: updatedMember.stampCount,
   }).catch(() => {});
 
   return {
@@ -573,7 +599,8 @@ export async function collectStampForMember(params: {
 
 export async function redeemAndResetStampMember(
   businessId: string,
-  rawPhone: string
+  rawPhone: string,
+  context?: { ownerId?: string; pageSlug?: string }
 ): Promise<StampMember> {
   const cleanPhone = normalizeIndianPhone(rawPhone);
   const existing = await getStampMember(businessId, cleanPhone);
@@ -590,6 +617,27 @@ export async function redeemAndResetStampMember(
   };
   const ref = doc(db, 'businesses', businessId, 'stamp_members', cleanPhone);
   await updateDoc(ref, patch);
+
+  if (context?.ownerId && context?.pageSlug) {
+    upsertPageLead({
+      businessId,
+      ownerId: context.ownerId,
+      pageSlug: context.pageSlug,
+      phone: cleanPhone,
+      name: existing.name,
+      source: 'stamp_card',
+      tags: ['Stamp Card', 'Reward Redeemed'],
+      stampCount: 0,
+      totalRewardsRedeemed: patch.totalRewardsRedeemed,
+    }).catch(() => {});
+  }
+
+  trackEvent(businessId, 'growth_module_redemption', {
+    moduleKey: 'stamp_card',
+    action: 'redeem_stamp_reward',
+    totalRewardsRedeemed: patch.totalRewardsRedeemed,
+  }).catch(() => {});
+
   return {
     ...existing,
     ...patch,

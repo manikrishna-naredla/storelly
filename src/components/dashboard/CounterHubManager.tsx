@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BusinessProfile } from '../../types';
+import { updateBusinessProfile } from '../../services/firebaseService';
 import {
   buildDefaultCounterHubSettings,
   CounterHubExtraLink,
@@ -33,9 +34,13 @@ import { ConfirmActionModal } from '../common/ConfirmActionModal';
 
 interface CounterHubManagerProps {
   business: BusinessProfile;
+  onBusinessUpdated?: (updated: BusinessProfile) => void;
 }
 
-export const CounterHubManager: React.FC<CounterHubManagerProps> = ({ business }) => {
+export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
+  business,
+  onBusinessUpdated,
+}) => {
   const [settings, setSettings] = useState<CounterHubSettings>(() =>
     buildDefaultCounterHubSettings(business)
   );
@@ -92,7 +97,7 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({ business }
 
   useEffect(() => {
     if (!isPrintModalOpen) return;
-    QRCode.toDataURL(publicHubUrl, {
+    QRCode.toDataURL(`${publicHubUrl}?src=qr`, {
       width: 380,
       margin: 2,
       color: { dark: '#14532D', light: '#FFFFFF' },
@@ -108,6 +113,9 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({ business }
       const saved = await saveCounterHubSettings(business.id, settings);
       setSettings(saved);
       setHasSavedDoc(true);
+      const nextModules = { ...(business.modules || {}), counter_hub: saved.isEnabled };
+      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast('1-Scan Smart Counter Hub saved!');
     } catch (err: any) {
       showToast(err?.message || 'Could not save Counter Hub settings.', 'error');
@@ -124,6 +132,9 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({ business }
       const saved = await saveCounterHubSettings(business.id, next);
       setSettings(saved);
       setHasSavedDoc(true);
+      const nextModules = { ...(business.modules || {}), counter_hub: saved.isEnabled };
+      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast(saved.isEnabled ? 'Smart Counter Hub is now LIVE!' : 'Smart Counter Hub paused.');
     } catch (err: any) {
       setSettings(settings);

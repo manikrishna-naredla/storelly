@@ -38,6 +38,7 @@ import {
 import { BusinessProfile, CreatorAnalyticsSummary } from '../../types';
 import { getCreatorAnalyticsSummary } from '../../services/firebaseService';
 import { isCreatorModuleEnabled } from '../../utils/creatorModuleManager';
+import { GrowthModulesAnalyticsCard } from './GrowthModulesAnalyticsCard';
 
 interface CreatorAnalyticsViewProps {
   business: BusinessProfile;
@@ -610,6 +611,9 @@ export const CreatorAnalyticsView: React.FC<CreatorAnalyticsViewProps> = ({ busi
           )}
         </div>
       </div>
+
+      {/* Standalone Growth & QR Modules Breakdown */}
+      <GrowthModulesAnalyticsCard business={business} />
 
       {/* Recent Live Activity Stream */}
       <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">

@@ -114,6 +114,7 @@ export const OffersPassGrid: React.FC<OffersPassGridProps> = ({ business, offers
       setIsClaiming(true);
       const issued = await claimOfferPass({
         businessId: business.id,
+        ownerId: business.ownerId,
         pageSlug: business.slug,
         offer: selectedOffer,
         customerName: customerName.trim(),

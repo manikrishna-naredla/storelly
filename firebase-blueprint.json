@@ -444,6 +444,30 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["isEnabled", "headline"]
+    },
+    "PageLead": {
+      "title": "PageLead",
+      "description": "Unified, deduplicated module-tagged customer lead stored per business page slug and keyed by 10-digit phone",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "pageSlug": { "type": "string" },
+        "phone": { "type": "string" },
+        "name": { "type": "string" },
+        "source": { "type": "string", "enum": ["offers", "stamp_card", "counter_hub", "reel_finder", "vip_club", "reviews", "store_order"] },
+        "sources": { "type": "array" },
+        "tags": { "type": "array" },
+        "lastPassCode": { "type": "string" },
+        "stampCount": { "type": "number" },
+        "totalRewardsRedeemed": { "type": "number" },
+        "lastReelCode": { "type": "string" },
+        "lastActivityAt": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "ownerId", "pageSlug", "phone", "name", "source", "sources", "tags", "lastActivityAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -530,6 +554,10 @@
     "/admin_audit_logs/{logId}": {
       "schema": "PlatformAuditLog",
       "description": "Protected admin audit trail"
+    },
+    "/pages/{pageSlug}/leads/{leadId}": {
+      "schema": "PageLead",
+      "description": "Unified deduplicated module-tagged customer leads (owner-only read/list, validated zero-read public upsert)"
     },
     "/platform_support_tickets/{ticketId}": {
       "schema": "PlatformSupportTicket",

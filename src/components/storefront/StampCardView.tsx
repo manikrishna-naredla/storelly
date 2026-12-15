@@ -27,6 +27,8 @@ import {
   isValid10DigitPhone,
   normalizeIndianPhone,
 } from '../../services/growthModulesService';
+import { useGrowthModuleAnalytics } from '../../hooks/useModuleAnalytics';
+import { PublicModuleUnavailableView } from '../common/PublicModuleUnavailableView';
 
 interface StampCardViewProps {
   business: BusinessProfile;
@@ -35,6 +37,8 @@ interface StampCardViewProps {
 export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
   const [settings, setSettings] = useState<StampCardSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  useGrowthModuleAnalytics(business.id, 'stamp_card');
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -177,6 +181,7 @@ export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
       setStatusMessage('Adding your +1 loyalty stamp...');
       const result = await collectStampForMember({
         businessId: business.id,
+        ownerId: business.ownerId,
         pageSlug: business.slug,
         name: trimmedName,
         phone: cleanPhone,
@@ -221,24 +226,12 @@ export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
 
   if (!settings || !settings.isEnabled) {
     return (
-      <div className="min-h-screen bg-[#F6FAF7] flex items-center justify-center p-5">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#F6FAF7] text-[#14532D] flex items-center justify-center mx-auto">
-            <Award className="w-7 h-7" />
-          </div>
-          <h1 className="text-xl font-extrabold text-[#0F172A]">{business.name}</h1>
-          <p className="text-sm text-slate-600">
-            The Digital Stamp Card is currently paused by the store owner. Check back on your next visit!
-          </p>
-          <a
-            href={`/${business.slug}`}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#166534]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Visit Storefront
-          </a>
-        </div>
-      </div>
+      <PublicModuleUnavailableView
+        business={business}
+        moduleType="stamp"
+        title="Digital Stamp Card Paused"
+        message={`The Digital Loyalty Stamp Card for ${business.name} is currently paused. Check back on your next visit!`}
+      />
     );
   }
 

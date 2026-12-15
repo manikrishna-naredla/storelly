@@ -1,0 +1,393 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Tag,
+  Award,
+  QrCode,
+  Film,
+  Crown,
+  Star,
+  Copy,
+  Check,
+  ExternalLink,
+  Sliders,
+  Loader2,
+  ToggleLeft,
+  ToggleRight,
+  Sparkles,
+} from 'lucide-react';
+import { BusinessProfile, GrowthModuleKey } from '../../types';
+import { updateBusiness } from '../../services/firebaseService';
+import { getGrowthModuleAnalytics } from '../../services/growthModulesService';
+import {
+  getStampCardSettings,
+  saveStampCardSettings,
+  getCounterHubSettings,
+  saveCounterHubSettings,
+} from '../../services/counterModulesService';
+import { ModuleQrModal } from '../common/ModuleQrModal';
+import { DashboardTab } from './Sidebar';
+
+interface StandaloneGrowthModulesGridProps {
+  business: BusinessProfile;
+  setActiveTab: (tab: DashboardTab) => void;
+  onBusinessUpdated?: (updated: BusinessProfile) => void;
+}
+
+interface ModuleCardMeta {
+  key: GrowthModuleKey;
+  title: string;
+  subtitle: string;
+  routeSuffix: string;
+  tab: DashboardTab;
+  icon: React.ElementType;
+  standeeHeadline: string;
+  standeeSubtext: string;
+}
+
+const MODULE_CARDS: ModuleCardMeta[] = [
+  {
+    key: 'offers',
+    title: 'Offers & Gift Passes',
+    subtitle: 'Claimable counter passes & instant discounts',
+    routeSuffix: 'offers',
+    tab: 'offers',
+    icon: Tag,
+    standeeHeadline: 'Scan & Claim Today’s Counter Offer',
+    standeeSubtext: 'Unlock an instant pass code and show it at billing',
+  },
+  {
+    key: 'stamp_card',
+    title: 'Digital Stamp Card',
+    subtitle: 'Anti-cheat punch card & repeat rewards',
+    routeSuffix: 'stamp',
+    tab: 'stamp_card',
+    icon: Award,
+    standeeHeadline: 'Collect a Loyalty Stamp',
+    standeeSubtext: 'Scan at every visit to unlock your free reward',
+  },
+  {
+    key: 'counter_hub',
+    title: '1-Scan Counter Hub',
+    subtitle: 'Google review, Instagram, WiFi & offers in 1 QR',
+    routeSuffix: 'hub',
+    tab: 'counter_hub',
+    icon: QrCode,
+    standeeHeadline: 'Scan for WiFi, Offers & Reviews',
+    standeeSubtext: 'Everything in one instant counter card — zero app needed',
+  },
+  {
+    key: 'reel_finder',
+    title: 'Reel Code Finder',
+    subtitle: 'Search #104 codes from Instagram Reels',
+    routeSuffix: 'reels',
+    tab: 'reel_finder',
+    icon: Film,
+    standeeHeadline: 'Find Items Seen on Our Reels',
+    standeeSubtext: 'Enter the #code from any reel to jump straight to it',
+  },
+  {
+    key: 'vip_club',
+    title: 'VIP Offer Club',
+    subtitle: '1-tap WhatsApp VIP list for festive drops',
+    routeSuffix: 'vip',
+    tab: 'vip_club',
+    icon: Crown,
+    standeeHeadline: 'Join Our VIP WhatsApp Club',
+    standeeSubtext: 'Get private deals & early festival drops first',
+  },
+  {
+    key: 'reviews',
+    title: 'Customer Reviews Hub',
+    subtitle: 'Text, voice & video testimonials wall',
+    routeSuffix: 'reviews',
+    tab: 'reviews',
+    icon: Star,
+    standeeHeadline: 'Loved Your Visit? Leave a Review',
+    standeeSubtext: 'Share a quick text, voice, or video review in 15 seconds',
+  },
+];
+
+export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridProps> = ({
+  business,
+  setActiveTab,
+  onBusinessUpdated,
+}) => {
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [activeQrModule, setActiveQrModule] = useState<ModuleCardMeta | null>(null);
+  const [counts, setCounts] = useState<Record<string, { leads: number; actions: number }>>({});
+
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://storelly.in';
+
+  useEffect(() => {
+    let active = true;
+    getGrowthModuleAnalytics(business)
+      .then((rows) => {
+        if (!active) return;
+        const next: Record<string, { leads: number; actions: number }> = {};
+        rows.forEach((r) => {
+          next[r.moduleKey] = { leads: r.leads, actions: r.actions };
+        });
+        setCounts(next);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [business.id, business.slug]);
+
+  const isModuleEnabled = (key: GrowthModuleKey): boolean => {
+    const m = business.modules;
+    if (!m) return true;
+    if (key === 'offers') return m.offers !== false;
+    if (key === 'stamp_card') return m.stamp_card !== false;
+    if (key === 'counter_hub') return m.counter_hub !== false;
+    if (key === 'reel_finder') return m.reel_finder !== false;
+    if (key === 'vip_club') return m.vip_club !== false;
+    if (key === 'reviews') return m.reviews !== false;
+    return true;
+  };
+
+  const handleToggleModule = async (key: GrowthModuleKey) => {
+    const nextEnabled = !isModuleEnabled(key);
+    try {
+      setTogglingKey(key);
+      const updatedModules = {
+        ...(business.modules || {}),
+        [key]: nextEnabled,
+      };
+      await updateBusiness(business.id, { modules: updatedModules as any });
+
+      // Keep dedicated counter settings in sync when toggling Stamp Card or Counter Hub
+      if (key === 'stamp_card') {
+        const current = await getStampCardSettings(business.id).catch(() => null);
+        if (current) {
+          await saveStampCardSettings(business.id, { ...current, isEnabled: nextEnabled }).catch(() => {});
+        }
+      } else if (key === 'counter_hub') {
+        const current = await getCounterHubSettings(business.id).catch(() => null);
+        if (current) {
+          await saveCounterHubSettings(business.id, { ...current, isEnabled: nextEnabled }).catch(() => {});
+        }
+      }
+
+      onBusinessUpdated?.({
+        ...business,
+        modules: updatedModules as any,
+      });
+    } catch (err) {
+      console.error(`Failed to toggle module ${key}:`, err);
+    } finally {
+      setTogglingKey(null);
+    }
+  };
+
+  const handleToggleStorefrontPills = async () => {
+    const nextValue = !Boolean(business.modules?.storefront_growth_pills);
+    try {
+      setTogglingKey('storefront_growth_pills');
+      const updatedModules = {
+        ...(business.modules || {}),
+        storefront_growth_pills: nextValue,
+      };
+      await updateBusiness(business.id, { modules: updatedModules as any });
+      onBusinessUpdated?.({
+        ...business,
+        modules: updatedModules as any,
+      });
+    } catch (err) {
+      console.error('Failed to toggle storefront pills:', err);
+    } finally {
+      setTogglingKey(null);
+    }
+  };
+
+  const storefrontPillsEnabled = Boolean(business.modules?.storefront_growth_pills);
+
+  return (
+    <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#166534]">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Independent Standalone URLs &amp; Counter QRs</span>
+          </div>
+          <h3 className="text-base sm:text-lg font-extrabold text-[#0F172A] font-heading">
+            Growth &amp; QR Modules
+          </h3>
+          <p className="text-xs text-slate-600 max-w-2xl">
+            Each module runs on its own fast, zero-login link and prints its own A4 counter standee — keeping your main storefront clean and fast.
+          </p>
+        </div>
+
+        {/* Opt-in lightweight storefront link pills toggle */}
+        <button
+          type="button"
+          onClick={handleToggleStorefrontPills}
+          disabled={togglingKey === 'storefront_growth_pills'}
+          className={`self-start lg:self-auto px-3.5 py-2.5 rounded-xl border text-left transition flex items-center gap-3 cursor-pointer ${
+            storefrontPillsEnabled
+              ? 'bg-[#F6FAF7] border-[#166534] text-[#0F172A]'
+              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-[#F6FAF7]'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#0F172A]">
+              Show lightweight module pills on main Storefront
+            </div>
+            <div className="text-[10px] text-slate-500">
+              {storefrontPillsEnabled
+                ? 'Active module quick-link chips visible on storefront'
+                : 'Off by default — main storefront stays 100% catalog-only'}
+            </div>
+          </div>
+          {togglingKey === 'storefront_growth_pills' ? (
+            <Loader2 className="w-5 h-5 animate-spin text-[#166534] shrink-0" />
+          ) : storefrontPillsEnabled ? (
+            <ToggleRight className="w-7 h-7 text-[#14532D] shrink-0" />
+          ) : (
+            <ToggleLeft className="w-7 h-7 text-slate-400 shrink-0" />
+          )}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {MODULE_CARDS.map((mod) => {
+          const Icon = mod.icon;
+          const enabled = isModuleEnabled(mod.key);
+          const url = `${origin}/${business.slug}/${mod.routeSuffix}`;
+          const stat = counts[mod.key];
+          const isToggling = togglingKey === mod.key;
+
+          return (
+            <div
+              key={mod.key}
+              className={`p-4 rounded-2xl border transition flex flex-col justify-between gap-4 ${
+                enabled
+                  ? 'bg-[#F6FAF7]/70 border-emerald-200 hover:border-[#166534]/50'
+                  : 'bg-slate-50/70 border-dashed border-slate-300 opacity-85'
+              }`}
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        enabled
+                          ? 'bg-[#14532D] text-white'
+                          : 'bg-slate-200 text-slate-500'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-extrabold text-[#0F172A] truncate">
+                        {mod.title}
+                      </h4>
+                      <p className="text-[11px] text-slate-600 line-clamp-1">
+                        {mod.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleModule(mod.key)}
+                    disabled={isToggling}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border cursor-pointer transition shrink-0 ${
+                      enabled
+                        ? 'bg-emerald-100 text-[#14532D] border-emerald-300 hover:bg-emerald-200'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {isToggling ? '...' : enabled ? 'Active' : 'Paused'}
+                  </button>
+                </div>
+
+                {/* Standalone URL + quick metric */}
+                <div className="px-3 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-semibold text-[#0F172A] truncate">
+                    /{business.slug}/{mod.routeSuffix}
+                  </span>
+                  {stat && (
+                    <span className="text-[10px] font-bold text-[#166534] bg-[#F6FAF7] px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
+                      {stat.leads > 0 ? `${stat.leads} leads` : `${stat.actions} actions`}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Row */}
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(url);
+                    setCopiedKey(mod.key);
+                    setTimeout(() => setCopiedKey(null), 1800);
+                  }}
+                  className="py-2 px-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 text-[11px] font-bold text-[#0F172A] flex items-center justify-center gap-1 cursor-pointer transition"
+                  title="Copy standalone URL"
+                >
+                  {copiedKey === mod.key ? (
+                    <Check className="w-3.5 h-3.5 text-[#166534]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-slate-600" />
+                  )}
+                  <span className="hidden sm:inline">{copiedKey === mod.key ? 'Copied' : 'Copy'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveQrModule(mod)}
+                  className="py-2 px-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 text-[11px] font-bold text-[#0F172A] flex items-center justify-center gap-1 cursor-pointer transition"
+                  title="QR & Printable A4 Standee"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-[#166534]" />
+                  <span className="hidden sm:inline">QR</span>
+                </button>
+
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-2 px-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 text-[11px] font-bold text-[#0F172A] flex items-center justify-center gap-1 transition"
+                  title="Open Live Page"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-600" />
+                  <span className="hidden sm:inline">Open</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(mod.tab)}
+                  className="py-2 px-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition"
+                  title={`Manage ${mod.title}`}
+                >
+                  <Sliders className="w-3 h-3" />
+                  <span>Manage</span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {activeQrModule && (
+        <ModuleQrModal
+          isOpen={true}
+          onClose={() => setActiveQrModule(null)}
+          title={activeQrModule.title}
+          subtitle={activeQrModule.standeeSubtext}
+          badge={activeQrModule.standeeHeadline}
+          url={`${origin}/${business.slug}/${activeQrModule.routeSuffix}`}
+          businessName={business.name}
+          logoUrl={business.logoUrl}
+        />
+      )}
+    </div>
+  );
+};

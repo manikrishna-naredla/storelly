@@ -11,6 +11,10 @@ import {
   ShieldAlert,
   AlertCircle,
   Globe,
+  Tag,
+  Award,
+  Hash,
+  Crown,
 } from 'lucide-react';
 import { BusinessProfile } from '../../types';
 
@@ -26,6 +30,11 @@ interface PublicModuleUnavailableViewProps {
     | 'quotes'
     | 'reviews'
     | 'recommendations'
+    | 'offers'
+    | 'stamp'
+    | 'hub'
+    | 'reels'
+    | 'vip'
     | 'general';
   title?: string;
   message?: string;
@@ -55,7 +64,16 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
       case 'portfolio':
         return <Briefcase className="w-8 h-8 text-[var(--g600)]" />;
       case 'card':
+      case 'hub':
         return <QrCode className="w-8 h-8 text-[var(--g600)]" />;
+      case 'offers':
+        return <Tag className="w-8 h-8 text-[var(--g600)]" />;
+      case 'stamp':
+        return <Award className="w-8 h-8 text-[var(--g600)]" />;
+      case 'reels':
+        return <Hash className="w-8 h-8 text-[var(--g600)]" />;
+      case 'vip':
+        return <Crown className="w-8 h-8 text-[var(--g600)]" />;
       default:
         return <AlertCircle className="w-8 h-8 text-amber-500" />;
     }
@@ -80,6 +98,16 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
         return 'Reviews Unavailable';
       case 'recommendations':
         return 'Recommendations Unavailable';
+      case 'offers':
+        return 'Offers & Gift Passes Paused';
+      case 'stamp':
+        return 'Digital Stamp Card Paused';
+      case 'hub':
+        return 'Smart Counter Hub Paused';
+      case 'reels':
+        return 'Reel Code Finder Paused';
+      case 'vip':
+        return 'VIP Offer Club Paused';
       case 'card':
         return 'Visiting Card Unavailable';
       default:
@@ -89,7 +117,7 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
 
   const getDescription = () => {
     if (message) return message;
-    const name = business?.name || 'the creator';
+    const name = business?.name || 'this business';
     switch (moduleType) {
       case 'store':
         return `The digital store for ${name} is currently not published or is temporarily offline.`;
@@ -107,6 +135,16 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
         return `Client reviews for ${name} are currently inactive.`;
       case 'recommendations':
         return `Recommended products for ${name} are not currently published.`;
+      case 'offers':
+        return `Exclusive offers and single-use gift passes for ${name} are currently paused.`;
+      case 'stamp':
+        return `The digital loyalty stamp card for ${name} is currently paused.`;
+      case 'hub':
+        return `The 1-Scan Smart Counter Hub for ${name} is currently paused.`;
+      case 'reels':
+        return `The Reel Code finder for ${name} is currently paused.`;
+      case 'vip':
+        return `The VIP Offer Club signup for ${name} is currently paused.`;
       case 'card':
         return `The digital trust card for ${name} is not currently active.`;
       default:

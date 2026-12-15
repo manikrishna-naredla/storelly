@@ -89,9 +89,6 @@ import { CustomerOrdersModal } from './CustomerOrdersModal';
 import { CustomQuoteRequestModal } from './CustomQuoteRequestModal';
 import { EventsShowcase } from './EventsShowcase';
 import { AffiliateProductsShowcase } from './AffiliateProductsShowcase';
-import { OffersPassGrid } from './OffersPassGrid';
-import { ReelCodeSearchBar } from './ReelCodeSearchBar';
-import { VipOfferClubCard } from './VipOfferClubCard';
 import { resolveItemAction } from '../../utils/itemActionResolver';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
 import { normalizeSocialLinksToObject } from '../../utils/profileHelper';
@@ -844,25 +841,55 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
-
-        {/* Reel Code (#12) Instant Finder */}
-        <ReelCodeSearchBar
-          business={business}
-          catalogItems={catalogItems}
-          bioLinks={bioLinks}
-          affiliateProducts={affiliateProducts}
-          onSelectCatalogItem={(item) => {
-            if (item.productType === 'digital_file') {
-              setSelectedItemForDigital(item);
-            } else {
-              setSelectedItemForDetail(item);
-            }
-          }}
-        />
-
-        {/* 2-Column Offers Grid & Digital Gift Pass */}
-        {offers.length > 0 && (
-          <OffersPassGrid business={business} offers={offers} />
+        {/* Optional Lightweight Standalone Module Link Pills (strictly opt-in via owner toggle) */}
+        {business.modules?.storefront_growth_pills === true && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            {business.modules?.offers !== false && (
+              <a
+                href={`/${business.slug}/offers`}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
+              >
+                <Tag className="w-3.5 h-3.5" />
+                <span>Offers &amp; Passes</span>
+              </a>
+            )}
+            {business.modules?.stamp_card === true && (
+              <a
+                href={`/${business.slug}/stamp`}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>Loyalty Stamps</span>
+              </a>
+            )}
+            {business.modules?.counter_hub === true && (
+              <a
+                href={`/${business.slug}/hub`}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Counter Hub</span>
+              </a>
+            )}
+            {business.modules?.reel_finder === true && (
+              <a
+                href={`/${business.slug}/reels`}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Reel Codes</span>
+              </a>
+            )}
+            {business.modules?.vip_club === true && (
+              <a
+                href={`/${business.slug}/vip`}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>VIP Club</span>
+              </a>
+            )}
+          </div>
         )}
 
         {/* Search, Filter & Categories Navigation Bar (shown only when items exist) */}
@@ -1502,9 +1529,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           )}
         </section>
         )}
-
-        {/* VIP Customer Offer Club Lead Capture */}
-        <VipOfferClubCard business={business} variant="storefront" />
 
         {/* Store Information & Location Section */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-8">

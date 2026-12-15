@@ -20,6 +20,9 @@ import {
   ShieldCheck,
   MessageCircle,
   RefreshCw,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BusinessProfile, IssuedOfferPass, Offer, OfferType } from '../../types';
@@ -28,7 +31,6 @@ import {
   createOffer,
   updateOffer,
   deleteOffer,
-  getStorefrontUrl,
 } from '../../services/firebaseService';
 import {
   getIssuedPasses,
@@ -36,6 +38,7 @@ import {
   deleteIssuedPass,
 } from '../../services/growthModulesService';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
+import { ModuleQrModal } from '../common/ModuleQrModal';
 
 interface OffersManagerProps {
   business: BusinessProfile;
@@ -128,8 +131,10 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
   const [offerToDelete, setOfferToDelete] = useState<Offer | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // A4 Counter QR Poster Modal
+  // A4 Counter QR Poster Modal & Standalone Module QR
   const [isPosterOpen, setIsPosterOpen] = useState(false);
+  const [isModuleQrOpen, setIsModuleQrOpen] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [posterQrDataUrl, setPosterQrDataUrl] = useState<string>('');
 
   // Counter Redeem Verifier State
@@ -139,7 +144,12 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
   const [passToDelete, setPassToDelete] = useState<IssuedOfferPass | null>(null);
   const [isDeletingPass, setIsDeletingPass] = useState(false);
 
-  const storefrontUrl = getStorefrontUrl(business);
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://storelly.in';
+  const standaloneOffersUrl = `${origin}/${business.slug}/offers`;
+  const offersQrEncodedUrl = `${standaloneOffersUrl}?src=qr`;
 
   const loadData = async () => {
     try {
@@ -173,14 +183,14 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
 
   useEffect(() => {
     if (!isPosterOpen) return;
-    QRCode.toDataURL(storefrontUrl, {
+    QRCode.toDataURL(offersQrEncodedUrl, {
       width: 420,
       margin: 2,
-      color: { dark: '#0f172a', light: '#ffffff' },
+      color: { dark: '#14532D', light: '#ffffff' },
     })
       .then(setPosterQrDataUrl)
       .catch(() => {});
-  }, [isPosterOpen, storefrontUrl]);
+  }, [isPosterOpen, offersQrEncodedUrl]);
 
   const handleOfferTypeChange = (nextType: OfferType) => {
     setOfferType(nextType);
@@ -333,7 +343,13 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
     if (pass.status === 'REDEEMED') return;
     try {
       setRedeemingPassId(pass.id);
-      const { redeemedAt } = await redeemOfferPass(business.id, pass.id);
+      const { redeemedAt } = await redeemOfferPass(business.id, pass.id, {
+        ownerId: business.ownerId,
+        pageSlug: business.slug,
+        customerPhone: pass.customerPhone,
+        customerName: pass.customerName,
+        passCode: pass.passCode,
+      });
       setIssuedPasses((prev) =>
         prev.map((p) => (p.id === pass.id ? { ...p, status: 'REDEEMED', redeemedAt } : p))
       );
@@ -419,10 +435,10 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[var(--t1)] font-heading">
-            Offers Grid & Digital Gift Passes
+            Offers Grid &amp; Digital Gift Passes
           </h2>
           <p className="text-xs sm:text-sm text-[var(--t2)] mt-0.5">
-            Create 6 types of counter offers, print A4 QR standees, and verify customer passes at billing.
+            Standalone counter offers page — share directly, print an A4 QR standee, and verify single-use passes at billing.
           </p>
         </div>
 
@@ -480,6 +496,49 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
           >
             <Plus className="w-4 h-4" />
             <span>New Offer</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Standalone Offers Page Share & QR Strip */}
+      <div className="p-3.5 sm:p-4 rounded-[var(--r16)] bg-[#F6FAF7] border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-black uppercase tracking-widest text-[#166534]">
+            Standalone Offers &amp; Passes URL
+          </div>
+          <div className="text-xs sm:text-sm font-mono font-bold text-[#0F172A] truncate mt-0.5">
+            {standaloneOffersUrl}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(standaloneOffersUrl);
+              setCopiedUrl(true);
+              setTimeout(() => setCopiedUrl(false), 2000);
+            }}
+            className="px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs font-bold text-[#0F172A] hover:bg-emerald-50 inline-flex items-center gap-1.5 cursor-pointer transition"
+          >
+            {copiedUrl ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5 text-[#166534]" />}
+            <span>{copiedUrl ? 'Copied!' : 'Copy URL'}</span>
+          </button>
+          <a
+            href={standaloneOffersUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs font-bold text-[#0F172A] hover:bg-emerald-50 inline-flex items-center gap-1.5 transition"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-[#166534]" />
+            <span>Open Live</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => setIsModuleQrOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>QR &amp; Standee</span>
           </button>
         </div>
       </div>
@@ -1095,8 +1154,8 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
                     Generating QR...
                   </div>
                 )}
-                <div className="text-xs font-mono font-black text-slate-900 bg-slate-100 px-3 py-1.5 rounded-lg break-all">
-                  {storefrontUrl.replace(/^https?:\/\//, '')}
+                <div className="text-xs font-mono font-black text-[#14532D] bg-[#F6FAF7] px-3 py-1.5 rounded-lg break-all border border-[#14532D]/15">
+                  {standaloneOffersUrl.replace(/^https?:\/\//, '')}
                 </div>
               </div>
 
@@ -1137,6 +1196,19 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
         isLoading={isDeleting}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setOfferToDelete(null)}
+      />
+
+      {/* Standalone Offers QR & A4 Standee Modal */}
+      <ModuleQrModal
+        isOpen={isModuleQrOpen}
+        onClose={() => setIsModuleQrOpen(false)}
+        title="Exclusive Offers & Gift Passes"
+        subtitle={`Scan to claim instant single-use discount passes at ${business.name}.`}
+        badge="Standalone Offers Module"
+        url={standaloneOffersUrl}
+        businessName={business.name}
+        logoUrl={business.logo || business.profileImage}
+        accentColor="emerald"
       />
 
       {/* Delete Pass Confirm */}

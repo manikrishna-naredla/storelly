@@ -96,3 +96,69 @@ export function useModuleAnalytics({
   };
 }
 
+export function useGrowthModuleAnalytics(
+  businessId: string | undefined,
+  moduleKey: import('../types').GrowthModuleKey,
+  options?: { disableAutoView?: boolean }
+) {
+  const hasTrackedView = useRef(false);
+  const disableAutoView = Boolean(options?.disableAutoView);
+
+  useEffect(() => {
+    if (!businessId || disableAutoView || hasTrackedView.current) return;
+    hasTrackedView.current = true;
+
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const isQrScan =
+      params?.get('src') === 'qr' ||
+      params?.get('utm_source') === 'qr' ||
+      params?.get('qr') === '1';
+
+    trackEvent(businessId, 'growth_module_view', {
+      moduleKey,
+      module: moduleKey,
+      viaQr: isQrScan,
+    });
+
+    if (isQrScan) {
+      trackEvent(businessId, 'growth_module_qr_scan', {
+        moduleKey,
+        module: moduleKey,
+      });
+    }
+  }, [businessId, moduleKey, disableAutoView]);
+
+  const trackAction = useCallback(
+    async (actionName: string, extraMetadata: Record<string, any> = {}) => {
+      if (!businessId) return;
+      await trackEvent(businessId, 'growth_module_action', {
+        moduleKey,
+        module: moduleKey,
+        action: actionName,
+        ...extraMetadata,
+      });
+    },
+    [businessId, moduleKey]
+  );
+
+  const trackRedemption = useCallback(
+    async (actionName: string, extraMetadata: Record<string, any> = {}) => {
+      if (!businessId) return;
+      await trackEvent(businessId, 'growth_module_redemption', {
+        moduleKey,
+        module: moduleKey,
+        action: actionName,
+        ...extraMetadata,
+      });
+    },
+    [businessId, moduleKey]
+  );
+
+  return {
+    trackAction,
+    trackRedemption,
+  };
+}
+
+

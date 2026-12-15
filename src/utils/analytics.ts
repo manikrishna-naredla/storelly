@@ -32,6 +32,10 @@ export const CANONICAL_EVENTS: Record<CanonicalAnalyticsEventType, string> = {
   qr_scan: 'QR Code Scanned',
   store_view: 'Storefront View',
   cart_add: 'Item Added to Cart',
+  growth_module_view: 'Growth Module View',
+  growth_module_qr_scan: 'Growth Module QR Scan',
+  growth_module_action: 'Growth Module Action',
+  growth_module_redemption: 'Growth Module Redemption',
 };
 
 /**

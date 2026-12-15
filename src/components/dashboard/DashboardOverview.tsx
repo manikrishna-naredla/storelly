@@ -52,12 +52,14 @@ import { SafeImage } from '../common/SafeImage';
 import { isCreatorProfile, getPrimaryPublicUrl, getPublicDestinations } from '../../utils/profileHelper';
 import { getEnabledCreatorModules, isCreatorModuleEnabled } from '../../utils/creatorModuleManager';
 import { VendorTrustShareModal } from '../common/VendorTrustShareModal';
+import { StandaloneGrowthModulesGrid } from './StandaloneGrowthModulesGrid';
 
 interface DashboardOverviewProps {
   business: BusinessProfile;
   setActiveTab: (tab: DashboardTab) => void;
   onOpenStorefront: () => void;
   onOpenShareModal: () => void;
+  onBusinessUpdated?: (updated: BusinessProfile) => void;
 }
 
 interface WeeklyTrendItem {
@@ -74,6 +76,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   setActiveTab,
   onOpenStorefront,
   onOpenShareModal,
+  onBusinessUpdated,
 }) => {
   const { t } = useLanguage();
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
@@ -753,6 +756,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Independent Standalone Growth & QR Modules Hub */}
+      <StandaloneGrowthModulesGrid
+        business={business}
+        setActiveTab={setActiveTab}
+        onBusinessUpdated={onBusinessUpdated}
+      />
 
       {/* =========================================================================
           RECHARTS: SEPARATE CREATOR & VENDOR 7-DAY PERFORMANCE CHARTS

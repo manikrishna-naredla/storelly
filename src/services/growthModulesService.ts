@@ -1,7 +1,9 @@
 import {
+  arrayUnion,
   collection,
   doc,
   getDocs,
+  limit,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -10,12 +12,18 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import {
+  BusinessProfile,
+  GrowthModuleAnalyticsRow,
+  GrowthModuleKey,
   IssuedOfferPass,
+  LeadSourceKey,
   Offer,
+  PageLeadRecord,
   Review,
   VipLead,
 } from '../types';
 import { deleteCloudinaryAsset } from './cloudinary';
+import { trackEvent } from '../utils/analytics';
 
 function stripUndefined<T extends Record<string, any>>(obj: T): Record<string, any> {
   const out: Record<string, any> = {};
@@ -42,6 +50,255 @@ export function normalizeIndianPhone(input: string): string {
 export function isValid10DigitPhone(input: string): boolean {
   const normalized = normalizeIndianPhone(input);
   return /^[6-9]\d{9}$/.test(normalized) || /^\d{10}$/.test(normalized);
+}
+
+// =========================================================================
+// UNIFIED MODULE-TAGGED CUSTOMER CRM (`pages/{slug}/leads/{phone}`)
+// =========================================================================
+
+export const LEAD_SOURCE_META: Record<
+  LeadSourceKey,
+  { label: string; shortLabel: string; badgeClass: string }
+> = {
+  offers: {
+    label: 'Offers',
+    shortLabel: 'Offers',
+    badgeClass: 'bg-emerald-50 text-[#14532D] border-emerald-200',
+  },
+  stamp_card: {
+    label: 'Stamp Card',
+    shortLabel: 'Stamp Card',
+    badgeClass: 'bg-green-50 text-[#166534] border-green-200',
+  },
+  counter_hub: {
+    label: 'Counter Hub',
+    shortLabel: 'Counter Hub',
+    badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+  },
+  reel_finder: {
+    label: 'Reel Finder',
+    shortLabel: 'Reel Finder',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-200',
+  },
+  vip_club: {
+    label: 'VIP Club',
+    shortLabel: 'VIP Club',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  reviews: {
+    label: 'Reviews',
+    shortLabel: 'Reviews',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+  },
+  store_order: {
+    label: 'Store Orders',
+    shortLabel: 'Store Order',
+    badgeClass: 'bg-[#F6FAF7] text-[#0F172A] border-emerald-200',
+  },
+};
+
+export const GROWTH_MODULES_CATALOG: Array<{
+  key: GrowthModuleKey;
+  label: string;
+  routeSuffix: string;
+}> = [
+  { key: 'offers', label: 'Offers & Gift Passes', routeSuffix: 'offers' },
+  { key: 'stamp_card', label: 'Digital Stamp Card', routeSuffix: 'stamp' },
+  { key: 'counter_hub', label: '1-Scan Counter Hub', routeSuffix: 'hub' },
+  { key: 'reel_finder', label: 'Reel Code Finder', routeSuffix: 'reels' },
+  { key: 'vip_club', label: 'VIP Offer Club', routeSuffix: 'vip' },
+  { key: 'reviews', label: 'Customer Reviews Hub', routeSuffix: 'reviews' },
+];
+
+/**
+ * Deduplicated, zero-read public upsert into `pages/{pageSlug}/leads/{phone}`.
+ * Attempts `updateDoc` with `arrayUnion` first so existing leads accumulate sources/tags
+ * without exposing PII via public read permissions; falls back to `setDoc` when creating.
+ */
+export async function upsertPageLead(params: {
+  businessId: string;
+  ownerId?: string;
+  pageSlug?: string;
+  phone: string;
+  name?: string;
+  source: LeadSourceKey;
+  tags?: string[];
+  lastPassCode?: string;
+  stampCount?: number;
+  totalRewardsRedeemed?: number;
+  lastReelCode?: string;
+}): Promise<PageLeadRecord | null> {
+  const cleanPhone = normalizeIndianPhone(params.phone);
+  const cleanSlug = String(params.pageSlug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '');
+
+  if (!isValid10DigitPhone(cleanPhone) || !cleanSlug || !params.businessId || !params.ownerId) {
+    return null;
+  }
+
+  const now = Date.now();
+  const safeName = String(params.name || 'Customer').trim().slice(0, 80) || 'Customer';
+  const cleanTags = Array.from(
+    new Set(
+      [LEAD_SOURCE_META[params.source]?.shortLabel || params.source, ...(params.tags || [])]
+        .map((t) => String(t || '').trim().slice(0, 48))
+        .filter(Boolean)
+    )
+  ).slice(0, 12);
+
+  const leadRef = doc(db, 'pages', cleanSlug, 'leads', cleanPhone);
+
+  const updatePayload: Record<string, any> = stripUndefined({
+    name: safeName,
+    source: params.source,
+    sources: arrayUnion(params.source),
+    tags: cleanTags.length > 0 ? arrayUnion(...cleanTags) : undefined,
+    lastPassCode: params.lastPassCode ? String(params.lastPassCode).slice(0, 40) : undefined,
+    stampCount:
+      typeof params.stampCount === 'number' && Number.isFinite(params.stampCount)
+        ? Math.max(0, Math.round(params.stampCount))
+        : undefined,
+    totalRewardsRedeemed:
+      typeof params.totalRewardsRedeemed === 'number' && Number.isFinite(params.totalRewardsRedeemed)
+        ? Math.max(0, Math.round(params.totalRewardsRedeemed))
+        : undefined,
+    lastReelCode: params.lastReelCode ? String(params.lastReelCode).slice(0, 24) : undefined,
+    lastActivityAt: now,
+    updatedAt: now,
+  });
+
+  try {
+    await updateDoc(leadRef, updatePayload);
+    return {
+      id: cleanPhone,
+      businessId: params.businessId,
+      ownerId: params.ownerId,
+      pageSlug: cleanSlug,
+      phone: cleanPhone,
+      name: safeName,
+      source: params.source,
+      sources: [params.source],
+      tags: cleanTags,
+      lastPassCode: params.lastPassCode,
+      stampCount: params.stampCount,
+      totalRewardsRedeemed: params.totalRewardsRedeemed,
+      lastReelCode: params.lastReelCode,
+      lastActivityAt: now,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (err: any) {
+    const code = String(err?.code || '');
+    const msg = String(err?.message || '').toLowerCase();
+    // Document does not exist yet (or update rejected on missing doc) -> create it cleanly
+    if (
+      code === 'not-found' ||
+      code === 'permission-denied' ||
+      msg.includes('no document to update') ||
+      msg.includes('not found')
+    ) {
+      const freshDoc: PageLeadRecord = {
+        id: cleanPhone,
+        businessId: params.businessId,
+        ownerId: params.ownerId,
+        pageSlug: cleanSlug,
+        phone: cleanPhone,
+        name: safeName,
+        source: params.source,
+        sources: [params.source],
+        tags: cleanTags,
+        lastPassCode: params.lastPassCode ? String(params.lastPassCode).slice(0, 40) : undefined,
+        stampCount:
+          typeof params.stampCount === 'number' && Number.isFinite(params.stampCount)
+            ? Math.max(0, Math.round(params.stampCount))
+            : undefined,
+        totalRewardsRedeemed:
+          typeof params.totalRewardsRedeemed === 'number' &&
+          Number.isFinite(params.totalRewardsRedeemed)
+            ? Math.max(0, Math.round(params.totalRewardsRedeemed))
+            : undefined,
+        lastReelCode: params.lastReelCode ? String(params.lastReelCode).slice(0, 24) : undefined,
+        lastActivityAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+      try {
+        await setDoc(leadRef, stripUndefined(freshDoc));
+        return freshDoc;
+      } catch (createErr) {
+        console.debug('Page lead create skipped:', createErr);
+        return null;
+      }
+    }
+    console.debug('Page lead upsert notice:', err);
+    return null;
+  }
+}
+
+export async function getPageLeads(
+  business: Pick<BusinessProfile, 'id' | 'slug' | 'ownerId'>
+): Promise<PageLeadRecord[]> {
+  const cleanSlug = String(business.slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '');
+  if (!cleanSlug || !business.ownerId) return [];
+
+  try {
+    const colRef = collection(db, 'pages', cleanSlug, 'leads');
+    const q = query(
+      colRef,
+      where('ownerId', '==', business.ownerId),
+      where('businessId', '==', business.id),
+      limit(500)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data() as any;
+        const rawSources: LeadSourceKey[] = Array.isArray(data.sources)
+          ? data.sources
+          : data.source
+          ? [data.source]
+          : ['vip_club'];
+        return {
+          id: d.id,
+          businessId: String(data.businessId || business.id),
+          ownerId: String(data.ownerId || business.ownerId),
+          pageSlug: String(data.pageSlug || cleanSlug),
+          phone: normalizeIndianPhone(data.phone || d.id),
+          name: String(data.name || 'Customer'),
+          source: (data.source as LeadSourceKey) || rawSources[0] || 'vip_club',
+          sources: rawSources,
+          tags: Array.isArray(data.tags) ? data.tags : [],
+          lastPassCode: typeof data.lastPassCode === 'string' ? data.lastPassCode : undefined,
+          stampCount: typeof data.stampCount === 'number' ? data.stampCount : undefined,
+          totalRewardsRedeemed:
+            typeof data.totalRewardsRedeemed === 'number' ? data.totalRewardsRedeemed : undefined,
+          lastReelCode: typeof data.lastReelCode === 'string' ? data.lastReelCode : undefined,
+          lastActivityAt: Number(data.lastActivityAt || data.updatedAt || data.createdAt || 0),
+          createdAt: Number(data.createdAt || 0),
+          updatedAt: Number(data.updatedAt || data.createdAt || 0),
+        } as PageLeadRecord;
+      })
+      .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
+  } catch (err) {
+    console.warn('Error loading unified page leads:', err);
+    return [];
+  }
+}
+
+export async function deletePageLead(pageSlug: string, rawPhone: string): Promise<void> {
+  const cleanSlug = String(pageSlug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '');
+  const cleanPhone = normalizeIndianPhone(rawPhone);
+  if (!cleanSlug || !cleanPhone) return;
+  const ref = doc(db, 'pages', cleanSlug, 'leads', cleanPhone);
+  await deleteDoc(ref);
 }
 
 // =========================================================================
@@ -73,22 +330,24 @@ export function saveLocalPass(businessId: string, pass: IssuedOfferPass): Issued
 }
 
 export function generatePassCode(prefix?: string): string {
-  const cleanPrefix = (prefix || 'PASS')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 8) || 'PASS';
+  const cleanPrefix =
+    (prefix || 'PASS')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 8) || 'PASS';
   const randNum = Math.floor(100 + Math.random() * 900);
   return `${cleanPrefix}-${randNum}`;
 }
 
 export async function claimOfferPass(params: {
   businessId: string;
+  ownerId?: string;
   pageSlug?: string;
   offer: Offer;
   customerName: string;
   customerPhone: string;
 }): Promise<IssuedOfferPass> {
-  const { businessId, pageSlug, offer, customerName, customerPhone } = params;
+  const { businessId, ownerId, pageSlug, offer, customerName, customerPhone } = params;
   const cleanPhone = normalizeIndianPhone(customerPhone);
   if (!isValid10DigitPhone(cleanPhone)) {
     throw new Error('Please enter a valid 10-digit WhatsApp number.');
@@ -124,6 +383,27 @@ export async function claimOfferPass(params: {
 
   // Persist locally so customer can revisit their Digital Pass anytime
   saveLocalPass(businessId, newPass);
+
+  // Sync unified CRM lead + module action event (non-blocking)
+  if (ownerId && pageSlug) {
+    upsertPageLead({
+      businessId,
+      ownerId,
+      pageSlug,
+      phone: cleanPhone,
+      name: customerName.trim(),
+      source: 'offers',
+      tags: ['Offers', `Pass: ${passCode}`],
+      lastPassCode: passCode,
+    }).catch(() => {});
+  }
+
+  trackEvent(businessId, 'growth_module_action', {
+    moduleKey: 'offers',
+    action: 'claim_pass',
+    passCode,
+    offerId: offer.id,
+  }).catch(() => {});
 
   return newPass;
 }
@@ -161,7 +441,8 @@ export async function lookupPassByCode(
 
 export async function redeemOfferPass(
   businessId: string,
-  passId: string
+  passId: string,
+  context?: { ownerId?: string; pageSlug?: string; customerPhone?: string; customerName?: string; passCode?: string }
 ): Promise<{ redeemedAt: number }> {
   const redeemedAt = Date.now();
   const passRef = doc(db, 'businesses', businessId, 'issued_passes', passId);
@@ -169,6 +450,27 @@ export async function redeemOfferPass(
     status: 'REDEEMED',
     redeemedAt,
   });
+
+  if (context?.ownerId && context?.pageSlug && context?.customerPhone) {
+    upsertPageLead({
+      businessId,
+      ownerId: context.ownerId,
+      pageSlug: context.pageSlug,
+      phone: context.customerPhone,
+      name: context.customerName,
+      source: 'offers',
+      tags: ['Offer Redeemed'],
+      lastPassCode: context.passCode,
+    }).catch(() => {});
+  }
+
+  trackEvent(businessId, 'growth_module_redemption', {
+    moduleKey: 'offers',
+    action: 'redeem_pass',
+    passId,
+    passCode: context?.passCode,
+  }).catch(() => {});
+
   return { redeemedAt };
 }
 
@@ -183,9 +485,11 @@ export async function deleteIssuedPass(businessId: string, passId: string): Prom
 
 export async function submitPublicMediaReview(params: {
   businessId: string;
+  ownerId?: string;
   pageSlug?: string;
   autoApprove?: boolean;
   customerName: string;
+  customerPhone?: string;
   cityOrTag?: string;
   rating: number;
   comment: string;
@@ -196,12 +500,14 @@ export async function submitPublicMediaReview(params: {
 }): Promise<Review> {
   const reviewRef = doc(collection(db, 'businesses', params.businessId, 'reviews'));
   const status: Review['status'] = params.autoApprove ? 'published' : 'pending';
+  const cleanPhone = params.customerPhone ? normalizeIndianPhone(params.customerPhone) : '';
 
   const reviewDoc: Review = {
     id: reviewRef.id,
     businessId: params.businessId,
     pageSlug: params.pageSlug,
     customerName: params.customerName.trim(),
+    customerPhone: isValid10DigitPhone(cleanPhone) ? cleanPhone : undefined,
     cityOrTag: params.cityOrTag?.trim() || undefined,
     rating: Math.min(5, Math.max(1, Number(params.rating) || 5)),
     comment: params.comment.trim(),
@@ -217,6 +523,26 @@ export async function submitPublicMediaReview(params: {
   };
 
   await setDoc(reviewRef, stripUndefined(reviewDoc));
+
+  if (params.ownerId && params.pageSlug && isValid10DigitPhone(cleanPhone)) {
+    upsertPageLead({
+      businessId: params.businessId,
+      ownerId: params.ownerId,
+      pageSlug: params.pageSlug,
+      phone: cleanPhone,
+      name: params.customerName.trim(),
+      source: 'reviews',
+      tags: ['Reviews', `${reviewDoc.rating}★ Review`],
+    }).catch(() => {});
+  }
+
+  trackEvent(params.businessId, 'growth_module_action', {
+    moduleKey: 'reviews',
+    action: 'submit_review',
+    mediaType: params.mediaType,
+    rating: reviewDoc.rating,
+  }).catch(() => {});
+
   return reviewDoc;
 }
 
@@ -304,10 +630,14 @@ export async function checkReelCodeConflict(
 
 export async function joinVipClubLead(params: {
   businessId: string;
+  ownerId?: string;
   pageSlug?: string;
   name: string;
   phone: string;
   source?: string;
+  sourceKey?: LeadSourceKey;
+  tags?: string[];
+  lastReelCode?: string;
 }): Promise<{ lead: VipLead; alreadyJoined: boolean }> {
   const cleanPhone = normalizeIndianPhone(params.phone);
   if (!isValid10DigitPhone(cleanPhone)) {
@@ -329,16 +659,52 @@ export async function joinVipClubLead(params: {
     createdAt: Date.now(),
   };
 
+  const resolvedSourceKey: LeadSourceKey =
+    params.sourceKey ||
+    (String(params.source || '').toLowerCase().includes('stamp')
+      ? 'stamp_card'
+      : String(params.source || '').toLowerCase().includes('offer')
+      ? 'offers'
+      : String(params.source || '').toLowerCase().includes('reel')
+      ? 'reel_finder'
+      : String(params.source || '').toLowerCase().includes('hub')
+      ? 'counter_hub'
+      : 'vip_club');
+
+  let alreadyJoined = false;
   try {
     await setDoc(leadRef, stripUndefined(lead));
-    return { lead, alreadyJoined: false };
   } catch (err: any) {
     // Firestore rejects overwrite (update) for unauthenticated users if `lead_{phone}` already exists
     if (err?.code === 'permission-denied' || String(err?.message || '').includes('permission')) {
-      return { lead, alreadyJoined: true };
+      alreadyJoined = true;
+    } else {
+      throw err;
     }
-    throw err;
   }
+
+  // Also upsert into unified `pages/{slug}/leads/{phone}` collection (non-blocking)
+  if (params.ownerId && params.pageSlug) {
+    upsertPageLead({
+      businessId: params.businessId,
+      ownerId: params.ownerId,
+      pageSlug: params.pageSlug,
+      phone: cleanPhone,
+      name: params.name.trim(),
+      source: resolvedSourceKey,
+      tags: params.tags || [params.source || 'VIP Club'],
+      lastReelCode: params.lastReelCode,
+    }).catch(() => {});
+  }
+
+  if (resolvedSourceKey === 'vip_club') {
+    trackEvent(params.businessId, 'growth_module_action', {
+      moduleKey: 'vip_club',
+      action: 'join_vip_club',
+    }).catch(() => {});
+  }
+
+  return { lead, alreadyJoined };
 }
 
 export async function getVipLeads(businessId: string): Promise<VipLead[]> {
@@ -358,3 +724,191 @@ export async function deleteVipLead(businessId: string, leadId: string): Promise
   const ref = doc(db, 'businesses', businessId, 'leads', leadId);
   await deleteDoc(ref);
 }
+
+// =========================================================================
+// MODULE-WISE ANALYTICS AGGREGATOR
+// =========================================================================
+
+export async function getGrowthModuleAnalytics(
+  business: Pick<BusinessProfile, 'id' | 'slug' | 'ownerId'>
+): Promise<GrowthModuleAnalyticsRow[]> {
+  const baseMap: Record<GrowthModuleKey, GrowthModuleAnalyticsRow> = {
+    offers: {
+      moduleKey: 'offers',
+      label: 'Offers & Gift Passes',
+      routeSuffix: 'offers',
+      views: 0,
+      qrScans: 0,
+      leads: 0,
+      actions: 0,
+      redemptions: 0,
+      conversionRate: 0,
+    },
+    stamp_card: {
+      moduleKey: 'stamp_card',
+      label: 'Digital Stamp Card',
+      routeSuffix: 'stamp',
+      views: 0,
+      qrScans: 0,
+      leads: 0,
+      actions: 0,
+      redemptions: 0,
+      conversionRate: 0,
+    },
+    counter_hub: {
+      moduleKey: 'counter_hub',
+      label: '1-Scan Counter Hub',
+      routeSuffix: 'hub',
+      views: 0,
+      qrScans: 0,
+      leads: 0,
+      actions: 0,
+      redemptions: 0,
+      conversionRate: 0,
+    },
+    reel_finder: {
+      moduleKey: 'reel_finder',
+      label: 'Reel Code Finder',
+      routeSuffix: 'reels',
+      views: 0,
+      qrScans: 0,
+      leads: 0,
+      actions: 0,
+      redemptions: 0,
+      conversionRate: 0,
+    },
+    vip_club: {
+      moduleKey: 'vip_club',
+      label: 'VIP Offer Club',
+      routeSuffix: 'vip',
+      views: 0,
+      qrScans: 0,
+      leads: 0,
+      actions: 0,
+      redemptions: 0,
+      conversionRate: 0,
+    },
+    reviews: {
+      moduleKey: 'reviews',
+      label: 'Customer Reviews Hub',
+      routeSuffix: 'reviews',
+      views: 0,
+      qrScans: 0,
+      leads: 0,
+      actions: 0,
+      redemptions: 0,
+      conversionRate: 0,
+    },
+  };
+
+  try {
+    const [eventsSnap, pageLeads, legacyLeads, passes, stampSnap, reviewsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'businesses', business.id, 'analyticsEvents'), limit(1500))).catch(
+        () => null
+      ),
+      getPageLeads(business).catch(() => [] as PageLeadRecord[]),
+      getVipLeads(business.id).catch(() => [] as VipLead[]),
+      getIssuedPasses(business.id).catch(() => [] as IssuedOfferPass[]),
+      getDocs(query(collection(db, 'businesses', business.id, 'stamp_members'), limit(300))).catch(
+        () => null
+      ),
+      getDocs(query(collection(db, 'businesses', business.id, 'reviews'), limit(300))).catch(
+        () => null
+      ),
+    ]);
+
+    // 1. Aggregate analyticsEvents per moduleKey
+    if (eventsSnap) {
+      eventsSnap.docs.forEach((d) => {
+        const ev = d.data() as any;
+        const type = String(ev.eventType || '');
+        const meta = ev.metadata || {};
+        const key = (meta.moduleKey || meta.module) as GrowthModuleKey | undefined;
+
+        if (key && baseMap[key]) {
+          if (type === 'growth_module_view') baseMap[key].views += 1;
+          else if (type === 'growth_module_qr_scan') baseMap[key].qrScans += 1;
+          else if (type === 'growth_module_action') baseMap[key].actions += 1;
+          else if (type === 'growth_module_redemption') baseMap[key].redemptions += 1;
+        } else if (type === 'review_view') {
+          baseMap.reviews.views += 1;
+        } else if (type === 'review_submitted') {
+          baseMap.reviews.actions += 1;
+        }
+      });
+    }
+
+    // 2. Count unique leads captured per module across unified + legacy collections
+    const phoneSets: Record<GrowthModuleKey, Set<string>> = {
+      offers: new Set(),
+      stamp_card: new Set(),
+      counter_hub: new Set(),
+      reel_finder: new Set(),
+      vip_club: new Set(),
+      reviews: new Set(),
+    };
+
+    pageLeads.forEach((l) => {
+      const phone = normalizeIndianPhone(l.phone);
+      if (!phone) return;
+      const sources = Array.isArray(l.sources) && l.sources.length > 0 ? l.sources : [l.source];
+      sources.forEach((s) => {
+        if (s in phoneSets) {
+          phoneSets[s as GrowthModuleKey].add(phone);
+        }
+      });
+    });
+
+    legacyLeads.forEach((l) => {
+      const phone = normalizeIndianPhone(l.phone);
+      if (!phone) return;
+      const src = String(l.source || '').toLowerCase();
+      if (src.includes('stamp')) phoneSets.stamp_card.add(phone);
+      else if (src.includes('offer')) phoneSets.offers.add(phone);
+      else if (src.includes('reel')) phoneSets.reel_finder.add(phone);
+      else if (src.includes('hub')) phoneSets.counter_hub.add(phone);
+      else phoneSets.vip_club.add(phone);
+    });
+
+    let redeemedPasses = 0;
+    passes.forEach((p) => {
+      const phone = normalizeIndianPhone(p.customerPhone);
+      if (phone) phoneSets.offers.add(phone);
+      if (p.status === 'REDEEMED') redeemedPasses += 1;
+    });
+
+    let totalStampActions = 0;
+    let totalStampRedemptions = 0;
+    if (stampSnap) {
+      stampSnap.docs.forEach((d) => {
+        const s = d.data() as any;
+        const phone = normalizeIndianPhone(s.phone || d.id);
+        if (phone) phoneSets.stamp_card.add(phone);
+        totalStampActions += Number(s.stampCount || 0) + Number(s.totalRewardsRedeemed || 0);
+        totalStampRedemptions += Number(s.totalRewardsRedeemed || 0);
+      });
+    }
+
+    const totalReviewsCount = reviewsSnap ? reviewsSnap.size : 0;
+
+    // Reconcile floor counts from persistent collections so historical activity is never 0
+    baseMap.offers.actions = Math.max(baseMap.offers.actions, passes.length);
+    baseMap.offers.redemptions = Math.max(baseMap.offers.redemptions, redeemedPasses);
+    baseMap.stamp_card.actions = Math.max(baseMap.stamp_card.actions, totalStampActions);
+    baseMap.stamp_card.redemptions = Math.max(baseMap.stamp_card.redemptions, totalStampRedemptions);
+    baseMap.reviews.actions = Math.max(baseMap.reviews.actions, totalReviewsCount);
+    baseMap.vip_club.actions = Math.max(baseMap.vip_club.actions, phoneSets.vip_club.size);
+
+    GROWTH_MODULES_CATALOG.forEach(({ key }) => {
+      const row = baseMap[key];
+      row.leads = phoneSets[key].size;
+      row.conversionRate =
+        row.views > 0 ? Math.min(100, Number(((row.actions / row.views) * 100).toFixed(1))) : 0;
+    });
+  } catch (err) {
+    console.warn('Error aggregating growth module analytics:', err);
+  }
+
+  return GROWTH_MODULES_CATALOG.map(({ key }) => baseMap[key]);
+}
+

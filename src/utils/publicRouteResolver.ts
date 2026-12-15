@@ -13,6 +13,9 @@ export type CanonicalPublicView =
   | 'quotes'
   | 'reviews'
   | 'recommendations'
+  | 'offers'
+  | 'reels'
+  | 'vip'
   | 'stamp'
   | 'hub'
   | null;
@@ -72,6 +75,8 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'vite.svg',
   'stamp',
   'hub',
+  'reels',
+  'vip',
   'widget.js',
 ]);
 
@@ -294,8 +299,8 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 10b. Direct Public Review Collector Route: /:slug/review
-  const directReviewMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/review\/?$/i);
+  // 10b. Standalone Public Reviews Routes: /:slug/reviews and /:slug/review
+  const directReviewMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/reviews?\/?$/i);
   if (directReviewMatch && directReviewMatch[1]) {
     const candidate = directReviewMatch[1].toLowerCase();
     if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
@@ -303,17 +308,74 @@ export function resolvePublicRouteFromUrl(
       return {
         isPublicRoute: true,
         slug,
-        explicitView: 'store',
+        explicitView: 'reviews',
         quotePayInfo: null,
         isExplicitPreview,
-        canonicalPath: `/${slug}/review`,
+        canonicalPath: `/${slug}/reviews`,
         itemDeepLink,
         categoryDeepLink,
       };
     }
   }
 
-  // 10c. Public Digital Stamp Card Route: /:slug/stamp
+  // 10c. Standalone Public Offers & Gift Passes Route: /:slug/offers
+  const directOffersMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/offers\/?$/i);
+  if (directOffersMatch && directOffersMatch[1]) {
+    const candidate = directOffersMatch[1].toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(directOffersMatch[1]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'offers',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/offers`,
+        itemDeepLink,
+        categoryDeepLink,
+      };
+    }
+  }
+
+  // 10d. Standalone Public Reel Code Finder Route: /:slug/reels
+  const directReelsMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/reels\/?$/i);
+  if (directReelsMatch && directReelsMatch[1]) {
+    const candidate = directReelsMatch[1].toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(directReelsMatch[1]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'reels',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/reels`,
+        itemDeepLink,
+        categoryDeepLink,
+      };
+    }
+  }
+
+  // 10e. Standalone Public VIP Offer Club Route: /:slug/vip
+  const directVipMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/vip\/?$/i);
+  if (directVipMatch && directVipMatch[1]) {
+    const candidate = directVipMatch[1].toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(directVipMatch[1]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'vip',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/vip`,
+        itemDeepLink,
+        categoryDeepLink,
+      };
+    }
+  }
+
+  // 10f. Public Digital Stamp Card Route: /:slug/stamp
   const directStampMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/stamp\/?$/i);
   if (directStampMatch && directStampMatch[1]) {
     const candidate = directStampMatch[1].toLowerCase();
@@ -332,7 +394,7 @@ export function resolvePublicRouteFromUrl(
     }
   }
 
-  // 10d. Public 1-Scan Smart Counter Hub Route: /:slug/hub
+  // 10g. Public 1-Scan Smart Counter Hub Route: /:slug/hub
   const directHubMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/hub\/?$/i);
   if (directHubMatch && directHubMatch[1]) {
     const candidate = directHubMatch[1].toLowerCase();
@@ -521,13 +583,22 @@ export function resolveTargetViewForBusiness(
   route: PublicRouteInfo,
   business: BusinessProfile
 ): {
-  targetView: 'store' | 'bio' | 'portfolio' | 'card' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations' | 'stamp' | 'hub';
+  targetView: 'store' | 'bio' | 'portfolio' | 'card' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations' | 'offers' | 'reels' | 'vip' | 'stamp' | 'hub';
   canonicalPath: string;
 } {
   const isCreator = isCreatorProfile(business);
   const slug = business.slug || route.slug || business.id;
 
   // 1. Explicit module view requests:
+  if (route.explicitView === 'offers') {
+    return { targetView: 'offers', canonicalPath: `/${slug}/offers` };
+  }
+  if (route.explicitView === 'reels') {
+    return { targetView: 'reels', canonicalPath: `/${slug}/reels` };
+  }
+  if (route.explicitView === 'vip') {
+    return { targetView: 'vip', canonicalPath: `/${slug}/vip` };
+  }
   if (route.explicitView === 'stamp') {
     return { targetView: 'stamp', canonicalPath: `/${slug}/stamp` };
   }
@@ -544,7 +615,7 @@ export function resolveTargetViewForBusiness(
     return { targetView: 'quotes', canonicalPath: `/quote/${slug}` };
   }
   if (route.explicitView === 'reviews') {
-    return { targetView: 'reviews', canonicalPath: `/reviews/${slug}` };
+    return { targetView: 'reviews', canonicalPath: `/${slug}/reviews` };
   }
   if (route.explicitView === 'recommendations') {
     return { targetView: 'recommendations', canonicalPath: `/recommendations/${slug}` };
@@ -825,12 +896,48 @@ export function verifyModuleAvailability(
       };
     }
 
-    case 'stamp':
-    case 'hub': {
+    case 'offers': {
+      const isEnabled = modules.offers !== false && modules.offers_promotions !== false;
       return {
-        isAvailable: true,
-        title: 'Active',
-        message: 'Public counter experience is active.',
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Offers & Gift Passes Paused',
+        message: `Exclusive counter offers for ${business.name} are currently paused.`,
+      };
+    }
+
+    case 'reels': {
+      const isEnabled = modules.reel_finder !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Reel Code Finder Paused',
+        message: `The Reel Code finder for ${business.name} is currently paused.`,
+      };
+    }
+
+    case 'vip': {
+      const isEnabled = modules.vip_club !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'VIP Offer Club Paused',
+        message: `The VIP Offer Club for ${business.name} is currently paused.`,
+      };
+    }
+
+    case 'stamp': {
+      const isEnabled = modules.stamp_card !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Digital Stamp Card Paused',
+        message: `The loyalty stamp card for ${business.name} is currently paused.`,
+      };
+    }
+
+    case 'hub': {
+      const isEnabled = modules.counter_hub !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Smart Counter Hub Paused',
+        message: `The Smart Counter Hub for ${business.name} is currently paused.`,
       };
     }
 

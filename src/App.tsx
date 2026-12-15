@@ -124,6 +124,8 @@ const ReviewsManager = lazyWithRetry(() => import('./components/dashboard/Review
 const OffersManager = lazyWithRetry(() => import('./components/dashboard/OffersManager').then(m => ({ default: m.OffersManager })));
 const StampCardManager = lazyWithRetry(() => import('./components/dashboard/StampCardManager').then(m => ({ default: m.StampCardManager })));
 const CounterHubManager = lazyWithRetry(() => import('./components/dashboard/CounterHubManager').then(m => ({ default: m.CounterHubManager })));
+const ReelFinderManager = lazyWithRetry(() => import('./components/dashboard/ReelFinderManager').then(m => ({ default: m.ReelFinderManager })));
+const VipClubManager = lazyWithRetry(() => import('./components/dashboard/VipClubManager').then(m => ({ default: m.VipClubManager })));
 const AnalyticsView = lazyWithRetry(() => import('./components/dashboard/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
 const ModuleManager = lazyWithRetry(() => import('./components/dashboard/ModuleManager').then(m => ({ default: m.ModuleManager })));
 const CreatorModulesManager = lazyWithRetry(() => import('./components/dashboard/CreatorModulesManager').then(m => ({ default: m.CreatorModulesManager })));
@@ -1286,6 +1288,12 @@ function MainContent() {
                 setActiveTab={setActiveTab}
                 onOpenStorefront={() => navigateToStorefront(biz.slug)}
                 onOpenShareModal={() => setIsShareModalOpen(true)}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
               />
             )}
 
@@ -1332,9 +1340,54 @@ function MainContent() {
 
             {activeTab === 'offers' && <OffersManager business={biz} />}
 
-            {activeTab === 'stamp_card' && <StampCardManager business={biz} />}
+            {activeTab === 'stamp_card' && (
+              <StampCardManager
+                business={biz}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+              />
+            )}
 
-            {activeTab === 'counter_hub' && <CounterHubManager business={biz} />}
+            {activeTab === 'counter_hub' && (
+              <CounterHubManager
+                business={biz}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+              />
+            )}
+
+            {activeTab === 'reel_finder' && (
+              <ReelFinderManager
+                business={biz}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+              />
+            )}
+
+            {activeTab === 'vip_club' && (
+              <VipClubManager
+                business={biz}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+                onOpenCrm={() => setActiveTab('customers')}
+              />
+            )}
 
             {activeTab === 'analytics' && <AnalyticsView business={biz} />}
 

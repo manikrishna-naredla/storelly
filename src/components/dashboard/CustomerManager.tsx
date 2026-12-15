@@ -31,8 +31,20 @@ import {
   Mail,
   MapPin,
   Crown,
+  Award,
+  Film,
+  QrCode,
+  Tag,
 } from 'lucide-react';
-import { BusinessProfile, Customer, Expense, IssuedOfferPass, VipLead } from '../../types';
+import {
+  BusinessProfile,
+  Customer,
+  Expense,
+  IssuedOfferPass,
+  LeadSourceKey,
+  PageLeadRecord,
+  VipLead,
+} from '../../types';
 import {
   getCustomers,
   createCustomerManual,
@@ -48,9 +60,13 @@ import {
   deleteVipLead,
   getIssuedPasses,
   deleteIssuedPass,
+  getPageLeads,
+  deletePageLead,
+  LEAD_SOURCE_META,
   normalizeIndianPhone,
 } from '../../services/growthModulesService';
-import { exportToCSV } from '../../utils/export';
+import { listStampMembers, StampMember } from '../../services/counterModulesService';
+import { exportToCSV } from '../../utils/csvExport';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
@@ -59,21 +75,48 @@ interface CustomerManagerProps {
   business: BusinessProfile;
 }
 
+interface UnifiedCrmLeadRow {
+  phone: string;
+  name: string;
+  sources: LeadSourceKey[];
+  primarySource: LeadSourceKey;
+  tags: string[];
+  passCodes: string[];
+  rewardCodes: string[];
+  reelCodes: string[];
+  stampCount: number;
+  totalRewardsRedeemed: number;
+  lastPassStatus?: string;
+  offerTitle?: string;
+  lastActivityAt: number;
+  hasPageLeadDoc: boolean;
+  legacyVipIds: string[];
+  legacyPassIds: string[];
+}
+
+const CRM_SOURCE_FILTERS: Array<{ id: 'all' | LeadSourceKey; label: string }> = [
+  { id: 'all', label: 'All Modules' },
+  { id: 'offers', label: 'Offers' },
+  { id: 'stamp_card', label: 'Stamp Card' },
+  { id: 'counter_hub', label: 'Counter Hub' },
+  { id: 'reel_finder', label: 'Reel Finder' },
+  { id: 'vip_club', label: 'VIP Club' },
+  { id: 'reviews', label: 'Reviews' },
+  { id: 'store_order', label: 'Store Orders' },
+];
+
 export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) => {
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<'crm' | 'leads' | 'expenses'>('crm');
+  const [activeTab, setActiveTab] = useState<'crm' | 'leads' | 'expenses'>('leads');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [pageLeads, setPageLeads] = useState<PageLeadRecord[]>([]);
   const [vipLeads, setVipLeads] = useState<VipLead[]>([]);
   const [issuedPasses, setIssuedPasses] = useState<IssuedOfferPass[]>([]);
+  const [stampMembers, setStampMembers] = useState<StampMember[]>([]);
   const [leadSearchQuery, setLeadSearchQuery] = useState('');
-  const [leadSourceFilter, setLeadSourceFilter] = useState<'all' | 'vip' | 'offer'>('all');
-  const [leadToDelete, setLeadToDelete] = useState<{
-    id: string;
-    kind: 'vip' | 'offer';
-    name: string;
-    sourceLabel: string;
-  } | null>(null);
+  const [leadSourceFilter, setLeadSourceFilter] = useState<'all' | LeadSourceKey>('all');
+  const [leadToDelete, setLeadToDelete] = useState<UnifiedCrmLeadRow | null>(null);
   const [isDeletingLead, setIsDeletingLead] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -110,16 +153,27 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [fetchedCustomers, fetchedExpenses, fetchedVipLeads, fetchedPasses] = await Promise.all([
+      const [
+        fetchedCustomers,
+        fetchedExpenses,
+        fetchedPageLeads,
+        fetchedVipLeads,
+        fetchedPasses,
+        fetchedStamps,
+      ] = await Promise.all([
         getCustomers(business.id).catch(() => []),
         getExpenses(business.id).catch(() => []),
+        getPageLeads(business).catch(() => []),
         getVipLeads(business.id).catch(() => []),
         getIssuedPasses(business.id).catch(() => []),
+        listStampMembers(business.id).catch(() => []),
       ]);
       setCustomers(fetchedCustomers);
       setExpenses(fetchedExpenses);
+      setPageLeads(fetchedPageLeads);
       setVipLeads(fetchedVipLeads);
       setIssuedPasses(fetchedPasses);
+      setStampMembers(fetchedStamps);
     } catch (err) {
       console.error('Error loading CRM data:', err);
     } finally {
@@ -129,7 +183,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
 
   useEffect(() => {
     loadData();
-  }, [business.id]);
+  }, [business.id, business.slug]);
 
   const handleOpenCustomerModal = (cust?: Customer) => {
     if (cust) {
@@ -292,40 +346,166 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
     exportToCSV(`Storelly_CRM_${business.slug || business.id}`, dataToExport);
   };
 
-  // Unified VIP & Offer Pass Leads
-  const unifiedLeads = [
-    ...vipLeads.map((l) => ({
-      id: l.id,
-      kind: 'vip' as const,
-      name: l.name,
-      phone: normalizeIndianPhone(l.phone),
-      sourceLabel: l.source || 'VIP Club',
-      statusLabel: 'VIP MEMBER',
-      offerTitle: '',
-      createdAt: l.createdAt || 0,
-    })),
-    ...issuedPasses.map((p) => ({
-      id: p.id,
-      kind: 'offer' as const,
-      name: p.customerName,
-      phone: normalizeIndianPhone(p.customerPhone),
-      sourceLabel: `Offer: ${p.passCode}`,
-      statusLabel: p.status,
-      offerTitle: p.offerTitle || '',
-      createdAt: p.createdAt || 0,
-    })),
-  ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  // Unified, deduplicated module-tagged leads across pages/{slug}/leads + legacy collections
+  const unifiedLeads: UnifiedCrmLeadRow[] = React.useMemo(() => {
+    const map = new Map<string, UnifiedCrmLeadRow>();
+
+    const getOrCreate = (rawPhone: string, fallbackName: string, primarySource: LeadSourceKey): UnifiedCrmLeadRow | null => {
+      const cleanPhone = normalizeIndianPhone(rawPhone);
+      if (!cleanPhone || cleanPhone.length < 10) return null;
+      let existing = map.get(cleanPhone);
+      if (!existing) {
+        existing = {
+          phone: cleanPhone,
+          name: (fallbackName || 'Customer').trim() || 'Customer',
+          sources: [],
+          primarySource,
+          tags: [],
+          passCodes: [],
+          rewardCodes: [],
+          reelCodes: [],
+          stampCount: 0,
+          totalRewardsRedeemed: 0,
+          lastActivityAt: 0,
+          hasPageLeadDoc: false,
+          legacyVipIds: [],
+          legacyPassIds: [],
+        };
+        map.set(cleanPhone, existing);
+      } else if (
+        fallbackName &&
+        fallbackName.trim() &&
+        (existing.name === 'Customer' || existing.name === 'VIP Member' || existing.name === 'Stamp Member')
+      ) {
+        existing.name = fallbackName.trim();
+      }
+      return existing;
+    };
+
+    const addSource = (row: UnifiedCrmLeadRow, source: LeadSourceKey) => {
+      if (!row.sources.includes(source)) {
+        row.sources.push(source);
+      }
+    };
+
+    const addTag = (row: UnifiedCrmLeadRow, tag?: string) => {
+      const clean = (tag || '').trim();
+      if (clean && !row.tags.includes(clean)) {
+        row.tags.push(clean);
+      }
+    };
+
+    // 1. Canonical pages/{slug}/leads records
+    pageLeads.forEach((lead) => {
+      const row = getOrCreate(lead.phone, lead.name, lead.source || 'vip_club');
+      if (!row) return;
+      row.hasPageLeadDoc = true;
+      const srcs = Array.isArray(lead.sources) && lead.sources.length > 0 ? lead.sources : [lead.source];
+      srcs.forEach((s) => addSource(row, s));
+      if (Array.isArray(lead.tags)) {
+        lead.tags.forEach((t) => addTag(row, t));
+      }
+      if (lead.lastPassCode) {
+        if (lead.lastPassCode.toUpperCase().startsWith('RWD-')) {
+          if (!row.rewardCodes.includes(lead.lastPassCode)) row.rewardCodes.push(lead.lastPassCode);
+        } else if (!row.passCodes.includes(lead.lastPassCode)) {
+          row.passCodes.push(lead.lastPassCode);
+        }
+      }
+      if (lead.lastReelCode && !row.reelCodes.includes(lead.lastReelCode)) {
+        row.reelCodes.push(lead.lastReelCode);
+      }
+      if (typeof lead.stampCount === 'number') {
+        row.stampCount = Math.max(row.stampCount, lead.stampCount);
+      }
+      if (typeof lead.totalRewardsRedeemed === 'number') {
+        row.totalRewardsRedeemed = Math.max(row.totalRewardsRedeemed, lead.totalRewardsRedeemed);
+      }
+      row.lastActivityAt = Math.max(row.lastActivityAt, lead.lastActivityAt || lead.updatedAt || lead.createdAt || 0);
+    });
+
+    // 2. Legacy VIP leads
+    vipLeads.forEach((l) => {
+      const srcStr = String(l.source || '').toLowerCase();
+      const mappedSource: LeadSourceKey = srcStr.includes('stamp')
+        ? 'stamp_card'
+        : srcStr.includes('offer')
+        ? 'offers'
+        : srcStr.includes('reel')
+        ? 'reel_finder'
+        : srcStr.includes('hub')
+        ? 'counter_hub'
+        : 'vip_club';
+      const row = getOrCreate(l.phone, l.name, mappedSource);
+      if (!row) return;
+      addSource(row, mappedSource);
+      if (l.source) addTag(row, l.source);
+      row.legacyVipIds.push(l.id);
+      row.lastActivityAt = Math.max(row.lastActivityAt, l.createdAt || 0);
+    });
+
+    // 3. Issued Offer Passes
+    issuedPasses.forEach((p) => {
+      const row = getOrCreate(p.customerPhone, p.customerName, 'offers');
+      if (!row) return;
+      addSource(row, 'offers');
+      if (p.passCode && !row.passCodes.includes(p.passCode)) {
+        row.passCodes.push(p.passCode);
+      }
+      row.lastPassStatus = p.status;
+      if (p.offerTitle && !row.offerTitle) row.offerTitle = p.offerTitle;
+      row.legacyPassIds.push(p.id);
+      row.lastActivityAt = Math.max(row.lastActivityAt, p.redeemedAt || p.createdAt || 0);
+    });
+
+    // 4. Stamp Card Members
+    stampMembers.forEach((m) => {
+      const row = getOrCreate(m.phone || m.id, m.name, 'stamp_card');
+      if (!row) return;
+      addSource(row, 'stamp_card');
+      row.stampCount = Math.max(row.stampCount, m.stampCount || 0);
+      row.totalRewardsRedeemed = Math.max(row.totalRewardsRedeemed, m.totalRewardsRedeemed || 0);
+      if (m.rewardCode && !row.rewardCodes.includes(m.rewardCode)) {
+        row.rewardCodes.push(m.rewardCode);
+      }
+      row.lastActivityAt = Math.max(row.lastActivityAt, m.lastStampedAt || m.updatedAt || m.createdAt || 0);
+    });
+
+    // 5. Storefront Order Customers (merged by phone)
+    customers.forEach((c) => {
+      const row = getOrCreate(c.whatsapp || c.phone, c.name, 'store_order');
+      if (!row) return;
+      addSource(row, 'store_order');
+      row.lastActivityAt = Math.max(row.lastActivityAt, c.lastInteractionAt || c.createdAt || 0);
+    });
+
+    return Array.from(map.values()).sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
+  }, [pageLeads, vipLeads, issuedPasses, stampMembers, customers]);
+
+  const sourceCounts = React.useMemo(() => {
+    const counts: Record<string, number> = { all: unifiedLeads.length };
+    CRM_SOURCE_FILTERS.forEach((f) => {
+      if (f.id !== 'all') {
+        counts[f.id] = unifiedLeads.filter((l) => l.sources.includes(f.id as LeadSourceKey)).length;
+      }
+    });
+    return counts;
+  }, [unifiedLeads]);
 
   const filteredUnifiedLeads = unifiedLeads.filter((lead) => {
-    if (leadSourceFilter === 'vip' && lead.kind !== 'vip') return false;
-    if (leadSourceFilter === 'offer' && lead.kind !== 'offer') return false;
+    if (leadSourceFilter !== 'all' && !lead.sources.includes(leadSourceFilter)) {
+      return false;
+    }
     if (!leadSearchQuery.trim()) return true;
-    const q = leadSearchQuery.toLowerCase();
+    const q = leadSearchQuery.trim().toLowerCase();
     return (
       lead.name.toLowerCase().includes(q) ||
       lead.phone.includes(q) ||
-      lead.sourceLabel.toLowerCase().includes(q) ||
-      lead.offerTitle.toLowerCase().includes(q)
+      lead.passCodes.some((c) => c.toLowerCase().includes(q)) ||
+      lead.rewardCodes.some((c) => c.toLowerCase().includes(q)) ||
+      lead.reelCodes.some((c) => c.toLowerCase().includes(q)) ||
+      lead.tags.some((t) => t.toLowerCase().includes(q)) ||
+      (lead.offerTitle || '').toLowerCase().includes(q)
     );
   });
 
@@ -333,25 +513,33 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
     const rows = filteredUnifiedLeads.map((l) => ({
       Name: l.name,
       WhatsApp: `+91${l.phone}`,
-      Source: l.sourceLabel,
-      OfferDetails: l.offerTitle || 'VIP Offer Club',
-      Status: l.statusLabel,
-      Date: l.createdAt ? new Date(l.createdAt).toLocaleString('en-IN') : '',
+      Modules: l.sources.map((s) => LEAD_SOURCE_META[s]?.label || s).join(' | '),
+      PassCodes: l.passCodes.join('; '),
+      RewardCodes: l.rewardCodes.join('; '),
+      ReelCodes: l.reelCodes.join('; '),
+      StampCount: l.stampCount,
+      RewardsRedeemed: l.totalRewardsRedeemed,
+      LastActivityAt: l.lastActivityAt ? new Date(l.lastActivityAt).toISOString() : '',
     }));
-    exportToCSV(`VIP_Offer_Leads_${business.slug || business.id}`, rows);
+    const suffix = leadSourceFilter === 'all' ? 'all' : leadSourceFilter;
+    exportToCSV(`Storelly_CRM_Leads_${business.slug || business.id}_${suffix}`, rows);
   };
 
   const handleDeleteLeadConfirm = async () => {
     if (!leadToDelete) return;
     try {
       setIsDeletingLead(true);
-      if (leadToDelete.kind === 'vip') {
-        await deleteVipLead(business.id, leadToDelete.id);
-        setVipLeads((prev) => prev.filter((item) => item.id !== leadToDelete.id));
-      } else {
-        await deleteIssuedPass(business.id, leadToDelete.id);
-        setIssuedPasses((prev) => prev.filter((item) => item.id !== leadToDelete.id));
+      const tasks: Promise<any>[] = [];
+      if (leadToDelete.hasPageLeadDoc && business.slug) {
+        tasks.push(deletePageLead(business.slug, leadToDelete.phone));
       }
+      leadToDelete.legacyVipIds.forEach((id) => tasks.push(deleteVipLead(business.id, id)));
+      leadToDelete.legacyPassIds.forEach((id) => tasks.push(deleteIssuedPass(business.id, id)));
+      await Promise.allSettled(tasks);
+
+      setPageLeads((prev) => prev.filter((item) => normalizeIndianPhone(item.phone) !== leadToDelete.phone));
+      setVipLeads((prev) => prev.filter((item) => !leadToDelete.legacyVipIds.includes(item.id)));
+      setIssuedPasses((prev) => prev.filter((item) => !leadToDelete.legacyPassIds.includes(item.id)));
       setLeadToDelete(null);
     } catch (err) {
       console.error('Error deleting lead:', err);
@@ -470,12 +658,12 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
               onClick={() => setActiveTab('leads')}
               className={`px-3.5 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'leads'
-                  ? 'bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]'
+                  ? 'bg-[#14532D] text-white shadow-[var(--shadow-xs)]'
                   : 'text-[var(--t2)] hover:text-[var(--t1)]'
               }`}
             >
               <Crown className="w-3.5 h-3.5" />
-              <span>VIP &amp; Offer Leads ({unifiedLeads.length})</span>
+              <span>Unified CRM Leads ({unifiedLeads.length})</span>
             </button>
             <button
               type="button"
@@ -556,23 +744,30 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
           </div>
         </div>
       ) : activeTab === 'leads' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
-            <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Total Captured Leads</span>
-            <div className="text-2xl font-black text-[var(--t1)] font-heading">{unifiedLeads.length}</div>
-            <p className="text-[11px] text-[var(--t2)]">Ready for WhatsApp broadcast &amp; CSV export</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Unique Contacts</span>
+            <div className="text-2xl font-black text-[#0F172A] font-heading">{unifiedLeads.length}</div>
+            <p className="text-[11px] text-slate-500">Deduplicated by WhatsApp number</p>
           </div>
-          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
-            <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">VIP Club Members</span>
-            <div className="text-2xl font-black text-amber-600 font-heading">{vipLeads.length}</div>
-            <p className="text-[11px] text-[var(--t2)]">Opted-in from storefront &amp; bio page</p>
-          </div>
-          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
-            <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Offer Pass Claims</span>
-            <div className="text-2xl font-black text-emerald-700 font-heading">{issuedPasses.length}</div>
-            <p className="text-[11px] text-[var(--t2)]">
-              {issuedPasses.filter((p) => p.status === 'REDEEMED').length} redeemed at counter
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[#F6FAF7] border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-[#166534] uppercase tracking-wider">Offers &amp; Passes</span>
+            <div className="text-2xl font-black text-[#14532D] font-heading">{sourceCounts.offers || 0}</div>
+            <p className="text-[11px] text-slate-600">
+              {issuedPasses.filter((p) => p.status === 'REDEEMED').length} counter passes redeemed
             </p>
+          </div>
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Stamp Loyalty</span>
+            <div className="text-2xl font-black text-[#166534] font-heading">{sourceCounts.stamp_card || 0}</div>
+            <p className="text-[11px] text-slate-500">Active stamp card members</p>
+          </div>
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">VIP &amp; Reel Alerts</span>
+            <div className="text-2xl font-black text-[#0F172A] font-heading">
+              {(sourceCounts.vip_club || 0) + (sourceCounts.reel_finder || 0)}
+            </div>
+            <p className="text-[11px] text-slate-500">Ready for 1-click WhatsApp drops</p>
           </div>
         </div>
       ) : (
@@ -725,109 +920,154 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
         </div>
       )}
 
-      {/* VIP & Offer Leads Tab Content */}
+      {/* Unified Module-Tagged Leads CRM Tab Content */}
       {activeTab === 'leads' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center gap-3 bg-[var(--card)] p-3 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-            <div className="relative flex-1 w-full">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--t3)]" />
-              <input
-                type="text"
-                value={leadSearchQuery}
-                onChange={(e) => setLeadSearchQuery(e.target.value)}
-                placeholder="Search leads by name, WhatsApp number, or pass code (e.g. MAHA-409)..."
-                className="w-full pl-10 pr-4 py-2 text-xs border border-[var(--border)] rounded-[var(--r8)] bg-[var(--bg)] text-[var(--t1)] focus:outline-[var(--g400)]"
-              />
+          <div className="bg-white p-3.5 rounded-[var(--r16)] border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-3">
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <div className="relative flex-1 w-full">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={leadSearchQuery}
+                  onChange={(e) => setLeadSearchQuery(e.target.value)}
+                  placeholder="Search by name, phone, pass code (PASS-XXX), reward code (RWD-XXX), or #reel..."
+                  className="w-full pl-10 pr-4 py-2.5 text-xs border border-slate-200 rounded-xl bg-[#F6FAF7] text-[#0F172A] focus:outline-none focus:border-[#166534]"
+                />
+              </div>
+              <div className="text-xs font-bold text-slate-600 whitespace-nowrap">
+                Showing <span className="text-[#14532D]">{filteredUnifiedLeads.length}</span> of {unifiedLeads.length}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 w-full sm:w-auto">
-              {(
-                [
-                  { id: 'all', label: 'All Leads' },
-                  { id: 'vip', label: 'VIP Club' },
-                  { id: 'offer', label: 'Offer Passes' },
-                ] as const
-              ).map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setLeadSourceFilter(pill.id)}
-                  className={`flex-1 sm:flex-none px-3 py-2 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer ${
-                    leadSourceFilter === pill.id
-                      ? 'bg-slate-900 text-amber-300'
-                      : 'bg-[var(--bg)] text-[var(--t2)] border border-[var(--border)] hover:text-[var(--t1)]'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
+            {/* Module Source Filter Pills */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {CRM_SOURCE_FILTERS.map((pill) => {
+                const count = sourceCounts[pill.id] || 0;
+                const isSelected = leadSourceFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setLeadSourceFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 border ${
+                      isSelected
+                        ? 'bg-[#14532D] text-white border-[#14532D]'
+                        : 'bg-[#F6FAF7] text-[#0F172A] border-emerald-200/80 hover:bg-emerald-100/70'
+                    }`}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-white text-[#14532D]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {isLoading ? (
             <div className="space-y-3">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-16 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse" />
+                <div key={i} className="h-16 bg-white rounded-[var(--r16)] border border-slate-200 animate-pulse" />
               ))}
             </div>
           ) : filteredUnifiedLeads.length > 0 ? (
-            <div className="bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] shadow-[var(--shadow-xs)] overflow-hidden">
+            <div className="bg-white rounded-[var(--r16)] border border-slate-200 shadow-[var(--shadow-xs)] overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[var(--border)] bg-[var(--bg)] text-[10px] font-black uppercase tracking-wider text-[var(--t3)]">
-                      <th className="py-3 px-4">Customer Name</th>
-                      <th className="py-3 px-4">WhatsApp Number</th>
-                      <th className="py-3 px-4">Source / Pass</th>
-                      <th className="py-3 px-4">Captured Date</th>
+                    <tr className="border-b border-slate-200 bg-[#F6FAF7] text-[10px] font-black uppercase tracking-wider text-slate-600">
+                      <th className="py-3 px-4">Customer</th>
+                      <th className="py-3 px-4">WhatsApp</th>
+                      <th className="py-3 px-4">Module Sources</th>
+                      <th className="py-3 px-4">Pass / Stamp / Reel Metadata</th>
+                      <th className="py-3 px-4">Last Activity</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--border)] text-xs">
+                  <tbody className="divide-y divide-slate-100 text-xs">
                     {filteredUnifiedLeads.map((lead) => {
                       const waMsg = encodeURIComponent(
-                        lead.kind === 'offer'
-                          ? `Hi ${lead.name}! Greetings from ${business.name}. Your offer pass (${lead.sourceLabel}) is ready — show it at our billing counter or reply here to order!`
-                          : `Hi ${lead.name}! Welcome to the ${business.name} VIP Offer Club. Here's our latest exclusive deal for you!`
+                        `Hi ${lead.name}! Greetings from ${business.name}. Thank you for connecting with us — reply here for today’s exclusive offers!`
                       );
                       return (
-                        <tr key={`${lead.kind}-${lead.id}`} className="hover:bg-[var(--bg)] transition">
+                        <tr key={lead.phone} className="hover:bg-[#F6FAF7]/70 transition">
                           <td className="py-3.5 px-4">
-                            <div className="font-bold text-[var(--t1)]">{lead.name}</div>
+                            <div className="font-bold text-[#0F172A]">{lead.name}</div>
                             {lead.offerTitle && (
-                              <div className="text-[11px] text-[var(--t3)] truncate max-w-[200px]">
+                              <div className="text-[11px] text-slate-500 truncate max-w-[190px]">
                                 {lead.offerTitle}
                               </div>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-[var(--t1)] whitespace-nowrap">
+                          <td className="py-3.5 px-4 font-mono font-bold text-[#0F172A] whitespace-nowrap">
                             +91 {lead.phone}
                           </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            {lead.kind === 'vip' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-black uppercase tracking-wider">
-                                <Crown className="w-3 h-3" /> {lead.sourceLabel}
-                              </span>
-                            ) : (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-black uppercase">
-                                  <Ticket className="w-3 h-3" /> {lead.sourceLabel}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                                    lead.statusLabel === 'REDEEMED'
-                                      ? 'bg-slate-200 text-slate-700'
-                                      : 'bg-amber-300 text-slate-950'
-                                  }`}
-                                >
-                                  {lead.statusLabel}
-                                </span>
-                              </div>
-                            )}
+                          <td className="py-3.5 px-4">
+                            <div className="flex flex-wrap gap-1 max-w-[240px]">
+                              {lead.sources.map((src) => {
+                                const meta = LEAD_SOURCE_META[src];
+                                return (
+                                  <span
+                                    key={src}
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wide ${
+                                      meta?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200'
+                                    }`}
+                                  >
+                                    {meta?.shortLabel || src}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           </td>
-                          <td className="py-3.5 px-4 text-[var(--t2)] whitespace-nowrap">
-                            {lead.createdAt
-                              ? new Date(lead.createdAt).toLocaleDateString('en-IN', {
+                          <td className="py-3.5 px-4">
+                            <div className="flex flex-wrap gap-1.5">
+                              {lead.passCodes.map((code) => (
+                                <span
+                                  key={code}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-[#14532D] border border-emerald-200 text-[10px] font-mono font-bold"
+                                >
+                                  <Tag className="w-3 h-3" /> {code}
+                                </span>
+                              ))}
+                              {lead.rewardCodes.map((code) => (
+                                <span
+                                  key={code}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-mono font-bold"
+                                >
+                                  <Award className="w-3 h-3" /> {code}
+                                </span>
+                              ))}
+                              {lead.stampCount > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F6FAF7] text-[#166534] border border-emerald-200 text-[10px] font-bold">
+                                  <Award className="w-3 h-3" /> {lead.stampCount} stamps
+                                  {lead.totalRewardsRedeemed > 0 ? ` · ${lead.totalRewardsRedeemed} redeemed` : ''}
+                                </span>
+                              )}
+                              {lead.reelCodes.map((code) => (
+                                <span
+                                  key={code}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-mono font-bold"
+                                >
+                                  <Film className="w-3 h-3" /> #{code}
+                                </span>
+                              ))}
+                              {lead.passCodes.length === 0 &&
+                                lead.rewardCodes.length === 0 &&
+                                lead.stampCount === 0 &&
+                                lead.reelCodes.length === 0 && (
+                                  <span className="text-[11px] text-slate-400">—</span>
+                                )}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                            {lead.lastActivityAt
+                              ? new Date(lead.lastActivityAt).toLocaleDateString('en-IN', {
                                   day: 'numeric',
                                   month: 'short',
                                   year: 'numeric',
@@ -840,26 +1080,23 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
                                 href={`https://wa.me/91${lead.phone}?text=${waMsg}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r8)] bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-bold text-[11px] transition"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
                                 <span>WhatsApp</span>
                               </a>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLeadToDelete({
-                                    id: lead.id,
-                                    kind: lead.kind,
-                                    name: lead.name,
-                                    sourceLabel: lead.sourceLabel,
-                                  })
-                                }
-                                className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-[var(--r8)] transition cursor-pointer"
-                                title="Delete Lead"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {(lead.hasPageLeadDoc ||
+                                lead.legacyVipIds.length > 0 ||
+                                lead.legacyPassIds.length > 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLeadToDelete(lead)}
+                                  className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl transition cursor-pointer"
+                                  title="Delete Lead"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -870,13 +1107,13 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
               </div>
             </div>
           ) : (
-            <div className="p-12 text-center bg-[var(--card)] rounded-[var(--r16)] border border-dashed border-[var(--border)] space-y-3">
-              <div className="w-12 h-12 rounded-[var(--r12)] bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-                <Crown className="w-6 h-6" />
+            <div className="p-12 text-center bg-white rounded-[var(--r16)] border border-dashed border-emerald-200 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-[#F6FAF7] text-[#14532D] border border-emerald-200 flex items-center justify-center mx-auto">
+                <QrCode className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-[var(--t1)] font-heading">No VIP or Offer Leads Yet</h3>
-              <p className="text-xs text-[var(--t2)] max-w-sm mx-auto">
-                When customers join your VIP Offer Club or claim a Digital Gift Pass on your storefront, their WhatsApp numbers appear here for 1-click messaging and CSV export.
+              <h3 className="text-base font-bold text-[#0F172A] font-heading">No Matching CRM Leads Yet</h3>
+              <p className="text-xs text-slate-600 max-w-md mx-auto">
+                Customers who claim an Offer Pass, collect a Stamp, join your VIP Club, submit a Review, or place an Order automatically sync here — deduplicated by phone and tagged by module.
               </p>
             </div>
           )}
@@ -1235,11 +1472,11 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
         onCancel={() => setCustomerToDelete(null)}
       />
 
-      {/* Delete VIP/Offer Lead Confirmation Modal */}
+      {/* Delete Unified Lead Confirmation Modal */}
       <ConfirmActionModal
         isOpen={!!leadToDelete}
         title="Delete Lead?"
-        message={`Remove ${leadToDelete?.name} (${leadToDelete?.sourceLabel}) from your leads database?`}
+        message={`Remove ${leadToDelete?.name} (+91 ${leadToDelete?.phone}) from your unified CRM leads database?`}
         confirmText="Delete Lead"
         cancelText="Keep"
         isDestructive={true}

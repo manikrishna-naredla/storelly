@@ -18,9 +18,12 @@ import {
   Trash2,
   Users,
   X,
+  Copy,
+  Check,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BusinessProfile } from '../../types';
+import { updateBusinessProfile } from '../../services/firebaseService';
 import {
   buildWhatsAppLink,
   DEFAULT_STAMP_CARD_SETTINGS,
@@ -37,9 +40,14 @@ import { ConfirmActionModal } from '../common/ConfirmActionModal';
 
 interface StampCardManagerProps {
   business: BusinessProfile;
+  onBusinessUpdated?: (updated: BusinessProfile) => void;
 }
 
-export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) => {
+export const StampCardManager: React.FC<StampCardManagerProps> = ({
+  business,
+  onBusinessUpdated,
+}) => {
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [subTab, setSubTab] = useState<'setup' | 'members'>('setup');
   const [settings, setSettings] = useState<StampCardSettings>({
     ...DEFAULT_STAMP_CARD_SETTINGS,
@@ -98,7 +106,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) 
 
   useEffect(() => {
     if (!isPrintModalOpen) return;
-    QRCode.toDataURL(publicStampUrl, {
+    QRCode.toDataURL(`${publicStampUrl}?src=qr`, {
       width: 360,
       margin: 2,
       color: { dark: '#14532D', light: '#FFFFFF' },
@@ -113,6 +121,9 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) 
     try {
       const saved = await saveStampCardSettings(business.id, settings);
       setSettings(saved);
+      const nextModules = { ...(business.modules || {}), stamp_card: saved.isEnabled };
+      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast('Digital Stamp Card settings saved!');
     } catch (err: any) {
       showToast(err?.message || 'Could not save stamp card settings.', 'error');
@@ -128,6 +139,9 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) 
     try {
       const saved = await saveStampCardSettings(business.id, next);
       setSettings(saved);
+      const nextModules = { ...(business.modules || {}), stamp_card: saved.isEnabled };
+      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast(saved.isEnabled ? 'Digital Stamp Card is now LIVE!' : 'Digital Stamp Card paused.');
     } catch (err: any) {
       setSettings(settings);
@@ -210,7 +224,10 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) 
   const handleRedeemAndReset = async (member: StampMember) => {
     setRedeemingPhone(member.phone);
     try {
-      const updated = await redeemAndResetStampMember(business.id, member.phone);
+      const updated = await redeemAndResetStampMember(business.id, member.phone, {
+        ownerId: business.ownerId,
+        pageSlug: business.slug,
+      });
       setMembers((prev) => prev.map((m) => (m.phone === member.phone ? updated : m)));
       showToast(`Reward confirmed for ${member.name}! Card reset to 0 stamps.`);
     } catch (err: any) {
@@ -330,6 +347,20 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) 
               {settings.isEnabled ? 'Pause Card' : 'Enable Stamp Card'}
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(publicStampUrl);
+                setCopiedUrl(true);
+                showToast('Standalone Stamp Card URL copied!');
+                setTimeout(() => setCopiedUrl(false), 2000);
+              }}
+              className="px-3.5 py-2.5 rounded-xl text-sm font-bold bg-[#F6FAF7] text-[#14532D] border border-[#14532D]/20 hover:bg-emerald-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedUrl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copiedUrl ? 'Copied' : 'Copy URL'}
+            </button>
+
             <a
               href={publicStampUrl}
               target="_blank"
@@ -337,7 +368,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({ business }) 
               className="px-4 py-2.5 rounded-xl text-sm font-bold bg-[#F6FAF7] text-[#14532D] border border-[#14532D]/20 hover:bg-emerald-50 inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-4 h-4" />
-              Preview Card
+              Open Live
             </a>
 
             <button

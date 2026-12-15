@@ -29,6 +29,7 @@ import { createOrder, getOffers, updateOrderStatus } from '../../services/fireba
 import { initiateRazorpayCheckout } from '../../services/razorpayService';
 import { sanitizePhoneNumberInput, getWhatsAppCleanNumber } from '../../utils/phoneHelper';
 import { resolveProductPricing } from '../../utils/pricingHelper';
+import { upsertPageLead } from '../../services/growthModulesService';
 
 interface StorefrontCartDrawerProps {
   business: BusinessProfile;
@@ -288,6 +289,17 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
 
       // 1. Create order record first (in pending-verification if online)
       const created = await createOrder(business.id, orderData);
+
+      // Sync customer to unified CRM lead registry (non-blocking)
+      upsertPageLead({
+        businessId: business.id,
+        ownerId: business.ownerId,
+        pageSlug: business.slug,
+        phone: customerPhone.trim(),
+        name: customerName.trim(),
+        source: 'store_order',
+        tags: ['Store Order', created.orderNumber ? `Order ${created.orderNumber}` : 'Checkout'],
+      }).catch(() => {});
 
       // 2. If online, trigger Razorpay
       if (paymentMethod === 'online') {

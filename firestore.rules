@@ -456,6 +456,70 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // Unified Module-Tagged Customer CRM (`pages/{pageSlug}/leads/{leadId}`)
+    // Strict owner-only read/list PII protection + validated zero-read public upsert
+    // =========================================================================
+    function isValidPageLead(data) {
+      return data.keys().hasOnly([
+        'id', 'businessId', 'ownerId', 'pageSlug', 'phone', 'name',
+        'source', 'sources', 'tags', 'lastPassCode', 'stampCount',
+        'totalRewardsRedeemed', 'lastReelCode', 'lastActivityAt',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && data.id.matches('^[0-9]{10}$') &&
+      data.phone is string && data.phone.matches('^[0-9]{10}$') &&
+      data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 120 &&
+      data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+      data.pageSlug is string && data.pageSlug.size() >= 1 && data.pageSlug.size() <= 80 &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.source in ['offers', 'stamp_card', 'counter_hub', 'reel_finder', 'vip_club', 'reviews', 'store_order'] &&
+      data.sources is list && data.sources.size() >= 1 && data.sources.size() <= 10 &&
+      data.tags is list && data.tags.size() <= 20 &&
+      data.lastActivityAt is number &&
+      data.createdAt is number &&
+      data.updatedAt is number &&
+      (!('lastPassCode' in data) || (data.lastPassCode is string && data.lastPassCode.size() <= 40)) &&
+      (!('stampCount' in data) || (data.stampCount is number && data.stampCount >= 0 && data.stampCount <= 1000)) &&
+      (!('totalRewardsRedeemed' in data) || (data.totalRewardsRedeemed is number && data.totalRewardsRedeemed >= 0 && data.totalRewardsRedeemed <= 1000)) &&
+      (!('lastReelCode' in data) || (data.lastReelCode is string && data.lastReelCode.size() <= 24));
+    }
+
+    match /pages/{pageSlug}/leads/{leadId} {
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.ownerId == request.auth.uid
+      );
+      allow get, delete: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        isBusinessOwner(resource.data.businessId)
+      );
+      allow create: if leadId.matches('^[0-9]{10}$') &&
+        request.resource.data.id == leadId &&
+        request.resource.data.phone == leadId &&
+        request.resource.data.pageSlug == pageSlug &&
+        isValidPageLead(request.resource.data) &&
+        exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId == request.resource.data.ownerId;
+      allow update: if (
+        isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid)
+      ) || (
+        leadId.matches('^[0-9]{10}$') &&
+        isValidPageLead(request.resource.data) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.businessId == resource.data.businessId &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.pageSlug == resource.data.pageSlug &&
+        request.resource.data.phone == resource.data.phone &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'source', 'sources', 'tags', 'lastPassCode',
+          'stampCount', 'totalRewardsRedeemed', 'lastReelCode',
+          'lastActivityAt', 'updatedAt'
+        ])
+      );
+    }
+
+    // =========================================================================
     // Platform Settings, Plans, and CMS Content
     // =========================================================================
     match /system_settings/{settingId} {

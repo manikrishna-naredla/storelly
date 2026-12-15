@@ -12,7 +12,11 @@ import { StandaloneDigitalStoreView } from '../digital/StandaloneDigitalStoreVie
 import { StandaloneAffiliateView } from '../affiliate/StandaloneAffiliateView';
 import { StampCardView } from '../storefront/StampCardView';
 import { CounterHubView } from '../storefront/CounterHubView';
+import { StandaloneOffersView } from '../storefront/StandaloneOffersView';
+import { StandaloneReelFinderView } from '../storefront/StandaloneReelFinderView';
+import { StandaloneVipClubView } from '../storefront/StandaloneVipClubView';
 import { PublicStatusView } from './PublicStatusView';
+import { PublicModuleUnavailableView } from './PublicModuleUnavailableView';
 import { evaluatePublicAvailability } from '../../utils/publicAvailability';
 import { CanonicalPublicView } from '../../utils/publicRouteResolver';
 import { isCreatorProfile } from '../../utils/profileHelper';
@@ -35,6 +39,9 @@ interface ViewRouterProps {
     | 'reviews'
     | 'recommendations'
     | 'affiliate'
+    | 'offers'
+    | 'reels'
+    | 'vip'
     | 'stamp'
     | 'hub';
   targetBusiness?: BusinessProfile | null;
@@ -131,6 +138,12 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       ? 'reviews'
       : viewMode === 'recommendations' || viewMode === 'affiliate'
       ? 'recommendations'
+      : viewMode === 'offers'
+      ? 'offers'
+      : viewMode === 'reels'
+      ? 'reels'
+      : viewMode === 'vip'
+      ? 'vip'
       : viewMode === 'stamp'
       ? 'stamp'
       : viewMode === 'hub'
@@ -378,22 +391,93 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     );
   }
 
-  // 8b. Digital Stamp Card View (/{slug}/stamp)
+  // 8b. Standalone Offers & Gift Passes View (/{slug}/offers)
+  if (canonicalTargetView === 'offers') {
+    const result = evaluatePublicAvailability(targetBusiness, 'offers', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="offers"
+          title={result.title}
+          message={result.message}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      );
+    }
+
+    return (
+      <StandaloneOffersView
+        business={targetBusiness}
+        isOwner={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
+  }
+
+  // 8c. Standalone Reel Code Finder View (/{slug}/reels)
+  if (canonicalTargetView === 'reels') {
+    const result = evaluatePublicAvailability(targetBusiness, 'reels', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="reels"
+          title={result.title}
+          message={result.message}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      );
+    }
+
+    return (
+      <StandaloneReelFinderView
+        business={targetBusiness}
+        isOwner={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
+  }
+
+  // 8d. Standalone VIP Offer Club View (/{slug}/vip)
+  if (canonicalTargetView === 'vip') {
+    const result = evaluatePublicAvailability(targetBusiness, 'vip', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="vip"
+          title={result.title}
+          message={result.message}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      );
+    }
+
+    return (
+      <StandaloneVipClubView
+        business={targetBusiness}
+        isOwner={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
+  }
+
+  // 8e. Digital Stamp Card View (/{slug}/stamp)
   if (canonicalTargetView === 'stamp') {
     const result = evaluatePublicAvailability(targetBusiness, 'stamp', activePreview);
     if (!result.isAvailable) {
       return (
-        <PublicStatusView
-          status={result.status}
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="stamp"
           title={result.title}
           message={result.message}
-          helperNote={result.helperNote}
-          requestedSlug={targetBusiness.slug}
-          targetView="stamp"
           isExplicitPreview={activePreview}
           onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-          onGoToHome={() => { window.location.href = '/'; }}
-          onRetry={() => { window.location.reload(); }}
         />
       );
     }
@@ -401,22 +485,18 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     return <StampCardView business={targetBusiness} />;
   }
 
-  // 8c. 1-Scan Smart Counter Hub View (/{slug}/hub)
+  // 8f. 1-Scan Smart Counter Hub View (/{slug}/hub)
   if (canonicalTargetView === 'hub') {
     const result = evaluatePublicAvailability(targetBusiness, 'hub', activePreview);
     if (!result.isAvailable) {
       return (
-        <PublicStatusView
-          status={result.status}
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="hub"
           title={result.title}
           message={result.message}
-          helperNote={result.helperNote}
-          requestedSlug={targetBusiness.slug}
-          targetView="hub"
           isExplicitPreview={activePreview}
           onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-          onGoToHome={() => { window.location.href = '/'; }}
-          onRetry={() => { window.location.reload(); }}
         />
       );
     }

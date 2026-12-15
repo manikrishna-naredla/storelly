@@ -80,6 +80,11 @@ export interface BusinessModuleConfig {
   whatsapp_ordering?: boolean;
   customer_reviews?: boolean;
   offers_promotions?: boolean;
+  stamp_card?: boolean;
+  counter_hub?: boolean;
+  reel_finder?: boolean;
+  vip_club?: boolean;
+  storefront_growth_pills?: boolean;
   [key: string]: boolean | undefined;
 }
 
@@ -506,7 +511,54 @@ export type CanonicalAnalyticsEventType =
   | 'share'
   | 'qr_scan'
   | 'store_view'
-  | 'cart_add';
+  | 'cart_add'
+  | 'growth_module_view'
+  | 'growth_module_qr_scan'
+  | 'growth_module_action'
+  | 'growth_module_redemption';
+
+export type GrowthModuleKey =
+  | 'offers'
+  | 'stamp_card'
+  | 'counter_hub'
+  | 'reel_finder'
+  | 'vip_club'
+  | 'reviews';
+
+export type LeadSourceKey =
+  | GrowthModuleKey
+  | 'store_order';
+
+export interface PageLeadRecord {
+  id: string; // normalized 10-digit phone
+  businessId: string;
+  ownerId: string;
+  pageSlug: string;
+  phone: string;
+  name: string;
+  source: LeadSourceKey;
+  sources: LeadSourceKey[];
+  tags: string[];
+  lastPassCode?: string;
+  stampCount?: number;
+  totalRewardsRedeemed?: number;
+  lastReelCode?: string;
+  lastActivityAt: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface GrowthModuleAnalyticsRow {
+  moduleKey: GrowthModuleKey;
+  label: string;
+  routeSuffix: string;
+  views: number;
+  qrScans: number;
+  leads: number;
+  actions: number;
+  redemptions: number;
+  conversionRate: number;
+}
 
 export interface CreatorAnalyticsSummary {
   timeRange: 'today' | '7d' | '30d' | '90d' | 'all';

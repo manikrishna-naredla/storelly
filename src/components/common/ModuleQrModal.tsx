@@ -4,14 +4,11 @@ import {
   Copy,
   Check,
   Download,
-  Share2,
   ExternalLink,
   MessageCircle,
-  QrCode,
   Sparkles,
   Printer,
   Smartphone,
-  CheckCircle2,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { QRCodeSVG } from 'qrcode.react';
@@ -28,6 +25,12 @@ export interface ModuleQrModalProps {
   accentColor?: 'indigo' | 'emerald' | 'purple' | 'blue' | 'rose' | 'amber';
 }
 
+function appendQrTrackingParam(rawUrl: string): string {
+  if (!rawUrl) return '';
+  if (/[?&]src=qr\b/i.test(rawUrl)) return rawUrl;
+  return `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}src=qr`;
+}
+
 export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
   isOpen,
   onClose,
@@ -37,26 +40,25 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
   url,
   businessName,
   logoUrl,
-  accentColor = 'indigo',
 }) => {
   const [copied, setCopied] = useState(false);
   const [qrPngDataUrl, setQrPngDataUrl] = useState<string>('');
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [printMode, setPrintMode] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
 
+  const qrEncodedUrl = appendQrTrackingParam(url);
   const displayUrl = url ? url.replace(/^https?:\/\//, '') : '';
 
   useEffect(() => {
-    if (!isOpen || !url) return;
+    if (!isOpen || !qrEncodedUrl) return;
 
     let isMounted = true;
-    setIsGenerating(true);
 
-    QRCode.toDataURL(url, {
-      width: 600,
+    QRCode.toDataURL(qrEncodedUrl, {
+      width: 640,
       margin: 2,
       color: {
-        dark: '#0F172A',
+        dark: '#14532D',
         light: '#FFFFFF',
       },
       errorCorrectionLevel: 'H',
@@ -64,18 +66,16 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
       .then((dataUri) => {
         if (isMounted) {
           setQrPngDataUrl(dataUri);
-          setIsGenerating(false);
         }
       })
       .catch((err) => {
         console.error('Failed to generate module QR:', err);
-        if (isMounted) setIsGenerating(false);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, url]);
+  }, [isOpen, qrEncodedUrl]);
 
   if (!isOpen) return null;
 
@@ -87,7 +87,6 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
   };
 
   const handleDownloadQr = () => {
-    // Attempt high-res canvas rendering from SVG or precomputed PNG
     if (qrPngDataUrl) {
       const a = document.createElement('a');
       a.href = qrPngDataUrl;
@@ -125,293 +124,232 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
     img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
   };
 
-  const handleWhatsAppShare = () => {
-    const text = encodeURIComponent(
-      `✨ *${businessName || 'Storelly'}* - ${title}\n` +
-      `${subtitle ? `${subtitle}\n\n` : '\n'}` +
-      `👉 Access directly here:\n${url}\n\n` +
-      `Scan QR or tap link to open instantly!`
-    );
-    window.open(`https://wa.me/?text=${text}`, '_blank');
+  const handlePrintStandee = () => {
+    setPrintMode(true);
+    setTimeout(() => {
+      window.print();
+    }, 150);
   };
 
-  const handlePrintFlyer = () => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${title} - QR Code Poster</title>
-          <style>
-            @page { size: auto; margin: 15mm; }
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-              color: #0f172a;
-              margin: 0;
-              padding: 40px;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              text-align: center;
-              background: #ffffff;
-            }
-            .poster-card {
-              max-width: 520px;
-              width: 100%;
-              border: 3px solid #e2e8f0;
-              border-radius: 28px;
-              padding: 40px 32px;
-              box-shadow: 0 10px 25px rgba(0,0,0,0.05);
-            }
-            .brand {
-              font-size: 16px;
-              font-weight: 700;
-              color: #4f46e5;
-              text-transform: uppercase;
-              letter-spacing: 1px;
-              margin-bottom: 8px;
-            }
-            h1 {
-              font-size: 26px;
-              font-weight: 800;
-              margin: 0 0 10px 0;
-              color: #0f172a;
-            }
-            p.sub {
-              font-size: 14px;
-              color: #64748b;
-              margin: 0 0 28px 0;
-              line-height: 1.5;
-            }
-            .qr-wrap {
-              display: inline-block;
-              padding: 16px;
-              background: #ffffff;
-              border: 2px solid #cbd5e1;
-              border-radius: 20px;
-              margin-bottom: 24px;
-            }
-            .qr-wrap img {
-              width: 240px;
-              height: 240px;
-              display: block;
-            }
-            .scan-tip {
-              font-size: 15px;
-              font-weight: 700;
-              color: #0f172a;
-              margin-bottom: 6px;
-            }
-            .url {
-              font-size: 12px;
-              font-family: monospace;
-              color: #64748b;
-              word-break: break-all;
-              padding: 8px 14px;
-              background: #f8fafc;
-              border-radius: 10px;
-              display: inline-block;
-              max-width: 100%;
-            }
-            .footer {
-              margin-top: 28px;
-              font-size: 11px;
-              color: #94a3b8;
-              text-transform: uppercase;
-              letter-spacing: 0.5px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="poster-card">
-            ${businessName ? `<div class="brand">${businessName}</div>` : ''}
-            <h1>${title}</h1>
-            ${subtitle ? `<p class="sub">${subtitle}</p>` : ''}
-            <div class="qr-wrap">
-              <img src="${qrPngDataUrl}" alt="QR Code" />
-            </div>
-            <div class="scan-tip">📲 Scan with your smartphone camera</div>
-            <div class="url">${url}</div>
-            <div class="footer">Powered by Storelly</div>
-          </div>
-          <script>
-            window.onload = function() {
-              window.print();
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-  };
-
-  const getAccentClass = () => {
-    switch (accentColor) {
-      case 'emerald':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      case 'purple':
-        return 'bg-purple-50 text-purple-700 border-purple-200';
-      case 'blue':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
-      case 'rose':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
-      case 'amber':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
-      default:
-        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-    }
-  };
+  const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(
+    `${businessName || 'Storelly'} — ${title}\n${subtitle ? `${subtitle}\n\n` : '\n'}Open directly:\n${url}`
+  )}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 overflow-hidden text-slate-900 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto print:static print:bg-white print:p-0">
+      <div className="relative w-full max-w-md bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 text-[#0F172A] max-h-[92vh] overflow-y-auto print:max-w-none print:max-h-none print:shadow-none print:border-0 print:rounded-none print:p-0">
         {/* Close Button */}
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            setPrintMode(false);
+            onClose();
+          }}
           aria-label="Close dialog"
-          className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer print:hidden"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* Modal Header */}
-        <div className="text-center space-y-1 mb-5 pr-8">
-          {badge && (
-            <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border mb-1 ${getAccentClass()}`}>
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{badge}</span>
-            </div>
-          )}
-          <h3 className="text-xl font-black text-slate-900 font-heading leading-tight">
-            {title}
-          </h3>
-          {subtitle && (
-            <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
-              {subtitle}
-            </p>
-          )}
-        </div>
+        {/* Printable A4 Counter Standee Preview (visible in print & when toggled) */}
+        <div
+          className={`${
+            printMode ? 'block' : 'hidden print:block'
+          } bg-white border-4 border-[#14532D] rounded-3xl p-8 text-center space-y-6 print:min-h-[260mm] print:flex print:flex-col print:justify-between`}
+        >
+          <div className="space-y-2">
+            {businessName && (
+              <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#166534]">
+                {businessName}
+              </p>
+            )}
+            <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] font-heading">
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="text-sm text-slate-600 max-w-sm mx-auto leading-relaxed">
+                {subtitle}
+              </p>
+            )}
+          </div>
 
-        {/* QR Code Scannable Canvas Container */}
-        <div className="flex flex-col items-center bg-slate-50 border border-slate-200/80 rounded-2xl p-5 mb-5 text-center">
-          <div className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200/60 mb-3 relative group">
+          <div className="bg-[#F6FAF7] border-2 border-[#14532D]/20 rounded-3xl p-6 inline-flex flex-col items-center gap-3 mx-auto">
             {qrPngDataUrl ? (
               <img
                 src={qrPngDataUrl}
                 alt={`${title} QR Code`}
-                className="w-48 h-48 object-contain rounded-lg transition-transform duration-200 group-hover:scale-105"
+                className="w-60 h-60 object-contain rounded-xl bg-white p-2 border border-slate-200"
               />
             ) : (
-              <div className="w-48 h-48 flex items-center justify-center">
-                <QRCodeSVG
-                  ref={svgRef}
-                  value={url}
-                  size={192}
-                  level="H"
-                  includeMargin={true}
-                  imageSettings={
-                    logoUrl
-                      ? {
-                          src: logoUrl,
-                          x: undefined,
-                          y: undefined,
-                          height: 32,
-                          width: 32,
-                          excavate: true,
-                        }
-                      : undefined
-                  }
-                />
+              <QRCodeSVG value={qrEncodedUrl} size={220} level="H" includeMargin={true} />
+            )}
+            <p className="text-sm font-extrabold text-[#14532D]">
+              Scan with your phone camera
+            </p>
+            <p className="text-[11px] font-mono font-bold text-slate-600 break-all bg-white px-3 py-1 rounded-lg border border-slate-200">
+              {displayUrl}
+            </p>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 text-xs font-semibold text-slate-500">
+            Powered by <span className="font-extrabold text-[#14532D]">Storelly</span>
+          </div>
+
+          <div className="flex items-center justify-center gap-2 pt-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              Print A4 Standee
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrintMode(false)}
+              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+            >
+              Back to QR Card
+            </button>
+          </div>
+        </div>
+
+        {/* Standard Interactive Modal View (hidden while printing) */}
+        <div className={printMode ? 'hidden' : 'block print:hidden'}>
+          <div className="text-center space-y-1 mb-5 pr-6">
+            {badge && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border bg-[#F6FAF7] text-[#14532D] border-[#14532D]/20 mb-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{badge}</span>
               </div>
             )}
-            <span className="absolute bottom-2 right-2 bg-slate-900/90 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
-              Live Scannable
-            </span>
+            <h3 className="text-lg sm:text-xl font-black text-[#0F172A] font-heading leading-tight">
+              {title}
+            </h3>
+            {subtitle && (
+              <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
+                {subtitle}
+              </p>
+            )}
           </div>
 
-          <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-            <Smartphone className="w-4 h-4 text-emerald-600" />
-            <span>Scan with phone camera to open</span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Customers can scan this code to access directly
-          </p>
+          {/* QR Code Scannable Container */}
+          <div className="flex flex-col items-center bg-[#F6FAF7] border border-[#14532D]/15 rounded-2xl p-5 mb-5 text-center">
+            <div className="bg-white p-3 rounded-2xl shadow-xs border border-slate-200 mb-3 relative group">
+              {qrPngDataUrl ? (
+                <img
+                  src={qrPngDataUrl}
+                  alt={`${title} QR Code`}
+                  className="w-48 h-48 object-contain rounded-lg transition-transform duration-200 group-hover:scale-105"
+                />
+              ) : (
+                <div className="w-48 h-48 flex items-center justify-center">
+                  <QRCodeSVG
+                    ref={svgRef}
+                    value={qrEncodedUrl}
+                    size={192}
+                    level="H"
+                    includeMargin={true}
+                    imageSettings={
+                      logoUrl
+                        ? {
+                            src: logoUrl,
+                            x: undefined,
+                            y: undefined,
+                            height: 32,
+                            width: 32,
+                            excavate: true,
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
+              <span className="absolute bottom-2 right-2 bg-[#14532D] text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                QR Tracked
+              </span>
+            </div>
 
-          {/* Download & Print Quick Row */}
-          <div className="grid grid-cols-2 gap-2 w-full mt-4">
-            <button
-              type="button"
-              onClick={handleDownloadQr}
-              className="py-2.5 px-3 bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-              title="Download high-resolution PNG file for stickers or printing"
+            <div className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-[#166534]" />
+              <span>Scan with phone camera to open</span>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Scans from this QR are automatically counted in Module Analytics
+            </p>
+
+            {/* Download & Print A4 Standee Row */}
+            <div className="grid grid-cols-2 gap-2 w-full mt-4">
+              <button
+                type="button"
+                onClick={handleDownloadQr}
+                className="py-2.5 px-3 bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-[#14532D]" />
+                <span>Download PNG</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintStandee}
+                className="py-2.5 px-3 bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print A4 Standee</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Link Display and Copy Action */}
+          <div className="space-y-1.5 mb-4">
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              Standalone Module URL
+            </label>
+            <div className="flex items-center bg-[#F6FAF7] border border-slate-200 rounded-2xl p-2 gap-2">
+              <input
+                type="text"
+                readOnly
+                value={url}
+                onClick={(e) => (e.target as HTMLInputElement).select()}
+                className="w-full bg-transparent font-mono text-xs text-[#0F172A] font-semibold focus:outline-none select-all truncate px-1"
+              />
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs ${
+                  copied
+                    ? 'bg-[#14532D] text-white'
+                    : 'bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A]'
+                }`}
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Action Buttons: WhatsApp and Open Live */}
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <a
+              href={whatsappShareHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 bg-[#F6FAF7] hover:bg-emerald-50 text-[#14532D] border border-[#14532D]/20 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5"
             >
-              <Download className="w-4 h-4 text-indigo-600" />
-              <span>Download QR</span>
-            </button>
+              <MessageCircle className="w-4 h-4 text-[#166534]" />
+              <span>Share WhatsApp</span>
+            </a>
 
-            <button
-              type="button"
-              onClick={handlePrintFlyer}
-              className="py-2.5 px-3 bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-              title="Print standard tabletop sign or flyer"
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs"
             >
-              <Printer className="w-4 h-4 text-slate-600" />
-              <span>Print Poster</span>
-            </button>
+              <ExternalLink className="w-4 h-4" />
+              <span>Open Live Page</span>
+            </a>
           </div>
-        </div>
-
-        {/* Link Display and Copy Action */}
-        <div className="space-y-2 mb-4">
-          <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            Direct Public Link
-          </label>
-          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl p-2 gap-2">
-            <input
-              type="text"
-              readOnly
-              value={url}
-              onClick={(e) => (e.target as HTMLInputElement).select()}
-              className="w-full bg-transparent font-mono text-xs text-slate-700 font-semibold focus:outline-none select-all truncate px-1"
-            />
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs ${
-                copied
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-700'
-              }`}
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Action Buttons: WhatsApp and Open Live */}
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            onClick={handleWhatsAppShare}
-            className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <MessageCircle className="w-4 h-4 text-emerald-600" />
-            <span>WhatsApp</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => window.open(url, '_blank')}
-            className="py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-          >
-            <ExternalLink className="w-4 h-4" />
-            <span>Open Link</span>
-          </button>
         </div>
       </div>
     </div>

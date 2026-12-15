@@ -1,10 +1,9 @@
 /**
  * Utility to export data as CSV and trigger a browser download.
  */
-export function exportToCSV(filename: string, data: any[]) {
+export function exportToCSV(filename: string, data: any[]): boolean {
   if (!data || !data.length) {
-    alert("No data available to export");
-    return;
+    return false;
   }
 
   // 1. Extract headers from the first object
@@ -54,5 +53,7 @@ export function exportToCSV(filename: string, data: any[]) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
+  return true;
 }

@@ -20,6 +20,7 @@ import {
 import { BusinessProfile, AnalyticsSummary } from '../../types';
 import { getAnalyticsSummary } from '../../services/firebaseService';
 import { CreatorAnalyticsView } from './CreatorAnalyticsView';
+import { GrowthModulesAnalyticsCard } from './GrowthModulesAnalyticsCard';
 
 interface AnalyticsViewProps {
   business: BusinessProfile;
@@ -212,6 +213,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ business }) => {
           </ul>
         </div>
       </div>
+
+      {/* Standalone Growth & QR Modules Breakdown */}
+      <GrowthModulesAnalyticsCard business={business} />
     </div>
   );
 };
