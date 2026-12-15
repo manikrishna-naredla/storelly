@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Star,
   MessageSquare,
@@ -6,17 +6,38 @@ import {
   Loader2,
   CheckCircle2,
   X,
-  User,
   Plus,
   CornerDownRight,
   QrCode,
+  Eye,
+  EyeOff,
+  Trash2,
+  Code2,
+  Copy,
+  Check,
+  Mic,
+  Video,
+  Award,
+  Sparkles,
+  LayoutGrid,
+  GalleryHorizontalEnd,
+  BadgeCheck,
 } from 'lucide-react';
 import { BusinessProfile, Review } from '../../types';
-import { getReviews, replyToReview, updateReviewStatus, getModuleDeepUrl } from '../../services/firebaseService';
+import {
+  getReviews,
+  replyToReview,
+  createReview,
+  updateBusinessProfile,
+  getModuleDeepUrl,
+} from '../../services/firebaseService';
+import {
+  updateReviewModeration,
+  deleteReviewWithMedia,
+} from '../../services/growthModulesService';
 import { ModuleQrModal } from '../common/ModuleQrModal';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { isCreatorProfile } from '../../utils/profileHelper';
-import { Eye, EyeOff, Trash2 } from 'lucide-react';
 
 interface ReviewsManagerProps {
   business: BusinessProfile;
@@ -25,21 +46,35 @@ interface ReviewsManagerProps {
 export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'published' | 'hidden'>('all');
+  const [mainTab, setMainTab] = useState<'moderation' | 'embed'>('moderation');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'published' | 'hidden' | 'featured'>('all');
+  const [autoApprove, setAutoApprove] = useState<boolean>(business.autoApproveReviews === true);
+
   const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
   const [isDeletingReview, setIsDeletingReview] = useState(false);
 
+  // Embed Widget Config
+  const [embedStyle, setEmbedStyle] = useState<'grid' | 'carousel' | 'badge'>('grid');
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
+
   // Manual Review Form
   const [manualName, setManualName] = useState('');
+  const [manualCity, setManualCity] = useState('');
   const [manualComment, setManualComment] = useState('');
   const [manualRating, setManualRating] = useState(5);
   const [isSavingManual, setIsSavingManual] = useState(false);
+
+  // Toast
+  const [toast, setToast] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3000);
+  };
 
   const loadData = async () => {
     try {
@@ -55,7 +90,19 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
 
   useEffect(() => {
     loadData();
-  }, [business.id]);
+    setAutoApprove(business.autoApproveReviews === true);
+  }, [business.id, business.autoApproveReviews]);
+
+  const handleToggleAutoApprove = async () => {
+    const next = !autoApprove;
+    setAutoApprove(next);
+    try {
+      await updateBusinessProfile(business.id, { autoApproveReviews: next });
+      showToast(next ? 'Auto-approve enabled for new customer reviews.' : 'New reviews will require approval.');
+    } catch {
+      setAutoApprove(!next);
+    }
+  };
 
   const handleSendReply = async (reviewId: string) => {
     if (!replyText.trim()) return;
@@ -69,6 +116,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
       );
       setReplyingReviewId(null);
       setReplyText('');
+      showToast('Reply posted publicly.');
     } catch (err) {
       console.error('Error replying to review:', err);
     } finally {
@@ -76,26 +124,61 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     }
   };
 
-  const handleApproveReview = async (reviewId: string) => {
+  const handleToggleApproval = async (review: Review) => {
+    const isCurrentlyLive = review.status === 'published';
+    const nextStatus: Review['status'] = isCurrentlyLive ? 'hidden' : 'published';
     try {
-      await updateReviewStatus(business.id, reviewId, 'published');
+      await updateReviewModeration(business.id, review.id, {
+        status: nextStatus,
+        isApproved: nextStatus === 'published',
+      });
       setReviews((prev) =>
-        prev.map((r) => (r.id === reviewId ? { ...r, status: 'published' } : r))
+        prev.map((r) =>
+          r.id === review.id
+            ? { ...r, status: nextStatus, isApproved: nextStatus === 'published' }
+            : r
+        )
       );
+      showToast(nextStatus === 'published' ? 'Review approved & live!' : 'Review hidden from public.');
     } catch (err) {
-      console.error('Error approving review:', err);
+      console.error('Error toggling review approval:', err);
+    }
+  };
+
+  const handleToggleFeatured = async (review: Review) => {
+    const nextFeatured = !review.isFeatured;
+    try {
+      await updateReviewModeration(business.id, review.id, {
+        isFeatured: nextFeatured,
+        ...(nextFeatured && review.status !== 'published'
+          ? { status: 'published', isApproved: true }
+          : {}),
+      });
+      setReviews((prev) =>
+        prev.map((r) =>
+          r.id === review.id
+            ? {
+                ...r,
+                isFeatured: nextFeatured,
+                ...(nextFeatured ? { status: 'published', isApproved: true } : {}),
+              }
+            : r
+        )
+      );
+      showToast(nextFeatured ? 'Pinned to top as Featured!' : 'Removed from Featured.');
+    } catch (err) {
+      console.error('Error toggling featured:', err);
     }
   };
 
   const confirmDeleteReview = async () => {
     if (!reviewToDelete) return;
-    const reviewId = reviewToDelete.id;
     try {
       setIsDeletingReview(true);
-      const { deleteReview } = await import('../../services/firebaseService');
-      await deleteReview(business.id, reviewId);
-      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      await deleteReviewWithMedia(business.id, reviewToDelete);
+      setReviews((prev) => prev.filter((r) => r.id !== reviewToDelete.id));
       setReviewToDelete(null);
+      showToast('Review & media deleted.');
     } catch (err) {
       console.error('Error deleting review:', err);
     } finally {
@@ -108,19 +191,24 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     if (!manualName.trim() || !manualComment.trim()) return;
     try {
       setIsSavingManual(true);
-      const { createReview } = await import('../../services/firebaseService');
       await createReview(business.id, {
+        pageSlug: business.slug,
         customerName: manualName.trim(),
+        cityOrTag: manualCity.trim() || undefined,
         rating: manualRating,
         comment: manualComment.trim(),
+        mediaType: 'text',
         status: 'published',
+        isApproved: true,
         isVerifiedPurchase: false,
       });
       setIsAddModalOpen(false);
       setManualName('');
+      setManualCity('');
       setManualComment('');
       setManualRating(5);
       await loadData();
+      showToast('Manual testimonial added.');
     } catch (err) {
       console.error('Error adding manual review:', err);
     } finally {
@@ -128,218 +216,559 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     }
   };
 
-  const publishedReviews = reviews.filter((r) => r.status === 'published' || !r.status);
+  const publishedReviews = useMemo(
+    () =>
+      reviews
+        .filter((r) => r.status === 'published' || !r.status)
+        .sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0)),
+    [reviews]
+  );
+
+  const pendingCount = useMemo(
+    () => reviews.filter((r) => r.status === 'pending').length,
+    [reviews]
+  );
+
   const avgRating =
     publishedReviews.length > 0
       ? (publishedReviews.reduce((sum, r) => sum + r.rating, 0) / publishedReviews.length).toFixed(1)
       : '0.0';
 
-  const toggleReviewVisibility = async (review: Review) => {
-    try {
-      const newStatus = review.status === 'published' ? 'hidden' : 'published';
-      await updateReviewStatus(business.id, review.id, newStatus);
-      setReviews((prev) =>
-        prev.map((r) => (r.id === review.id ? { ...r, status: newStatus } : r))
-      );
-    } catch (err) {
-      console.error('Error toggling review visibility:', err);
-    }
-  };
+  const filteredReviews = useMemo(() => {
+    const base = reviews.filter((r) => {
+      if (statusFilter === 'all') return true;
+      if (statusFilter === 'pending') return r.status === 'pending';
+      if (statusFilter === 'published') return r.status === 'published' || !r.status;
+      if (statusFilter === 'hidden') return r.status === 'hidden';
+      if (statusFilter === 'featured') return Boolean(r.isFeatured);
+      return true;
+    });
+    return base.sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0));
+  }, [reviews, statusFilter]);
 
-  const filteredReviews = reviews.filter((r) => {
-    if (activeTab === 'all') return true;
-    if (activeTab === 'pending') return r.status === 'pending';
-    if (activeTab === 'published') return r.status === 'published' || !r.status;
-    if (activeTab === 'hidden') return r.status === 'hidden';
-    return true;
-  });
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
+  const embedBrandSlug = business.slug || business.id;
+  const embedSnippet = `<script src="${origin}/widget.js" data-brand="${embedBrandSlug}" data-theme="${embedStyle}" async></script>`;
+
+  const handleCopyEmbed = () => {
+    navigator.clipboard.writeText(embedSnippet);
+    setCopiedEmbed(true);
+    showToast('Embed script copied to clipboard!');
+    setTimeout(() => setCopiedEmbed(false), 2500);
+  };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header & Rating Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-[var(--r12)] bg-[var(--g700)] text-white shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* Header & Top Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[var(--t1)] font-heading">
-            {isCreatorProfile(business) ? 'Client Testimonials' : 'Customer Reviews & Ratings'}
+            {isCreatorProfile(business) ? 'Voice, Video & Client Reviews' : 'Reviews, Voice Notes & Embed Widget'}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--t2)] mt-0.5">
-            {isCreatorProfile(business) 
-              ? 'Manage feedback from your clients. You can choose which testimonials to display publicly.'
-              : 'View real feedback submitted by customers on your public storefront and reply publicly.'}
+            Moderate text, voice note, and video reviews — and embed them on any external website.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsAddModalOpen(true)}
-            className="ds-btn-primary min-h-[44px] px-4 text-xs font-bold shadow-[var(--shadow-xs)] flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Manual</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Sub-Tabs */}
+          <div className="bg-[var(--card)] p-1 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)] flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setMainTab('moderation')}
+              className={`px-3 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                mainTab === 'moderation'
+                  ? 'bg-[var(--g600)] text-white'
+                  : 'text-[var(--t2)] hover:text-[var(--t1)]'
+              }`}
+            >
+              <Star className="w-3.5 h-3.5" />
+              <span>Reviews ({reviews.length})</span>
+              {pendingCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-black">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMainTab('embed')}
+              className={`px-3 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                mainTab === 'embed'
+                  ? 'bg-[var(--g600)] text-white'
+                  : 'text-[var(--t2)] hover:text-[var(--t1)]'
+              }`}
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>&lt;/&gt; Embed Code</span>
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={() => setIsQrModalOpen(true)}
-            className="ds-btn-secondary min-h-[44px] px-3.5 text-xs font-bold shadow-[var(--shadow-xs)] flex items-center gap-1.5 cursor-pointer"
-            title="Generate and download QR code to collect client reviews"
+            className="ds-btn-secondary min-h-[42px] px-3.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <QrCode className="w-4 h-4 text-[var(--g600)]" />
             <span>Reviews QR</span>
           </button>
 
-          <div className="flex items-center gap-3 bg-[var(--card)] p-3 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)] min-h-[44px]">
-            <div className="flex items-center gap-1 text-amber-500">
-              <Star className="w-5 h-5 fill-amber-400" />
-              <span className="font-heading font-extrabold text-lg text-[var(--t1)]">{avgRating}</span>
-            </div>
-            <span className="text-xs text-[var(--t3)]">({reviews.length} reviews)</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="ds-btn-primary min-h-[42px] px-4 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Manual</span>
+          </button>
         </div>
       </div>
 
-      {/* Reviews List */}
-      {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse" />
-          ))}
-        </div>
-      ) : reviews.length > 0 ? (
-        <div className="space-y-3">
-          {reviews.map((rev) => (
-            <div
-              key={rev.id}
-              className="p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g700)] font-bold text-xs flex items-center justify-center">
-                    {rev.customerName.slice(0, 1).toUpperCase()}
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-[var(--t1)]">{rev.customerName}</h4>
-                    <span className="text-[10px] text-[var(--t3)]">
-                      {new Date(rev.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                </div>
+      {/* MODERATION VIEW */}
+      {mainTab === 'moderation' && (
+        <div className="space-y-4">
+          {/* Stats + Filter Bar + Auto-Approve Toggle */}
+          <div className="p-4 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `All (${reviews.length})` },
+                  { id: 'pending', label: `Pending (${pendingCount})` },
+                  { id: 'published', label: `Approved (${publishedReviews.length})` },
+                  { id: 'featured', label: `Featured (${reviews.filter((r) => r.isFeatured).length})` },
+                  { id: 'hidden', label: `Hidden (${reviews.filter((r) => r.status === 'hidden').length})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer ${
+                    statusFilter === tab.id
+                      ? 'bg-[var(--g100)] text-[var(--g700)] border border-[var(--g200)]'
+                      : 'text-[var(--t2)] hover:bg-[var(--bg)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-                {/* Actions */}
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleReviewVisibility(rev)}
-                    className={`p-2 rounded-[var(--r8)] border transition flex items-center gap-1.5 text-[10px] font-bold cursor-pointer ${
-                      rev.status === 'published'
-                        ? 'bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)] hover:bg-[var(--g200)]'
-                        : 'bg-[var(--y100)] text-amber-800 border-amber-200 hover:bg-amber-100'
-                    }`}
-                  >
-                    {rev.status === 'published' ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                    <span>{rev.status === 'published' ? 'Live on Profile' : 'Hidden'}</span>
-                  </button>
-                  
-                  {/* Stars */}
-                  <div className="flex items-center gap-0.5 text-amber-400">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star
-                        key={s}
-                        className={`w-3.5 h-3.5 ${
-                          s <= rev.rating ? 'fill-amber-400 text-amber-400' : 'text-[var(--border)]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setReviewToDelete(rev)}
-                    className="p-1.5 rounded-[var(--r8)] text-[var(--t3)] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
-                    title="Delete review"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--t1)]">
+                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                <span>{avgRating}</span>
+                <span className="text-[var(--t3)] font-medium">avg</span>
               </div>
 
-              {/* Comment */}
-              <p className="text-xs text-[var(--t2)] leading-relaxed pl-12">{rev.comment}</p>
-
-              {/* Vendor Reply if exists */}
-              {rev.reply && (
-                <div className="ml-12 p-3 rounded-[var(--r12)] bg-[var(--g50)] border border-[var(--g200)] text-xs text-[var(--t1)] space-y-1">
-                  <div className="font-bold flex items-center gap-1.5 text-[var(--g700)]">
-                    <CornerDownRight className="w-3.5 h-3.5 text-[var(--g600)]" />
-                    <span>Response from {business.name}:</span>
-                  </div>
-                  <p className="pl-5 text-[var(--t2)]">{rev.reply}</p>
-                </div>
-              )}
-
-              {/* Reply Form / Button */}
-              {!rev.reply && replyingReviewId !== rev.id && (
-                <div className="pl-12 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReplyingReviewId(rev.id);
-                      setReplyText('');
-                    }}
-                    className="text-xs font-bold text-[var(--g600)] hover:text-[var(--g700)] flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Reply to Customer</span>
-                  </button>
-                </div>
-              )}
-
-              {replyingReviewId === rev.id && (
-                <div className="ml-12 p-3 bg-[var(--bg)] rounded-[var(--r12)] border border-[var(--border)] space-y-2">
-                  <textarea
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Write a polite public response..."
-                    rows={2}
-                    className="w-full p-2.5 text-xs bg-[var(--card)] border border-[var(--border)] rounded-[var(--r8)] text-[var(--t1)] focus:outline-[var(--g400)]"
+              <label className="flex items-center gap-2 text-xs font-bold text-[var(--t2)] cursor-pointer select-none">
+                <span>Auto-Approve</span>
+                <button
+                  type="button"
+                  onClick={handleToggleAutoApprove}
+                  className={`w-10 h-5.5 rounded-full p-0.5 transition cursor-pointer ${
+                    autoApprove ? 'bg-[var(--g600)]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`block w-4.5 h-4.5 rounded-full bg-white shadow-xs transition-transform ${
+                      autoApprove ? 'translate-x-4.5' : 'translate-x-0'
+                    }`}
                   />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setReplyingReviewId(null)}
-                      className="px-3 py-1.5 text-xs font-bold text-[var(--t3)] hover:text-[var(--t1)] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSubmittingReply || !replyText.trim()}
-                      onClick={() => handleSendReply(rev.id)}
-                      className="ds-btn-primary px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-[var(--shadow-xs)]"
-                    >
-                      {isSubmittingReply ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
-                      )}
-                      <span>Post Reply</span>
-                    </button>
-                  </div>
-                </div>
-              )}
+                </button>
+              </label>
             </div>
-          ))}
-        </div>
-      ) : (
-        <div className="p-12 text-center bg-[var(--card)] rounded-[var(--r16)] border border-dashed border-[var(--border)] space-y-3">
-          <div className="w-12 h-12 rounded-[var(--r12)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center mx-auto">
-            <Star className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-[var(--t1)] font-heading">No Reviews Yet</h3>
-          <p className="text-xs text-[var(--t2)] max-w-sm mx-auto">
-            Customers can leave ratings and comments directly on your public storefront.
-          </p>
+
+          {/* Reviews List */}
+          {isLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-28 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredReviews.length > 0 ? (
+            <div className="space-y-3">
+              {filteredReviews.map((rev) => {
+                const isLive = rev.status === 'published' || !rev.status;
+                const isPending = rev.status === 'pending';
+
+                return (
+                  <div
+                    key={rev.id}
+                    className={`p-5 rounded-[var(--r16)] bg-[var(--card)] border shadow-[var(--shadow-xs)] space-y-3 transition ${
+                      rev.isFeatured
+                        ? 'border-amber-400 ring-1 ring-amber-200'
+                        : isPending
+                        ? 'border-amber-200 bg-amber-50/20'
+                        : 'border-[var(--border)]'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-[var(--r12)] bg-[var(--g100)] text-[var(--g700)] font-black text-sm flex items-center justify-center shrink-0">
+                          {rev.customerName.slice(0, 1).toUpperCase()}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="text-xs sm:text-sm font-black text-[var(--t1)]">
+                              {rev.customerName}
+                            </h4>
+                            {rev.cityOrTag && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[var(--bg)] text-[var(--t2)] border border-[var(--border)]">
+                                {rev.cityOrTag}
+                              </span>
+                            )}
+                            {rev.mediaType === 'audio' && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <Mic className="w-3 h-3" /> Voice Note
+                              </span>
+                            )}
+                            {rev.mediaType === 'video' && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <Video className="w-3 h-3" /> Video
+                              </span>
+                            )}
+                            {rev.isFeatured && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-md bg-amber-300 text-slate-950">
+                                <Award className="w-3 h-3" /> Featured
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <div className="flex items-center gap-0.5 text-amber-400">
+                              {[1, 2, 3, 4, 5].map((s) => (
+                                <Star
+                                  key={s}
+                                  className={`w-3 h-3 ${
+                                    s <= rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[10px] text-[var(--t3)]">
+                              • {new Date(rev.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Moderation Controls */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleApproval(rev)}
+                          className={`px-2.5 py-1.5 rounded-[var(--r8)] border transition flex items-center gap-1.5 text-[11px] font-bold cursor-pointer ${
+                            isLive
+                              ? 'bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)] hover:bg-[var(--g200)]'
+                              : isPending
+                              ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                              : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                          }`}
+                        >
+                          {isLive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          <span>{isLive ? 'Approved' : isPending ? 'Approve Now' : 'Hidden'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFeatured(rev)}
+                          className={`px-2.5 py-1.5 rounded-[var(--r8)] border transition flex items-center gap-1 text-[11px] font-bold cursor-pointer ${
+                            rev.isFeatured
+                              ? 'bg-amber-300 text-slate-950 border-amber-400'
+                              : 'bg-[var(--bg)] text-[var(--t2)] border-[var(--border)] hover:text-amber-700'
+                          }`}
+                          title="Pin review on top"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{rev.isFeatured ? 'Pinned' : 'Feature'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setReviewToDelete(rev)}
+                          className="p-1.5 rounded-[var(--r8)] text-[var(--t3)] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
+                          title="Delete review & media"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Playable Audio / Video Player */}
+                    {rev.mediaType === 'audio' && rev.mediaUrl && (
+                      <div className="sm:pl-13">
+                        <div className="p-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] flex items-center gap-3 max-w-md">
+                          <div className="w-8 h-8 rounded-full bg-[var(--g600)] text-white flex items-center justify-center shrink-0">
+                            <Mic className="w-4 h-4" />
+                          </div>
+                          <audio controls preload="metadata" src={rev.mediaUrl} className="w-full h-9" />
+                        </div>
+                      </div>
+                    )}
+
+                    {rev.mediaType === 'video' && rev.mediaUrl && (
+                      <div className="sm:pl-13">
+                        <video
+                          controls
+                          playsInline
+                          preload="metadata"
+                          src={rev.mediaUrl}
+                          className="w-full max-w-sm max-h-56 rounded-xl bg-slate-950 border border-[var(--border)]"
+                        />
+                      </div>
+                    )}
+
+                    {/* Comment */}
+                    {rev.comment && (
+                      <p className="text-xs text-[var(--t2)] leading-relaxed sm:pl-13">{rev.comment}</p>
+                    )}
+
+                    {/* Reply */}
+                    {rev.reply && (
+                      <div className="sm:ml-13 p-3 rounded-[var(--r12)] bg-[var(--g50)] border border-[var(--g200)] text-xs text-[var(--t1)] space-y-1">
+                        <div className="font-bold flex items-center gap-1.5 text-[var(--g700)]">
+                          <CornerDownRight className="w-3.5 h-3.5 text-[var(--g600)]" />
+                          <span>Response from {business.name}:</span>
+                        </div>
+                        <p className="pl-5 text-[var(--t2)]">{rev.reply}</p>
+                      </div>
+                    )}
+
+                    {!rev.reply && replyingReviewId !== rev.id && (
+                      <div className="sm:pl-13 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyingReviewId(rev.id);
+                            setReplyText('');
+                          }}
+                          className="text-xs font-bold text-[var(--g600)] hover:text-[var(--g700)] flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Reply to Customer</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {replyingReviewId === rev.id && (
+                      <div className="sm:ml-13 p-3 bg-[var(--bg)] rounded-[var(--r12)] border border-[var(--border)] space-y-2">
+                        <textarea
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder="Write a polite public response..."
+                          rows={2}
+                          className="w-full p-2.5 text-xs bg-[var(--card)] border border-[var(--border)] rounded-[var(--r8)] text-[var(--t1)] focus:outline-none focus:ring-2 focus:ring-[var(--g500)]"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setReplyingReviewId(null)}
+                            className="px-3 py-1.5 text-xs font-bold text-[var(--t3)] hover:text-[var(--t1)] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSubmittingReply || !replyText.trim()}
+                            onClick={() => handleSendReply(rev.id)}
+                            className="ds-btn-primary px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {isSubmittingReply ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5" />
+                            )}
+                            <span>Post Reply</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="p-12 text-center bg-[var(--card)] rounded-[var(--r16)] border border-dashed border-[var(--border)] space-y-3">
+              <div className="w-12 h-12 rounded-[var(--r12)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center mx-auto">
+                <Star className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-[var(--t1)] font-heading">No Reviews in This View</h3>
+              <p className="text-xs text-[var(--t2)] max-w-sm mx-auto">
+                Share your Reviews QR code so customers can submit text, 15s voice notes, or short video reviews.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* EMBED ON YOUR WEBSITE TAB */}
+      {mainTab === 'embed' && (
+        <div className="space-y-5">
+          <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-5">
+            <div>
+              <h3 className="text-base font-black text-[var(--t1)] font-heading">
+                Embed Approved Reviews on Your Website
+              </h3>
+              <p className="text-xs text-[var(--t2)] mt-1">
+                Paste one line of code into Shopify, WordPress, Wix, Framer, or any HTML site to display your live approved text, voice, and video reviews.
+              </p>
+            </div>
+
+            {/* 3 Style Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {(
+                [
+                  {
+                    id: 'grid',
+                    title: 'Wall Grid',
+                    desc: 'Clean multi-column testimonials wall',
+                    icon: LayoutGrid,
+                  },
+                  {
+                    id: 'carousel',
+                    title: 'Horizontal Carousel',
+                    desc: 'Swipeable review cards strip',
+                    icon: GalleryHorizontalEnd,
+                  },
+                  {
+                    id: 'badge',
+                    title: 'Floating Trust Badge',
+                    desc: 'Bottom-right verified rating pill + drawer',
+                    icon: BadgeCheck,
+                  },
+                ] as const
+              ).map((styleOpt) => {
+                const Icon = styleOpt.icon;
+                const active = embedStyle === styleOpt.id;
+                return (
+                  <button
+                    key={styleOpt.id}
+                    type="button"
+                    onClick={() => setEmbedStyle(styleOpt.id)}
+                    className={`p-4 rounded-[var(--r12)] border text-left transition cursor-pointer space-y-1.5 ${
+                      active
+                        ? 'bg-[var(--g50)] border-[var(--g600)] ring-2 ring-[var(--g200)]'
+                        : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--g400)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Icon className={`w-4 h-4 ${active ? 'text-[var(--g700)]' : 'text-[var(--t3)]'}`} />
+                      <span className="text-xs font-black text-[var(--t1)]">{styleOpt.title}</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--t2)]">{styleOpt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Copyable Snippet */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--t2)]">
+                  Copy &amp; Paste Embed Script
+                </label>
+                <button
+                  type="button"
+                  onClick={handleCopyEmbed}
+                  className="px-3.5 py-1.5 rounded-lg bg-[var(--g600)] hover:bg-[var(--g700)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedEmbed ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedEmbed ? 'Copied!' : 'Copy Code'}</span>
+                </button>
+              </div>
+              <pre className="p-4 rounded-xl bg-slate-950 text-emerald-300 text-xs font-mono overflow-x-auto border border-slate-800">
+                <code>{embedSnippet}</code>
+              </pre>
+            </div>
+
+            {/* Live Widget Preview */}
+            <div className="space-y-2.5 pt-2 border-t border-[var(--border)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--t2)]">
+                  Live Preview ({embedStyle.toUpperCase()} • {publishedReviews.length} approved reviews)
+                </span>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 relative min-h-[180px]">
+                {embedStyle === 'badge' ? (
+                  <div className="flex flex-col items-end justify-end min-h-[140px] gap-3">
+                    <div className="w-full max-w-xs p-3.5 rounded-2xl bg-white border border-slate-200 shadow-lg space-y-2">
+                      <div className="text-xs font-black text-slate-900">{business.name} Reviews</div>
+                      {publishedReviews.slice(0, 2).map((rev) => (
+                        <div key={rev.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
+                          <div className="flex items-center justify-between font-bold text-slate-900">
+                            <span>{rev.customerName}</span>
+                            <span className="text-amber-500">{'★'.repeat(rev.rating)}</span>
+                          </div>
+                          <p className="text-slate-600 line-clamp-2 mt-0.5">{rev.comment}</p>
+                        </div>
+                      ))}
+                      {publishedReviews.length === 0 && (
+                        <p className="text-[11px] text-slate-500">Approve at least 1 review to populate the drawer.</p>
+                      )}
+                    </div>
+                    <div className="px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-xl inline-flex items-center gap-2">
+                      <span className="text-amber-300">★ {avgRating}</span>
+                      <span>{publishedReviews.length} Verified Reviews</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className={
+                      embedStyle === 'carousel'
+                        ? 'flex gap-3 overflow-x-auto pb-2'
+                        : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                    }
+                  >
+                    {publishedReviews.length === 0 ? (
+                      <div className="col-span-full text-center py-8 text-xs text-slate-500">
+                        Approve reviews in the moderation tab to preview your live embed wall.
+                      </div>
+                    ) : (
+                      publishedReviews.slice(0, 6).map((rev) => (
+                        <div
+                          key={rev.id}
+                          className={`p-4 rounded-2xl bg-white border shadow-2xs space-y-2 ${
+                            rev.isFeatured ? 'border-emerald-500' : 'border-slate-200'
+                          } ${embedStyle === 'carousel' ? 'min-w-[240px] max-w-[260px] shrink-0' : ''}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-slate-900">{rev.customerName}</div>
+                              {rev.cityOrTag && (
+                                <div className="text-[10px] text-slate-500">{rev.cityOrTag}</div>
+                              )}
+                            </div>
+                            <span className="text-xs text-amber-500 font-bold">
+                              {'★'.repeat(rev.rating)}
+                            </span>
+                          </div>
+                          {rev.mediaType === 'audio' && rev.mediaUrl && (
+                            <audio controls src={rev.mediaUrl} className="w-full h-8" />
+                          )}
+                          {rev.mediaType === 'video' && rev.mediaUrl && (
+                            <video controls playsInline src={rev.mediaUrl} className="w-full max-h-32 rounded-lg bg-slate-900" />
+                          )}
+                          <p className="text-xs text-slate-600 line-clamp-3">{rev.comment}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -348,9 +777,9 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
         <ModuleQrModal
           isOpen={isQrModalOpen}
           onClose={() => setIsQrModalOpen(false)}
-          title="Customer Reviews & Feedback QR"
-          subtitle={`Let clients scan and read verified testimonials or leave a 5-star review directly on ${business.name}.`}
-          badge="Reviews & Feedback"
+          title="Customer Reviews & Voice Feedback QR"
+          subtitle={`Let customers scan and leave a 5-star text, voice note, or video review for ${business.name}.`}
+          badge="Reviews & Social Proof"
           url={getModuleDeepUrl(business, 'reviews')}
           businessName={business.name}
           logoUrl={business.logo || business.profileImage}
@@ -361,7 +790,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
       {/* Add Manual Review Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="relative w-full max-w-md bg-[var(--card)] rounded-[var(--r16)] p-6 shadow-[var(--shadow-xl)] border border-[var(--border)] space-y-4">
+          <div className="relative w-full max-w-md bg-[var(--card)] rounded-[var(--r16)] p-6 shadow-2xl border border-[var(--border)] space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
               <h4 className="text-sm font-black text-[var(--t1)] font-heading">
                 Add Client Testimonial / Review
@@ -376,24 +805,32 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
             </div>
 
             <form onSubmit={handleAddManual} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-[var(--t1)] block mb-1 font-heading">
-                  Customer / Client Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Enter name"
-                  value={manualName}
-                  onChange={(e) => setManualName(e.target.value)}
-                  className="w-full px-4 py-2.5 text-xs bg-[var(--bg)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] focus:bg-[var(--card)] focus:outline-[var(--g400)]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-[var(--t1)] block mb-1">Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Customer name"
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs bg-[var(--bg)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-[var(--t1)] block mb-1">City / Tag</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Bengaluru"
+                    value={manualCity}
+                    onChange={(e) => setManualCity(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs bg-[var(--bg)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)]"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[var(--t1)] block mb-1 font-heading">
-                  Rating
-                </label>
+                <label className="text-xs font-bold text-[var(--t1)] block mb-1">Rating</label>
                 <div className="flex items-center gap-2">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
@@ -404,9 +841,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                     >
                       <Star
                         className={`w-6 h-6 ${
-                          star <= manualRating
-                            ? 'text-amber-400 fill-amber-400'
-                            : 'text-[var(--border)]'
+                          star <= manualRating ? 'text-amber-400 fill-amber-400' : 'text-[var(--border)]'
                         }`}
                       />
                     </button>
@@ -415,20 +850,18 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[var(--t1)] block mb-1 font-heading">
-                  Feedback / Quote *
-                </label>
+                <label className="text-xs font-bold text-[var(--t1)] block mb-1">Feedback *</label>
                 <textarea
                   required
                   rows={4}
-                  placeholder="Paste the feedback or testimonial here..."
+                  placeholder="Paste the customer testimonial here..."
                   value={manualComment}
                   onChange={(e) => setManualComment(e.target.value)}
-                  className="w-full px-4 py-2.5 text-xs bg-[var(--bg)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] focus:bg-[var(--card)] focus:outline-[var(--g400)] leading-relaxed"
+                  className="w-full px-3.5 py-2.5 text-xs bg-[var(--bg)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)]"
                 />
               </div>
 
-              <div className="pt-3 flex items-center justify-end gap-2">
+              <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
@@ -439,7 +872,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                 <button
                   type="submit"
                   disabled={isSavingManual}
-                  className="ds-btn-primary px-6 py-2 text-xs font-bold rounded-[var(--r8)] shadow-[var(--shadow-xs)] cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                  className="ds-btn-primary px-6 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer"
                 >
                   {isSavingManual && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Save Review</span>
@@ -454,7 +887,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
       <ConfirmActionModal
         isOpen={!!reviewToDelete}
         title="Delete Review?"
-        message={`Are you sure you want to permanently delete this review from "${reviewToDelete?.customerName || 'Customer'}"? This action cannot be undone.`}
+        message={`Are you sure you want to permanently delete this review from "${reviewToDelete?.customerName || 'Customer'}"? Any attached audio or video file will also be removed.`}
         confirmText="Delete Review"
         cancelText="Keep Review"
         isDestructive={true}

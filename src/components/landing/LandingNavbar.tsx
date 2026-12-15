@@ -7,90 +7,139 @@ interface Props {
 }
 
 export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
-  const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [logoError, setLogoError] = useState(false);
   const [, setBrandingTick] = useState(0);
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-
-    const handleBrandingChanged = () => setBrandingTick((t) => t + 1);
+    const handleBrandingChanged = () => {
+      setLogoError(false);
+      setBrandingTick((t) => t + 1);
+    };
     window.addEventListener('storelly_branding_changed', handleBrandingChanged);
-
     return () => {
-      window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('storelly_branding_changed', handleBrandingChanged);
     };
   }, []);
 
   const navLinks = [
-    { label: 'Home', href: '#' },
-    { label: 'Features', href: '#features' },
+    { label: 'Showcase', href: '#vertical-showcase' },
+    { label: 'Modules', href: '#interactive-modules' },
+    { label: 'Themes', href: '#themes-gallery' },
+    { label: 'Platform', href: '#platform-matrix' },
     { label: 'Pricing', href: '#pricing' },
-    { label: 'How It Works', href: '#how-it-works' },
-    { label: 'Testimonials', href: '#testimonials' },
-    { label: 'FAQ', href: '#faq' },
   ];
 
-  return (
-    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'bg-[var(--card)]/95 backdrop-blur-md shadow-[var(--shadow-xs)] border-b border-[var(--border)] py-3' : 'bg-transparent py-4'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between">
-        {/* Logo */}
-        <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => window.scrollTo(0,0)}>
-          <div className="w-10 h-10 rounded-[var(--r8)] overflow-hidden border border-[var(--border)] shadow-[var(--shadow-xs)] flex items-center justify-center bg-[var(--card)]">
-            <img 
-              src={getAppLogo()} 
-              alt={`${getAppName()} Logo`} 
-              className="w-full h-full object-cover" 
-              onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/main logo.jpg'; }}
-            />
-          </div>
-          <span className="text-xl font-heading font-extrabold text-[var(--t1)] tracking-tight">{getAppName()}</span>
-        </div>
+  const appLogo = getAppLogo();
+  const appName = getAppName();
 
-        {/* Desktop Links */}
-        <div className="hidden lg:flex items-center gap-8">
+  return (
+    <header className="fixed top-0 left-0 right-0 h-[72px] z-50 bg-white/95 backdrop-blur border-b border-slate-200/80">
+      <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+        {/* Zone 1: Brand Wordmark */}
+        <button
+          type="button"
+          className="flex items-center gap-2.5 cursor-pointer text-left shrink-0 whitespace-nowrap"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          <div className="w-9 h-9 rounded-xl overflow-hidden border border-[#DCE8DF] shadow-xs flex items-center justify-center bg-[#14532D] text-white shrink-0">
+            {!logoError && appLogo ? (
+              <img
+                src={appLogo}
+                alt={`${appName} Logo`}
+                className="w-full h-full object-cover"
+                onError={() => setLogoError(true)}
+              />
+            ) : (
+              <Store className="w-4 h-4" />
+            )}
+          </div>
+          <span className="text-lg font-['Plus_Jakarta_Sans',sans-serif] font-extrabold tracking-[-0.03em] text-[#0F172A] whitespace-nowrap">
+            {appName}
+          </span>
+        </button>
+
+        {/* Zone 2: Clean Single-Line Nav Links */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:flex items-center gap-7"
+        >
           {navLinks.map((link) => (
-            <a key={link.label} href={link.href} className="text-sm font-semibold text-[var(--t2)] hover:text-[var(--g700)] transition-colors">
+            <a
+              key={link.label}
+              href={link.href}
+              className="text-sm font-semibold text-[#475569] hover:text-[#14532D] transition-colors whitespace-nowrap shrink-0"
+            >
               {link.label}
             </a>
           ))}
-        </div>
+        </nav>
 
-        {/* Desktop CTA */}
-        <div className="hidden lg:flex items-center gap-3">
-          <button onClick={() => onOpenAuth('login')} className="text-sm font-bold text-[var(--t1)] hover:text-[var(--g700)] hover:bg-[var(--g100)] transition-colors px-4 py-2 rounded-[var(--r8)] cursor-pointer">
-            Login
+        {/* Zone 3: Actions */}
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenAuth('login')}
+            className="text-sm font-semibold text-[#0F172A] hover:text-[#14532D] px-3.5 py-2 rounded-xl hover:bg-[#F6FAF7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Sign in
           </button>
-          <button onClick={() => onOpenAuth('signup')} className="ds-btn-primary text-sm font-bold px-5 py-2.5 shadow-[var(--shadow-xs)] cursor-pointer">
+          <button
+            type="button"
+            onClick={() => onOpenAuth('signup')}
+            className="bg-[#14532D] hover:bg-[#166534] text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
             Get Started Free
           </button>
         </div>
 
         {/* Mobile Menu Toggle */}
-        <button className="lg:hidden p-2 text-[var(--t2)] hover:text-[var(--t1)] cursor-pointer" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
-          {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+        <button
+          type="button"
+          aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#0F172A] hover:bg-[#F6FAF7] cursor-pointer"
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+        >
+          {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
 
-      {/* Mobile Menu */}
+      {/* Mobile Drawer */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden absolute top-full left-0 right-0 bg-[var(--card)] border-b border-[var(--border)] shadow-[var(--shadow-lg)] py-4 px-4 flex flex-col gap-3 animate-in slide-in-from-top-2">
+        <div className="lg:hidden absolute top-[72px] left-0 right-0 bg-white border-b border-slate-200/80 shadow-xl py-4 px-4 flex flex-col gap-1.5">
           {navLinks.map((link) => (
-            <a key={link.label} href={link.href} onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-semibold text-[var(--t1)] hover:text-[var(--g700)] p-2 rounded-[var(--r8)] hover:bg-[var(--g100)]">
+            <a
+              key={link.label}
+              href={link.href}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="text-sm font-semibold text-[#0F172A] hover:text-[#14532D] px-3 py-2.5 rounded-xl hover:bg-[#F6FAF7]"
+            >
               {link.label}
             </a>
           ))}
-          <div className="h-px bg-[var(--border)] my-1"></div>
-          <button onClick={() => { setIsMobileMenuOpen(false); onOpenAuth('login'); }} className="w-full text-left p-2.5 text-sm font-bold text-[var(--t1)] rounded-[var(--r8)] hover:bg-[var(--g100)] cursor-pointer">
-            Login
+          <div className="h-px bg-slate-200/80 my-1.5" />
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileMenuOpen(false);
+              onOpenAuth('login');
+            }}
+            className="w-full text-left px-3 py-2.5 text-sm font-bold text-[#0F172A] rounded-xl hover:bg-[#F6FAF7] cursor-pointer"
+          >
+            Sign in
           </button>
-          <button onClick={() => { setIsMobileMenuOpen(false); onOpenAuth('signup'); }} className="ds-btn-primary w-full text-center text-sm font-bold py-3 mt-1 shadow-[var(--shadow-xs)] cursor-pointer">
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileMenuOpen(false);
+              onOpenAuth('signup');
+            }}
+            className="w-full text-center text-sm font-bold py-3 mt-1 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white cursor-pointer"
+          >
             Get Started Free
           </button>
         </div>
       )}
-    </nav>
+    </header>
   );
 };

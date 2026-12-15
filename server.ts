@@ -489,26 +489,54 @@ async function createServerNotification(businessId: string, data: {
       if (!modules.reviews) return;
     }
 
-    const notifDocId = data.idempotencyKey || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const rawNotifId = data.idempotencyKey || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const notifDocId = String(rawNotifId).replace(/[^a-zA-Z0-9_\-:.]/g, "_").slice(0, 150);
     const docRef = doc(serverDb, "businesses", businessId, "notifications", notifDocId);
 
-    if (data.idempotencyKey) {
-      const existing = await getDoc(docRef);
-      if (existing.exists()) {
-        return;
-      }
-    }
+    const allowedTypes = new Set([
+      "order",
+      "booking",
+      "consultation",
+      "quote",
+      "event",
+      "review",
+      "digital_product",
+      "payment",
+      "lead",
+      "pass",
+      "system",
+    ]);
+    const normalizedType = allowedTypes.has(String(data.type || "").toLowerCase())
+      ? String(data.type).toLowerCase()
+      : "system";
 
-    await setDoc(docRef, {
-      ...data,
+    const payload: Record<string, any> = {
       id: notifDocId,
       businessId,
       ownerId: ownerId || null,
       profileType,
+      type: normalizedType,
+      title: String(data.title || "New Activity").slice(0, 150),
+      message: String(data.message || "").slice(0, 500),
       read: false,
       createdAt: Date.now(),
-    });
-    console.log(`[SERVER NOTIFICATION] Created ${data.type} notification ${notifDocId} for business ${businessId}`);
+    };
+    if (data.link) payload.link = String(data.link).slice(0, 200);
+    if (data.entityType) payload.entityType = String(data.entityType).slice(0, 50);
+    if (data.entityId) payload.entityId = String(data.entityId).slice(0, 100);
+    if (data.idempotencyKey) payload.idempotencyKey = String(data.idempotencyKey).slice(0, 150);
+    if (data.metadata && typeof data.metadata === "object") payload.metadata = data.metadata;
+
+    try {
+      await setDoc(docRef, payload);
+      console.log(`[SERVER NOTIFICATION] Created ${normalizedType} notification ${notifDocId} for business ${businessId}`);
+    } catch (writeErr: any) {
+      // Because updates on notifications are owner-only, a duplicate idempotencyKey write returns permission-denied; treat as idempotent no-op.
+      if (data.idempotencyKey && (writeErr?.code === "permission-denied" || String(writeErr?.message || "").includes("Missing or insufficient permissions"))) {
+        return;
+      }
+      throw writeErr;
+    }
   } catch (err) {
     console.error("[SERVER NOTIFICATION] Failed:", err);
   }
@@ -535,13 +563,12 @@ app.post("/api/notifications/create", notificationLimiter, async (req, res) => {
       return res.status(403).json({ error: "Unauthorized notification event type. Payment and refund notifications are server-authoritative only." });
     }
 
-    // Customer events must have an entityId pointing to an existing record
-    if (["order", "booking", "consultation", "event", "quote", "review"].includes(safeType) && entityId) {
-      const collectionName = safeType === "order" ? "orders" : safeType === "event" ? "tickets" : `${safeType}s`;
-      const entitySnap = await getDoc(doc(serverDb, "businesses", businessId, collectionName, String(entityId))).catch(() => null);
+    // Verify publicly readable entities exist (private subcollections like orders/bookings are owner-only on read)
+    if (safeType === "review" && entityId) {
+      const entitySnap = await getDoc(doc(serverDb, "businesses", businessId, "reviews", String(entityId))).catch(() => null);
       if (!entitySnap || !entitySnap.exists()) {
-        console.warn(`[API NOTIFICATION] Discarding spoofed notification for non-existent ${safeType}: ${entityId}`);
-        return res.status(404).json({ error: `Associated ${safeType} entity not found in business records.` });
+        console.warn(`[API NOTIFICATION] Discarding spoofed notification for non-existent review: ${entityId}`);
+        return res.status(404).json({ error: "Associated review entity not found in business records." });
       }
     }
 
@@ -1123,6 +1150,374 @@ const handleCloudinarySigning = async (req: express.Request, res: express.Respon
 // Apply auth verification to signing routes with rate limiting
 app.post("/api/cloudinary/sign", uploadSignLimiter, verifyAuth, handleCloudinarySigning);
 app.post("/api/digital/sign-upload", uploadSignLimiter, verifyAuth, handleCloudinarySigning);
+
+// Scoped Public Review Media Signing Route (voice notes & short video reviews)
+const reviewMediaSignLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 12,
+  message: "Too many review uploads. Please wait a minute.",
+});
+
+app.post("/api/cloudinary/sign-review", reviewMediaSignLimiter, async (req, res) => {
+  try {
+    const rawBusinessId = typeof req.body?.businessId === "string" ? req.body.businessId.trim() : "";
+    if (!rawBusinessId || !/^[a-zA-Z0-9_-]{3,80}$/.test(rawBusinessId)) {
+      return res.status(400).json({ error: "Invalid business identifier." });
+    }
+
+    // Verify business exists before issuing a scoped upload signature
+    const bizSnap = await getDoc(doc(serverDb, "businesses", rawBusinessId));
+    if (!bizSnap.exists()) {
+      return res.status(404).json({ error: "Business not found." });
+    }
+
+    if (!CLOUDINARY_API_SECRET) {
+      return res.status(500).json({ error: "Cloudinary signing is unavailable." });
+    }
+
+    const folder = `storelly/reviews/${rawBusinessId}`;
+    const timestamp = Math.round(Date.now() / 1000);
+    const toSign = `folder=${folder}&timestamp=${timestamp}`;
+    const signature = crypto
+      .createHash("sha1")
+      .update(toSign + CLOUDINARY_API_SECRET)
+      .digest("hex");
+
+    return res.json({
+      signed: true,
+      signature,
+      timestamp,
+      folder,
+      cloudName: CLOUDINARY_CLOUD_NAME,
+      apiKey: CLOUDINARY_API_KEY,
+    });
+  } catch (err: any) {
+    console.error("[Cloudinary Review Sign] Error:", err);
+    return res.status(500).json({ error: "Failed to authorize review media upload." });
+  }
+});
+
+// Public External Website Embed Widget API (CORS-enabled, strictly returns approved public reviews only)
+const widgetLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 90,
+  message: "Widget rate limit exceeded.",
+});
+
+app.options("/api/widget/:slug", (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  return res.status(204).end();
+});
+
+app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Cache-Control", "public, max-age=300");
+
+  try {
+    const rawSlug = String(req.params.slug || "").trim().toLowerCase().replace(/^@/, "");
+    if (!rawSlug || rawSlug.length > 100 || !/^[a-z0-9_.-]+$/i.test(rawSlug)) {
+      return res.status(400).json({ error: "Invalid brand slug." });
+    }
+
+    // Resolve business by slug, username, or document ID
+    let bizId: string | null = null;
+    let bizData: any = null;
+
+    const bySlugSnap = await getDocs(
+      query(collection(serverDb, "businesses"), where("slug", "==", rawSlug), limit(1))
+    );
+    if (!bySlugSnap.empty) {
+      bizId = bySlugSnap.docs[0].id;
+      bizData = bySlugSnap.docs[0].data();
+    } else {
+      const byIdSnap = await getDoc(doc(serverDb, "businesses", rawSlug));
+      if (byIdSnap.exists()) {
+        bizId = byIdSnap.id;
+        bizData = byIdSnap.data();
+      }
+    }
+
+    if (!bizId || !bizData || bizData.status === "deleted") {
+      return res.status(404).json({ error: "Brand not found." });
+    }
+
+    const revSnap = await getDocs(
+      query(collection(serverDb, "businesses", bizId, "reviews"), limit(100))
+    );
+
+    const approvedReviews = revSnap.docs
+      .map((d) => d.data())
+      .filter((r: any) => r.status === "published" || r.isApproved === true)
+      .sort((a: any, b: any) => {
+        const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+        if (featDiff !== 0) return featDiff;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      })
+      .map((r: any) => ({
+        id: String(r.id || ""),
+        customerName: String(r.customerName || "Verified Customer").slice(0, 80),
+        cityOrTag: r.cityOrTag ? String(r.cityOrTag).slice(0, 60) : "",
+        rating: Math.min(5, Math.max(1, Number(r.rating) || 5)),
+        comment: String(r.comment || "").slice(0, 600),
+        mediaType: r.mediaType === "audio" || r.mediaType === "video" ? r.mediaType : "text",
+        mediaUrl:
+          typeof r.mediaUrl === "string" && r.mediaUrl.startsWith("https://")
+            ? r.mediaUrl
+            : undefined,
+        mediaDuration: typeof r.mediaDuration === "number" ? r.mediaDuration : undefined,
+        isFeatured: Boolean(r.isFeatured),
+        createdAt: Number(r.createdAt) || Date.now(),
+      }));
+
+    const totalCount = approvedReviews.length;
+    const averageRating =
+      totalCount > 0
+        ? Number(
+            (
+              approvedReviews.reduce((sum: number, r: any) => sum + r.rating, 0) /
+              totalCount
+            ).toFixed(1)
+          )
+        : 0;
+
+    return res.json({
+      brand: {
+        name: String(bizData.name || "Store").slice(0, 80),
+        slug: String(bizData.slug || bizId),
+        logo:
+          typeof bizData.logo === "string" && bizData.logo.startsWith("https://")
+            ? bizData.logo
+            : undefined,
+      },
+      averageRating,
+      totalCount,
+      reviews: approvedReviews,
+    });
+  } catch (err: any) {
+    console.error("[Widget API] Error:", err);
+    return res.status(500).json({ error: "Failed to load reviews widget." });
+  }
+});
+
+// Standalone Embeddable Website Reviews Widget Script (Grid, Carousel, Floating Badge)
+app.get("/widget.js", (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=300");
+
+  const widgetScript = `(function () {
+  var currentScript = document.currentScript;
+  if (!currentScript) return;
+  var slug = (currentScript.getAttribute("data-brand") || "").trim();
+  var theme = (currentScript.getAttribute("data-theme") || "grid").trim().toLowerCase();
+  if (!slug) return;
+  var scriptUrl;
+  try { scriptUrl = new URL(currentScript.src); } catch (e) { return; }
+  var origin = scriptUrl.origin;
+
+  function el(tag, styles, text) {
+    var node = document.createElement(tag);
+    if (styles) Object.assign(node.style, styles);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function renderStars(count) {
+    var wrap = el("span", { color: "#f59e0b", fontSize: "14px", letterSpacing: "1px" });
+    var n = Math.min(5, Math.max(1, Number(count) || 5));
+    wrap.textContent = "\\u2605".repeat(n) + "\\u2606".repeat(5 - n);
+    return wrap;
+  }
+
+  function buildCard(rev) {
+    var card = el("div", {
+      background: "#ffffff",
+      border: rev.isFeatured ? "1.5px solid #14532D" : "1px solid #e2e8f0",
+      borderRadius: "16px",
+      padding: "16px",
+      boxShadow: "0 4px 16px rgba(15,23,42,0.06)",
+      display: "flex",
+      flexDirection: "column",
+      gap: "10px",
+      minWidth: theme === "carousel" ? "270px" : "0",
+      maxWidth: theme === "carousel" ? "290px" : "none",
+      flex: theme === "carousel" ? "0 0 auto" : "1 1 auto",
+      boxSizing: "border-box"
+    });
+
+    var top = el("div", { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" });
+    var author = el("div", { display: "flex", flexDirection: "column" });
+    author.appendChild(el("strong", { fontSize: "13px", color: "#0f172a" }, rev.customerName || "Verified Buyer"));
+    if (rev.cityOrTag) {
+      author.appendChild(el("span", { fontSize: "11px", color: "#64748b" }, rev.cityOrTag));
+    }
+    top.appendChild(author);
+    top.appendChild(renderStars(rev.rating));
+    card.appendChild(top);
+
+    if (rev.mediaType === "audio" && rev.mediaUrl && rev.mediaUrl.indexOf("https://") === 0) {
+      var audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = rev.mediaUrl;
+      audio.style.width = "100%";
+      audio.style.height = "36px";
+      card.appendChild(audio);
+    } else if (rev.mediaType === "video" && rev.mediaUrl && rev.mediaUrl.indexOf("https://") === 0) {
+      var video = document.createElement("video");
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.src = rev.mediaUrl;
+      video.style.width = "100%";
+      video.style.maxHeight = "200px";
+      video.style.borderRadius = "10px";
+      video.style.background = "#0f172a";
+      card.appendChild(video);
+    }
+
+    if (rev.comment) {
+      card.appendChild(el("p", {
+        margin: "0",
+        fontSize: "13px",
+        lineHeight: "1.55",
+        color: "#334155"
+      }, rev.comment));
+    }
+    return card;
+  }
+
+  fetch(origin + "/api/widget/" + encodeURIComponent(slug))
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data || !Array.isArray(data.reviews)) return;
+
+      if (theme === "badge" || theme === "floating") {
+        var open = false;
+        var badge = el("button", {
+          position: "fixed",
+          bottom: "20px",
+          right: "20px",
+          zIndex: "99999",
+          background: "#14532D",
+          color: "#ffffff",
+          border: "1px solid rgba(255,255,255,0.18)",
+          borderRadius: "999px",
+          padding: "10px 16px",
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontSize: "13px",
+          fontWeight: "700",
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          gap: "8px",
+          boxShadow: "0 12px 30px rgba(15,23,42,0.28)"
+        });
+        badge.type = "button";
+        badge.appendChild(el("span", { color: "#facc15" }, "\\u2605 " + (data.averageRating || "5.0")));
+        badge.appendChild(el("span", {}, (data.totalCount || 0) + " Verified Reviews"));
+
+        var drawer = el("div", {
+          position: "fixed",
+          bottom: "74px",
+          right: "20px",
+          width: "340px",
+          maxWidth: "calc(100vw - 32px)",
+          maxHeight: "440px",
+          overflowY: "auto",
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          borderRadius: "20px",
+          padding: "14px",
+          boxShadow: "0 20px 50px rgba(15,23,42,0.22)",
+          zIndex: "99999",
+          display: "none",
+          flexDirection: "column",
+          gap: "10px",
+          fontFamily: "system-ui, -apple-system, sans-serif"
+        });
+        var hdr = el("div", { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 2px" });
+        hdr.appendChild(el("strong", { fontSize: "14px", color: "#0f172a" }, (data.brand && data.brand.name ? data.brand.name : slug) + " Reviews"));
+        var closeBtn = el("button", { border: "none", background: "transparent", cursor: "pointer", fontSize: "16px", color: "#64748b" }, "\\u00D7");
+        closeBtn.type = "button";
+        closeBtn.onclick = function () { open = false; drawer.style.display = "none"; };
+        hdr.appendChild(closeBtn);
+        drawer.appendChild(hdr);
+
+        if (data.reviews.length === 0) {
+          drawer.appendChild(el("p", { fontSize: "12px", color: "#64748b", margin: "8px 0" }, "No verified reviews yet."));
+        } else {
+          data.reviews.slice(0, 8).forEach(function (rev) { drawer.appendChild(buildCard(rev)); });
+        }
+
+        badge.onclick = function () {
+          open = !open;
+          drawer.style.display = open ? "flex" : "none";
+        };
+        document.body.appendChild(drawer);
+        document.body.appendChild(badge);
+        return;
+      }
+
+      var container = el("div", {
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        background: "#f8fafc",
+        border: "1px solid #e2e8f0",
+        borderRadius: "20px",
+        padding: "20px",
+        margin: "16px 0",
+        boxSizing: "border-box"
+      });
+
+      var header = el("div", {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "10px",
+        marginBottom: "16px"
+      });
+      var left = el("div", {});
+      left.appendChild(el("div", { fontSize: "16px", fontWeight: "800", color: "#0f172a" }, (data.brand && data.brand.name ? data.brand.name : slug) + " \\u2022 Customer Love"));
+      left.appendChild(el("div", { fontSize: "12px", color: "#475569", marginTop: "2px" }, "\\u2605 " + (data.averageRating || "0.0") + " average from " + (data.totalCount || 0) + " verified reviews"));
+      header.appendChild(left);
+
+      var cta = el("a", {
+        background: "#14532D",
+        color: "#ffffff",
+        textDecoration: "none",
+        fontSize: "12px",
+        fontWeight: "700",
+        padding: "8px 14px",
+        borderRadius: "10px"
+      }, "Leave a Review");
+      cta.href = origin + "/reviews/" + encodeURIComponent(slug);
+      cta.target = "_blank";
+      cta.rel = "noopener noreferrer";
+      header.appendChild(cta);
+      container.appendChild(header);
+
+      if (data.reviews.length === 0) {
+        container.appendChild(el("p", { fontSize: "13px", color: "#64748b", margin: "0" }, "Be the first to share a verified review."));
+      } else {
+        var list = el("div", theme === "carousel"
+          ? { display: "flex", gap: "12px", overflowX: "auto", paddingBottom: "8px" }
+          : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "12px" });
+        data.reviews.slice(0, 12).forEach(function (rev) { list.appendChild(buildCard(rev)); });
+        container.appendChild(list);
+      }
+
+      if (currentScript.parentNode) {
+        currentScript.parentNode.insertBefore(container, currentScript.nextSibling);
+      }
+    })
+    .catch(function () {});
+})();`;
+
+  return res.status(200).send(widgetScript);
+});
 
 // 2. Free Digital Download Route (Canonical Entitlement Verification)
 app.post("/api/digital/free", downloadLimiter, async (req, res) => {
@@ -2961,13 +3356,12 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
       return res.status(403).json({ success: false, error: "Unauthorized notification event type. Payment and refund notifications are server-authoritative only." });
     }
 
-    // Customer events must point to an existing entity
-    if (["order", "booking", "consultation", "event", "quote", "review"].includes(safeType) && entityId) {
-      const collectionName = safeType === "order" ? "orders" : safeType === "event" ? "tickets" : `${safeType}s`;
-      const entitySnap = await getDoc(doc(serverDb, "businesses", businessId, collectionName, String(entityId))).catch(() => null);
+    // Verify publicly readable entities exist (private subcollections are owner-only on read)
+    if (safeType === "review" && entityId) {
+      const entitySnap = await getDoc(doc(serverDb, "businesses", businessId, "reviews", String(entityId))).catch(() => null);
       if (!entitySnap || !entitySnap.exists()) {
-        console.warn(`[Notification Trigger] Discarding spoofed notification for non-existent ${safeType}: ${entityId}`);
-        return res.status(404).json({ success: false, error: `Associated ${safeType} entity not found in business records.` });
+        console.warn(`[Notification Trigger] Discarding spoofed notification for non-existent review: ${entityId}`);
+        return res.status(404).json({ success: false, error: "Associated review entity not found in business records." });
       }
     } else if (!isOwner && !["order", "booking", "consultation", "event", "quote", "review"].includes(safeType)) {
       return res.status(403).json({ success: false, error: "Only the verified business owner can trigger custom notifications." });
@@ -2976,30 +3370,33 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
     const isCreator = biz.profileType === "creator" || biz.storeType === "creator" || biz.type === "digital_creator";
     const profileType = isCreator ? "creator" : "vendor";
 
-    const notifId = idempotencyKey || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const rawNotifId = idempotencyKey || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const notifId = String(rawNotifId).replace(/[^a-zA-Z0-9_\-:.]/g, "_").slice(0, 150);
     const notifRef = doc(serverDb, "businesses", businessId, "notifications", notifId);
 
-    const existingSnap = await getDoc(notifRef);
-    if (existingSnap.exists()) {
-      return res.json({ success: true, notification: existingSnap.data() });
-    }
-
-    const notifData = {
+    const notifData: Record<string, any> = {
       id: notifId,
       businessId,
-      ownerId: biz.ownerId,
+      ownerId: biz.ownerId || null,
       profileType,
       type: safeType,
-      title: String(title).slice(0, 200),
-      message: String(message).slice(0, 1000),
-      entityType: entityType ? String(entityType).slice(0, 50) : undefined,
-      entityId: entityId ? String(entityId).slice(0, 100) : undefined,
+      title: String(title).slice(0, 150),
+      message: String(message || "").slice(0, 500),
       metadata: metadata || {},
       read: false,
       createdAt: Date.now(),
     };
+    if (entityType) notifData.entityType = String(entityType).slice(0, 50);
+    if (entityId) notifData.entityId = String(entityId).slice(0, 100);
 
-    await setDoc(notifRef, notifData);
+    try {
+      await setDoc(notifRef, notifData);
+    } catch (writeErr: any) {
+      if (idempotencyKey && (writeErr?.code === "permission-denied" || String(writeErr?.message || "").includes("Missing or insufficient permissions"))) {
+        return res.json({ success: true, notification: notifData, deduplicated: true });
+      }
+      throw writeErr;
+    }
     res.json({ success: true, notification: notifData });
   } catch (err: any) {
     console.error("Error triggering server notification:", err);

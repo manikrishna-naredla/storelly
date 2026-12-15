@@ -122,6 +122,8 @@ const BookingManager = lazyWithRetry(() => import('./components/dashboard/Bookin
 const CustomerManager = lazyWithRetry(() => import('./components/dashboard/CustomerManager').then(m => ({ default: m.CustomerManager })));
 const ReviewsManager = lazyWithRetry(() => import('./components/dashboard/ReviewsManager').then(m => ({ default: m.ReviewsManager })));
 const OffersManager = lazyWithRetry(() => import('./components/dashboard/OffersManager').then(m => ({ default: m.OffersManager })));
+const StampCardManager = lazyWithRetry(() => import('./components/dashboard/StampCardManager').then(m => ({ default: m.StampCardManager })));
+const CounterHubManager = lazyWithRetry(() => import('./components/dashboard/CounterHubManager').then(m => ({ default: m.CounterHubManager })));
 const AnalyticsView = lazyWithRetry(() => import('./components/dashboard/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
 const ModuleManager = lazyWithRetry(() => import('./components/dashboard/ModuleManager').then(m => ({ default: m.ModuleManager })));
 const CreatorModulesManager = lazyWithRetry(() => import('./components/dashboard/CreatorModulesManager').then(m => ({ default: m.CreatorModulesManager })));
@@ -1329,6 +1331,10 @@ function MainContent() {
             {activeTab === 'reviews' && <ReviewsManager business={biz} />}
 
             {activeTab === 'offers' && <OffersManager business={biz} />}
+
+            {activeTab === 'stamp_card' && <StampCardManager business={biz} />}
+
+            {activeTab === 'counter_hub' && <CounterHubManager business={biz} />}
 
             {activeTab === 'analytics' && <AnalyticsView business={biz} />}
 

@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Star } from 'lucide-react';
+import { CheckCircle2, Star, ShieldCheck } from 'lucide-react';
 import { PlatformPricingPlan, PlatformPricingCMS } from '../../../types/admin';
-import { 
-  adminGetPricingPlans, 
-  adminGetPricingCMS, 
-  DEFAULT_PRICING_PLANS, 
-  DEFAULT_PRICING_CMS 
+import {
+  adminGetPricingPlans,
+  adminGetPricingCMS,
+  DEFAULT_PRICING_PLANS,
+  DEFAULT_PRICING_CMS,
 } from '../../../services/adminService';
 
 interface Props {
@@ -21,10 +21,10 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
       try {
         const [loadedPlans, loadedCms] = await Promise.all([
           adminGetPricingPlans(),
-          adminGetPricingCMS()
+          adminGetPricingCMS(),
         ]);
         if (loadedPlans && loadedPlans.length > 0) {
-          setPlans(loadedPlans.filter(p => p.isActive !== false));
+          setPlans(loadedPlans.filter((p) => p.isActive !== false));
         }
         if (loadedCms && loadedCms.title) {
           setCms(loadedCms);
@@ -38,7 +38,9 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
 
     const handlePlansChange = (e: CustomEvent) => {
       if (e.detail?.plans) {
-        setPlans(e.detail.plans.filter((p: PlatformPricingPlan) => p.isActive !== false));
+        setPlans(
+          e.detail.plans.filter((p: PlatformPricingPlan) => p.isActive !== false)
+        );
       }
     };
 
@@ -48,122 +50,176 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
       }
     };
 
-    window.addEventListener('storelly_pricing_changed' as any, handlePlansChange as EventListener);
-    window.addEventListener('storelly_pricing_cms_changed' as any, handleCmsChange as EventListener);
+    window.addEventListener(
+      'storelly_pricing_changed' as any,
+      handlePlansChange as EventListener
+    );
+    window.addEventListener(
+      'storelly_pricing_cms_changed' as any,
+      handleCmsChange as EventListener
+    );
 
     return () => {
-      window.removeEventListener('storelly_pricing_changed' as any, handlePlansChange as EventListener);
-      window.removeEventListener('storelly_pricing_cms_changed' as any, handleCmsChange as EventListener);
+      window.removeEventListener(
+        'storelly_pricing_changed' as any,
+        handlePlansChange as EventListener
+      );
+      window.removeEventListener(
+        'storelly_pricing_cms_changed' as any,
+        handleCmsChange as EventListener
+      );
     };
   }, []);
 
-  const testimonials = [
-    { quote: "Storelly made our boutique online in minutes!", author: "Priya S.", rating: 5 },
-    { quote: "Sold 500+ copies of my coding notes and booked 1:1 sessions effortlessly!", author: "Prof. Rajesh (Coding Coach)", rating: 5 },
-    { quote: "The order notifications and WhatsApp sharing are incredible.", author: "Rahul M.", rating: 5 },
-    { quote: "Best pricing and zero hassle to manage inventory.", author: "Anitha R.", rating: 5 },
-  ];
+  const gridColsClass =
+    plans.length === 1
+      ? 'md:grid-cols-1 max-w-md mx-auto'
+      : plans.length === 2
+      ? 'md:grid-cols-2 max-w-4xl mx-auto'
+      : 'md:grid-cols-3';
 
   return (
-    <section id="pricing" className="py-24 bg-[var(--bg)] border-b border-[var(--border)]">
-      <div className="max-w-[1180px] mx-auto px-6">
-        <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--g700)]">{cms.badge || 'Transparent Pricing'}</span>
-          <h2 className="text-[32px] font-heading font-black text-[var(--t1)]">{cms.title || 'Start Free. Upgrade When You Grow.'}</h2>
-          <p className="text-[var(--t2)] text-sm">{cms.subtitle || 'Start free, upgrade as your business grows. No hidden fees.'}</p>
+    <section
+      id="pricing"
+      className="scroll-mt-24 py-20 sm:py-28 bg-[#F6FAF7] border-b border-[#E2ECE5]"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        {/* Section Header */}
+        <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
+          <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
+            {cms.badge || 'Transparent Pricing · Zero Commission'}
+          </p>
+          <h2
+            className="text-3xl sm:text-4xl lg:text-[46px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.035em] leading-[1.06]"
+            style={{ textWrap: 'balance' }}
+          >
+            Start free.{' '}
+            <span className="text-[#14532D]">
+              Upgrade when you grow.
+            </span>
+          </h2>
+          <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
+            {cms.subtitle ||
+              'Zero commission on every order and booking. Keep 100% of your UPI payments.'}
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* Dynamic Pricing Tiers (8 cols) */}
-          <div className={`lg:col-span-8 grid grid-cols-1 ${plans.length === 1 ? 'md:grid-cols-1 max-w-md mx-auto' : plans.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-6`}>
-            {plans.map((plan) => {
-              const isRecommended = plan.isRecommended || plan.badge === 'Recommended';
-              return (
-                <div
-                  key={plan.id}
-                  className={`p-6 rounded-[var(--r16)] flex flex-col justify-between relative transition-all ${
-                    isRecommended
-                      ? 'bg-[var(--g900)] text-white border-2 border-[var(--g500)] shadow-[var(--shadow-lg)] transform md:-translate-y-2'
-                      : 'bg-[var(--card)] border border-[var(--border)] text-[var(--t1)] shadow-[var(--shadow-sm)]'
-                  }`}
-                >
-                  {(plan.badge || isRecommended) && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[var(--g600)] text-white text-[10px] font-extrabold uppercase px-3 py-1 rounded-[var(--r4)] tracking-wider flex items-center gap-1 shadow-sm">
-                      <Star className="w-3 h-3 fill-white" /> {plan.badge || 'Recommended'}
-                    </div>
-                  )}
+        {/* Dynamic Pricing Tiers */}
+        <div className={`grid grid-cols-1 ${gridColsClass} gap-6 lg:gap-8 items-stretch`}>
+          {plans.map((plan) => {
+            const isRecommended =
+              plan.isRecommended || plan.badge === 'Recommended';
 
-                  <div>
-                    <h3 className={`text-lg font-heading font-extrabold mb-1 ${isRecommended ? 'text-white' : 'text-[var(--t1)]'}`}>
-                      {plan.name}
-                    </h3>
-                    <p className={`text-xs mb-4 ${isRecommended ? 'text-[var(--g200)]' : 'text-[var(--t2)]'}`}>
-                      {plan.tagline}
-                    </p>
-
-                    <div className="mb-6 flex items-baseline gap-1">
-                      <span className={`text-3xl font-heading font-extrabold tabular-nums ${isRecommended ? 'text-white' : 'text-[var(--t1)]'}`}>
-                        {plan.currency || '₹'}{plan.monthlyPrice}
-                      </span>
-                      {plan.billingCycle && (
-                        <span className={`text-xs ${isRecommended ? 'text-[var(--g300)]' : 'text-[var(--t2)]'}`}>
-                          {plan.billingCycle}
-                        </span>
-                      )}
-                    </div>
-
-                    <ul className={`space-y-3 mb-6 text-xs ${isRecommended ? 'text-emerald-50' : 'text-[var(--t1)]'}`}>
-                      {plan.features?.map((feat, idx) => (
-                        <li key={idx} className="flex items-center gap-2">
-                          <CheckCircle2 className={`w-4 h-4 shrink-0 ${isRecommended ? 'text-[var(--g300)]' : 'text-[var(--g600)]'}`} />
-                          <span className="font-medium">{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <button 
-                    onClick={() => {
-                      if (plan.ctaAction === 'login') onOpenAuth('login');
-                      else onOpenAuth('signup');
-                    }} 
-                    className={`w-full py-2.5 rounded-[var(--r8)] font-semibold text-sm transition shadow-[var(--shadow-xs)] active:scale-95 cursor-pointer ${
+            return (
+              <div
+                key={plan.id}
+                className={`p-7 sm:p-8 rounded-3xl flex flex-col justify-between relative transition-all ${
+                  isRecommended
+                    ? 'bg-[#14532D] text-white border-2 border-[#166534] shadow-2xl shadow-[#14532D]/20 md:-translate-y-2'
+                    : 'bg-white border border-[#DCE8DF] text-[#0F172A] shadow-sm'
+                }`}
+              >
+                {(plan.badge || isRecommended) && (
+                  <div
+                    className={`absolute -top-3.5 left-1/2 -translate-x-1/2 text-[11px] font-extrabold uppercase px-3.5 py-1 rounded-full tracking-wider flex items-center gap-1.5 shadow-sm whitespace-nowrap ${
                       isRecommended
-                        ? 'bg-white text-[var(--g900)] hover:bg-[var(--g100)]'
-                        : 'border border-[var(--border)] bg-[var(--card)] text-[var(--t1)] hover:bg-[var(--g100)]'
+                        ? 'bg-[#FFFFFF] text-[#14532D] border border-[#CFE3D5]'
+                        : 'bg-[#14532D] text-white'
                     }`}
                   >
-                    {plan.ctaText || (plan.monthlyPrice === 0 ? 'Start Free' : 'Get Started')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <Star
+                      className={`w-3 h-3 ${
+                        isRecommended
+                          ? 'fill-[#14532D] text-[#14532D]'
+                          : 'fill-white text-white'
+                      }`}
+                    />
+                    <span>{plan.badge || 'Recommended'}</span>
+                  </div>
+                )}
 
-          {/* Beside Pricing: Stacked Testimonials with 5-star ratings (4 cols) */}
-          <div className="lg:col-span-4 space-y-4">
-            <h3 className="font-heading font-black text-[var(--t1)] text-sm uppercase tracking-wider mb-4">What Our Users Say</h3>
-            {testimonials.map((t, idx) => (
-              <div key={idx} className="bg-[var(--card)] p-5 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-2">
-                <div className="flex gap-1">
-                  {[...Array(t.rating)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-                  ))}
+                <div>
+                  <h3
+                    className={`text-xl font-heading font-black mb-1 ${
+                      isRecommended ? 'text-white' : 'text-[#0F172A]'
+                    }`}
+                  >
+                    {plan.name}
+                  </h3>
+                  <p
+                    className={`text-xs sm:text-sm mb-6 leading-relaxed ${
+                      isRecommended ? 'text-emerald-100' : 'text-slate-600'
+                    }`}
+                  >
+                    {plan.tagline}
+                  </p>
+
+                  <div className="mb-7 pb-6 border-b border-current/15 flex items-baseline gap-1.5">
+                    <span
+                      className={`text-4xl font-heading font-black tabular-nums ${
+                        isRecommended ? 'text-white' : 'text-[#0F172A]'
+                      }`}
+                    >
+                      {plan.currency || '₹'}
+                      {plan.monthlyPrice}
+                    </span>
+                    {plan.billingCycle && (
+                      <span
+                        className={`text-xs font-semibold ${
+                          isRecommended ? 'text-emerald-100' : 'text-slate-600'
+                        }`}
+                      >
+                        {plan.billingCycle}
+                      </span>
+                    )}
+                  </div>
+
+                  <ul
+                    className={`space-y-3 mb-8 text-sm ${
+                      isRecommended ? 'text-emerald-50' : 'text-slate-700'
+                    }`}
+                  >
+                    {plan.features?.map((feat, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5">
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            isRecommended ? 'text-emerald-300' : 'text-[#166534]'
+                          }`}
+                        />
+                        <span className="font-medium leading-snug">{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <p className="text-xs text-[var(--t1)] font-medium leading-snug">"{t.quote}"</p>
-                <p className="text-[11px] text-[var(--g700)] font-bold">— {t.author}</p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (plan.ctaAction === 'login') onOpenAuth('login');
+                    else onOpenAuth('signup');
+                  }}
+                  className={`w-full min-h-[46px] py-3 rounded-xl font-bold text-sm transition-colors cursor-pointer ${
+                    isRecommended
+                      ? 'bg-[#FFFFFF] text-[#14532D] hover:bg-[#EDF7F0] shadow-md'
+                      : 'bg-[#14532D] text-white hover:bg-[#166534] shadow-xs'
+                  }`}
+                >
+                  {plan.ctaText ||
+                    (plan.monthlyPrice === 0 ? 'Start Free' : 'Get Started')}
+                </button>
               </div>
-            ))}
-          </div>
-
+            );
+          })}
         </div>
 
-        {cms.footerNote && (
-          <p className="text-center text-[var(--t2)] font-medium text-xs mt-10">
-            {cms.footerNote}
-          </p>
-        )}
+        {/* Footer Guarantee Note */}
+        <div className="mt-10 flex items-center justify-center gap-2 text-center text-xs sm:text-sm text-slate-600 font-medium">
+          <ShieldCheck className="w-4 h-4 text-[#166534] shrink-0" />
+          <span>
+            {cms.footerNote ||
+              '0% transaction fee across all plans · Cancel or switch anytime · Direct UPI settlements.'}
+          </span>
+        </div>
       </div>
     </section>
   );

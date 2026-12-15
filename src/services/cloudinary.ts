@@ -495,3 +495,109 @@ export function getOptimizedImageUrl(url?: string, width = 600): string {
   }
   return url;
 }
+
+/**
+ * Upload an unauthenticated customer voice note (audio) or short video review to Cloudinary.
+ * Uses the rate-limited scoped signing route `/api/cloudinary/sign-review` (locked to `storelly/reviews/{businessId}`),
+ * with an automatic fallback to unsigned upload preset if needed.
+ */
+export async function uploadReviewMediaToCloudinary(
+  fileOrBlob: File | Blob,
+  businessId: string,
+  onProgress?: (percent: number) => void
+): Promise<{ url: string; publicId?: string; duration?: number }> {
+  const maxBytes = 18 * 1024 * 1024; // 18MB ceiling for 15s short videos/voice
+  if (fileOrBlob.size > maxBytes) {
+    throw new Error('Media file is too large. Please keep audio/video clips under 15 seconds (max 18MB).');
+  }
+
+  let signData: any = null;
+  try {
+    const signRes = await fetch('/api/cloudinary/sign-review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ businessId }),
+    });
+    if (signRes.ok) {
+      signData = await signRes.json();
+    }
+  } catch {
+    // Fallback to unsigned preset below
+  }
+
+  const activeCloud =
+    signData?.cloudName && signData.cloudName !== 'o2pfmu7m'
+      ? signData.cloudName
+      : CLOUDINARY_CLOUD_NAME;
+  const activeApiKey =
+    signData?.apiKey && signData.apiKey !== '649723787253551'
+      ? signData.apiKey
+      : CLOUDINARY_API_KEY;
+
+  // Cloudinary serves both audio & video uploads via the `/video/upload` resource type
+  const uploadUrl = `https://api.cloudinary.com/v1_1/${activeCloud}/video/upload`;
+
+  const formData = new FormData();
+  const fileName =
+    'name' in fileOrBlob && (fileOrBlob as File).name
+      ? (fileOrBlob as File).name
+      : fileOrBlob.type?.includes('mp4')
+      ? 'review_media.mp4'
+      : 'review_voice.webm';
+  formData.append('file', fileOrBlob, fileName);
+
+  if (signData?.signed && signData?.signature) {
+    formData.append('api_key', activeApiKey);
+    formData.append('timestamp', String(signData.timestamp));
+    formData.append('signature', signData.signature);
+    if (signData.folder) {
+      formData.append('folder', signData.folder);
+    }
+  } else {
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    formData.append('folder', `storelly/reviews/${businessId}`);
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', uploadUrl, true);
+    xhr.timeout = 90000;
+
+    if (xhr.upload && onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          onProgress(Math.round((e.loaded / e.total) * 100));
+        }
+      };
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const parsed = JSON.parse(xhr.responseText);
+          if (parsed.secure_url) {
+            resolve({
+              url: parsed.secure_url,
+              publicId: parsed.public_id,
+              duration: typeof parsed.duration === 'number' ? Math.round(parsed.duration) : undefined,
+            });
+            return;
+          }
+        } catch {
+          // ignore parse error
+        }
+      }
+      try {
+        const errJson = JSON.parse(xhr.responseText);
+        reject(new Error(errJson?.error?.message || `Media upload failed (${xhr.status})`));
+      } catch {
+        reject(new Error(`Media upload failed (${xhr.status})`));
+      }
+    };
+
+    xhr.ontimeout = () => reject(new Error('Upload timed out. Please try a shorter clip.'));
+    xhr.onerror = () => reject(new Error('Network error while uploading review media.'));
+    xhr.send(formData);
+  });
+}
+

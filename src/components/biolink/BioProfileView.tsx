@@ -1,8 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { SafeImage } from '../common/SafeImage';
-import { BusinessProfile, BioLink } from '../../types';
+import {
+  BusinessProfile,
+  BioLink,
+  CatalogItem,
+  AffiliateProductItem,
+  Offer,
+} from '../../types';
 import {
   getBioLinks,
+  getCatalogItems,
+  getAffiliateProducts,
+  getOffers,
   getBioLinkUrl,
   getDigitalStoreUrl,
   getPortfolioUrl,
@@ -10,6 +19,9 @@ import {
   recordBioLinkView,
   recordAnalyticsEvent,
 } from '../../services/firebaseService';
+import { ReelCodeSearchBar } from '../storefront/ReelCodeSearchBar';
+import { OffersPassGrid } from '../storefront/OffersPassGrid';
+import { VipOfferClubCard } from '../storefront/VipOfferClubCard';
 import { getSocialLinkValue } from '../../utils/profileHelper';
 import { getWhatsAppCleanNumber } from '../../utils/phoneHelper';
 import {
@@ -45,6 +57,9 @@ interface Props {
 
 export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard }) => {
   const [links, setLinks] = useState<BioLink[]>([]);
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>([]);
+  const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -114,12 +129,22 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const loadData = async () => {
     if (!businessId) return;
     try {
-      const linksData = (await getBioLinks(businessId)) as BioLink[];
-      const activeLinks = (linksData || [])
+      const [linksData, catalogData, affiliateData, offersData] = await Promise.all([
+        getBioLinks(businessId).catch(() => []),
+        getCatalogItems(businessId, true).catch(() => []),
+        getAffiliateProducts(businessId).catch(() => []),
+        getOffers(businessId).catch(() => []),
+      ]);
+      const activeLinks = ((linksData as BioLink[]) || [])
         .filter((l) => l.enabled !== false)
         .sort((a, b) => (a.order || 0) - (b.order || 0));
 
       setLinks(activeLinks);
+      setCatalogItems((catalogData as CatalogItem[]) || []);
+      setAffiliateProducts(
+        ((affiliateData as AffiliateProductItem[]) || []).filter((a) => a.status !== 'archived')
+      );
+      setOffers(((offersData as Offer[]) || []).filter((o) => o.isActive !== false));
     } catch (err) {
       console.error('Error loading biolinks:', err);
     } finally {
@@ -706,6 +731,18 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
         )}
 
+        {/* REEL CODE (#12) INSTANT SEARCH */}
+        <div className="w-full mt-6">
+          <ReelCodeSearchBar
+            business={business}
+            catalogItems={catalogItems}
+            bioLinks={links}
+            affiliateProducts={affiliateProducts}
+            onSelectBioLink={(link) => handleLinkClick(link, {} as React.MouseEvent)}
+            variant="bio"
+          />
+        </div>
+
         {/* CUSTOM BIO LINKS CONTAINER */}
         <div 
           className="w-full mt-6 xs:mt-7 sm:mt-8 grid grid-cols-1 sm:[grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-3 xs:gap-3.5 sm:gap-4 animate-in fade-in duration-200 bio-grid-adaptive"
@@ -782,8 +819,15 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
                   {/* Middle Column: Title & Subtitle */}
                   <div className="flex-1 min-w-0 pr-3">
-                    <div className="font-extrabold text-base sm:text-lg md:text-xl leading-snug truncate">
-                      {link.title}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="font-extrabold text-base sm:text-lg md:text-xl leading-snug truncate">
+                        {link.title}
+                      </div>
+                      {link.reelCode && (
+                        <span className="shrink-0 px-2 py-0.5 rounded-md bg-amber-300 text-slate-950 font-mono font-black text-[10px] uppercase tracking-wider">
+                          #{link.reelCode}
+                        </span>
+                      )}
                     </div>
                     {displaySubtitle && (
                       <div
@@ -803,6 +847,18 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
               );
             })
           )}
+        </div>
+
+        {/* ACTIVE OFFERS & DIGITAL PASSES */}
+        {offers.length > 0 && (
+          <div className="w-full mt-8 p-4 sm:p-5 rounded-3xl bg-white/95 text-slate-900 shadow-lg text-left">
+            <OffersPassGrid business={business} offers={offers} />
+          </div>
+        )}
+
+        {/* VIP CUSTOMER OFFER CLUB */}
+        <div className="w-full mt-6 text-left">
+          <VipOfferClubCard business={business} variant="bio" />
         </div>
 
         {/* TRUST SECTION */}

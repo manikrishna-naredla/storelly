@@ -318,6 +318,132 @@
         "createdAt": { "type": "number" }
       },
       "required": ["id", "senderName", "senderEmail", "subject", "message", "status", "createdAt"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Merchant promotional offer supporting discounts, BOGO, free gift slabs, welcome vouchers, and flash timers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "pageSlug": { "type": "string" },
+        "title": { "type": "string" },
+        "offerType": { "type": "string", "enum": ["flat", "percentage", "bogo", "free_gift", "welcome_voucher", "flash_timer"] },
+        "badgeText": { "type": "string" },
+        "conditionText": { "type": "string" },
+        "prefixCode": { "type": "string" },
+        "expiryDate": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "title", "isActive"]
+    },
+    "IssuedOfferPass": {
+      "title": "IssuedOfferPass",
+      "description": "Customer claimed digital gift/offer pass with counter redeem tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "offerId": { "type": "string" },
+        "offerTitle": { "type": "string" },
+        "passCode": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REDEEMED"] },
+        "createdAt": { "type": "number" },
+        "redeemedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "offerId", "passCode", "customerName", "customerPhone", "status", "createdAt"]
+    },
+    "VipLead": {
+      "title": "VipLead",
+      "description": "Deduplicated VIP Offer Club customer WhatsApp lead",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "source": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "name", "phone", "source", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer text, voice note, or short video review with moderation and embed support",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "cityOrTag": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["text", "audio", "video"] },
+        "mediaUrl": { "type": "string" },
+        "mediaDuration": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "published", "hidden"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "customerName", "rating", "status", "createdAt"]
+    },
+    "StampCardSettings": {
+      "title": "StampCardSettings",
+      "description": "Digital loyalty stamp card configuration including cooldown and shop GPS geofence",
+      "type": "object",
+      "properties": {
+        "isEnabled": { "type": "boolean" },
+        "cardTitle": { "type": "string" },
+        "rewardTitle": { "type": "string" },
+        "totalStampsRequired": { "type": "number" },
+        "cooldownHours": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "shopLat": { "type": "number" },
+        "shopLng": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["isEnabled", "cardTitle", "rewardTitle", "totalStampsRequired"]
+    },
+    "StampMember": {
+      "title": "StampMember",
+      "description": "Customer loyalty stamp card progress, reward code, and redemption history keyed by 10-digit phone",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "phone": { "type": "string" },
+        "name": { "type": "string" },
+        "stampCount": { "type": "number" },
+        "lastStampedAt": { "type": "number" },
+        "rewardCode": { "type": "string" },
+        "rewardStatus": { "type": "string", "enum": ["NONE", "READY"] },
+        "totalRewardsRedeemed": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "phone", "name", "stampCount", "rewardStatus", "totalRewardsRedeemed"]
+    },
+    "CounterHubSettings": {
+      "title": "CounterHubSettings",
+      "description": "1-Scan Smart Counter Hub page configuration with section toggles and validated external links",
+      "type": "object",
+      "properties": {
+        "isEnabled": { "type": "boolean" },
+        "headline": { "type": "string" },
+        "showOffersGrid": { "type": "boolean" },
+        "showStampCard": { "type": "boolean" },
+        "whatsappGroup": { "type": "object" },
+        "whatsappChat": { "type": "object" },
+        "instagram": { "type": "object" },
+        "googleReview": { "type": "object" },
+        "voiceReview": { "type": "object" },
+        "extraLinks": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["isEnabled", "headline"]
     }
   },
   "firestore": {
@@ -368,6 +494,34 @@
     "/businesses/{businessId}/biolinks/{linkId}": {
       "schema": "BioLink",
       "description": "Creator portfolio links"
+    },
+    "/businesses/{businessId}/offers/{offerId}": {
+      "schema": "Offer",
+      "description": "Storefront offers and digital pass promotions"
+    },
+    "/businesses/{businessId}/issued_passes/{passId}": {
+      "schema": "IssuedOfferPass",
+      "description": "Customer claimed offer passes for billing counter redemption"
+    },
+    "/businesses/{businessId}/leads/{leadId}": {
+      "schema": "VipLead",
+      "description": "VIP Offer Club WhatsApp leads"
+    },
+    "/businesses/{businessId}/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Text, voice, and video customer reviews"
+    },
+    "/businesses/{businessId}/settings/stampCard": {
+      "schema": "StampCardSettings",
+      "description": "Publicly readable, owner-managed Digital Stamp Card settings"
+    },
+    "/businesses/{businessId}/settings/counterHub": {
+      "schema": "CounterHubSettings",
+      "description": "Publicly readable, owner-managed 1-Scan Smart Counter Hub configuration"
+    },
+    "/businesses/{businessId}/stamp_members/{phone}": {
+      "schema": "StampMember",
+      "description": "Customer loyalty stamp card progress and counter reward redemption state"
     },
     "/payment_transactions/{transactionId}": {
       "schema": "PlatformPaymentTransaction",

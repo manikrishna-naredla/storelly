@@ -13,6 +13,8 @@ export type CanonicalPublicView =
   | 'quotes'
   | 'reviews'
   | 'recommendations'
+  | 'stamp'
+  | 'hub'
   | null;
 
 export interface PublicRouteInfo {
@@ -68,6 +70,9 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'profile',
   'index.html',
   'vite.svg',
+  'stamp',
+  'hub',
+  'widget.js',
 ]);
 
 /**
@@ -289,6 +294,63 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
+  // 10b. Direct Public Review Collector Route: /:slug/review
+  const directReviewMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/review\/?$/i);
+  if (directReviewMatch && directReviewMatch[1]) {
+    const candidate = directReviewMatch[1].toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(directReviewMatch[1]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'store',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/review`,
+        itemDeepLink,
+        categoryDeepLink,
+      };
+    }
+  }
+
+  // 10c. Public Digital Stamp Card Route: /:slug/stamp
+  const directStampMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/stamp\/?$/i);
+  if (directStampMatch && directStampMatch[1]) {
+    const candidate = directStampMatch[1].toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(directStampMatch[1]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'stamp',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/stamp`,
+        itemDeepLink,
+        categoryDeepLink,
+      };
+    }
+  }
+
+  // 10d. Public 1-Scan Smart Counter Hub Route: /:slug/hub
+  const directHubMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/hub\/?$/i);
+  if (directHubMatch && directHubMatch[1]) {
+    const candidate = directHubMatch[1].toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(directHubMatch[1]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'hub',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/hub`,
+        itemDeepLink,
+        categoryDeepLink,
+      };
+    }
+  }
+
   // 11. Direct Root Handle Fallback: /:slug (excluding reserved system paths)
   const rawHandleMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)$/);
   if (rawHandleMatch && rawHandleMatch[1]) {
@@ -459,13 +521,19 @@ export function resolveTargetViewForBusiness(
   route: PublicRouteInfo,
   business: BusinessProfile
 ): {
-  targetView: 'store' | 'bio' | 'portfolio' | 'card' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations';
+  targetView: 'store' | 'bio' | 'portfolio' | 'card' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations' | 'stamp' | 'hub';
   canonicalPath: string;
 } {
   const isCreator = isCreatorProfile(business);
   const slug = business.slug || route.slug || business.id;
 
   // 1. Explicit module view requests:
+  if (route.explicitView === 'stamp') {
+    return { targetView: 'stamp', canonicalPath: `/${slug}/stamp` };
+  }
+  if (route.explicitView === 'hub') {
+    return { targetView: 'hub', canonicalPath: `/${slug}/hub` };
+  }
   if (route.explicitView === 'consultations') {
     return { targetView: 'consultations', canonicalPath: `/consult/${slug}` };
   }
@@ -754,6 +822,15 @@ export function verifyModuleAvailability(
         isAvailable: isEnabled || isExplicitOwnerPreview,
         title: 'Visiting Card Unavailable',
         message: `The digital trust card for ${business.name} is not currently active.`,
+      };
+    }
+
+    case 'stamp':
+    case 'hub': {
+      return {
+        isAvailable: true,
+        title: 'Active',
+        message: 'Public counter experience is active.',
       };
     }
 

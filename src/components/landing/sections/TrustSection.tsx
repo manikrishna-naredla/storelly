@@ -1,37 +1,45 @@
 import React from 'react';
 import { ShoppingBag, MessageCircle, ShieldCheck, Zap } from 'lucide-react';
 
+const TRUST_ITEMS = [
+  {
+    icon: <MessageCircle className="w-5 h-5" />,
+    title: 'WhatsApp Commerce',
+    subtitle: 'Direct itemized orders',
+  },
+  {
+    icon: <Zap className="w-5 h-5" />,
+    title: '0% Commission',
+    subtitle: 'Keep 100% of every sale',
+  },
+  {
+    icon: <ShoppingBag className="w-5 h-5" />,
+    title: 'Instant Storefront',
+    subtitle: 'Live in under 5 minutes',
+  },
+  {
+    icon: <ShieldCheck className="w-5 h-5" />,
+    title: 'Secure Direct UPI',
+    subtitle: 'Instant settlements to you',
+  },
+];
+
 export const TrustSection: React.FC = () => {
   return (
-    <div className="bg-white py-10 border-b border-slate-100 relative z-20 -mt-8 mx-4 sm:mx-auto max-w-6xl rounded-3xl shadow-xl shadow-slate-200/40">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6 px-6 sm:px-8 items-center justify-center text-center divide-x divide-slate-100">
-        <div className="space-y-1 flex flex-col items-center">
-          <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 mb-1">
-            <MessageCircle className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-black text-slate-800">WhatsApp Commerce</p>
-          <p className="text-[11px] font-medium text-slate-500">Direct order alerts</p>
-        </div>
-        <div className="space-y-1 flex flex-col items-center">
-          <div className="p-2 rounded-xl bg-teal-50 text-teal-600 mb-1">
-            <Zap className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-black text-slate-800">0% Commission</p>
-          <p className="text-[11px] font-medium text-slate-500">Keep 100% of sales</p>
-        </div>
-        <div className="space-y-1 flex flex-col items-center">
-          <div className="p-2 rounded-xl bg-blue-50 text-blue-600 mb-1">
-            <ShoppingBag className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-black text-slate-800">Instant Storefront</p>
-          <p className="text-[11px] font-medium text-slate-500">Live in 60 seconds</p>
-        </div>
-        <div className="space-y-1 flex flex-col items-center">
-          <div className="p-2 rounded-xl bg-amber-50 text-amber-600 mb-1">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-black text-slate-800">Secure Direct UPI</p>
-          <p className="text-[11px] font-medium text-slate-500">Instant settlements</p>
+    <div className="px-4 sm:px-6 relative z-20 -mt-8">
+      <div className="bg-white py-6 sm:py-7 border border-[#DCE8DF] mx-auto max-w-6xl rounded-3xl shadow-lg shadow-[#14532D]/6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-5 px-5 sm:px-8 items-center justify-center text-center md:divide-x md:divide-[#E2ECE5]">
+          {TRUST_ITEMS.map((item) => (
+            <div key={item.title} className="space-y-1 flex flex-col items-center">
+              <div className="w-10 h-10 rounded-xl bg-[#F6FAF7] text-[#14532D] border border-[#DCE8DF] flex items-center justify-center mb-1">
+                {item.icon}
+              </div>
+              <p className="text-sm font-['Plus_Jakarta_Sans',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.02em]">
+                {item.title}
+              </p>
+              <p className="text-xs font-medium text-[#475569]">{item.subtitle}</p>
+            </div>
+          ))}
         </div>
       </div>
     </div>

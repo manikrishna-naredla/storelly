@@ -30,8 +30,9 @@ import {
   Eye,
   Mail,
   MapPin,
+  Crown,
 } from 'lucide-react';
-import { BusinessProfile, Customer, Expense } from '../../types';
+import { BusinessProfile, Customer, Expense, IssuedOfferPass, VipLead } from '../../types';
 import {
   getCustomers,
   createCustomerManual,
@@ -42,6 +43,13 @@ import {
   updateExpense,
   deleteExpense,
 } from '../../services/firebaseService';
+import {
+  getVipLeads,
+  deleteVipLead,
+  getIssuedPasses,
+  deleteIssuedPass,
+  normalizeIndianPhone,
+} from '../../services/growthModulesService';
 import { exportToCSV } from '../../utils/export';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
@@ -53,9 +61,20 @@ interface CustomerManagerProps {
 
 export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) => {
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<'crm' | 'expenses'>('crm');
+  const [activeTab, setActiveTab] = useState<'crm' | 'leads' | 'expenses'>('crm');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [vipLeads, setVipLeads] = useState<VipLead[]>([]);
+  const [issuedPasses, setIssuedPasses] = useState<IssuedOfferPass[]>([]);
+  const [leadSearchQuery, setLeadSearchQuery] = useState('');
+  const [leadSourceFilter, setLeadSourceFilter] = useState<'all' | 'vip' | 'offer'>('all');
+  const [leadToDelete, setLeadToDelete] = useState<{
+    id: string;
+    kind: 'vip' | 'offer';
+    name: string;
+    sourceLabel: string;
+  } | null>(null);
+  const [isDeletingLead, setIsDeletingLead] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedModuleFilter, setSelectedModuleFilter] = useState<string>('all');
@@ -91,12 +110,16 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [fetchedCustomers, fetchedExpenses] = await Promise.all([
-        getCustomers(business.id),
-        getExpenses(business.id),
+      const [fetchedCustomers, fetchedExpenses, fetchedVipLeads, fetchedPasses] = await Promise.all([
+        getCustomers(business.id).catch(() => []),
+        getExpenses(business.id).catch(() => []),
+        getVipLeads(business.id).catch(() => []),
+        getIssuedPasses(business.id).catch(() => []),
       ]);
       setCustomers(fetchedCustomers);
       setExpenses(fetchedExpenses);
+      setVipLeads(fetchedVipLeads);
+      setIssuedPasses(fetchedPasses);
     } catch (err) {
       console.error('Error loading CRM data:', err);
     } finally {
@@ -269,6 +292,74 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
     exportToCSV(`Storelly_CRM_${business.slug || business.id}`, dataToExport);
   };
 
+  // Unified VIP & Offer Pass Leads
+  const unifiedLeads = [
+    ...vipLeads.map((l) => ({
+      id: l.id,
+      kind: 'vip' as const,
+      name: l.name,
+      phone: normalizeIndianPhone(l.phone),
+      sourceLabel: l.source || 'VIP Club',
+      statusLabel: 'VIP MEMBER',
+      offerTitle: '',
+      createdAt: l.createdAt || 0,
+    })),
+    ...issuedPasses.map((p) => ({
+      id: p.id,
+      kind: 'offer' as const,
+      name: p.customerName,
+      phone: normalizeIndianPhone(p.customerPhone),
+      sourceLabel: `Offer: ${p.passCode}`,
+      statusLabel: p.status,
+      offerTitle: p.offerTitle || '',
+      createdAt: p.createdAt || 0,
+    })),
+  ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const filteredUnifiedLeads = unifiedLeads.filter((lead) => {
+    if (leadSourceFilter === 'vip' && lead.kind !== 'vip') return false;
+    if (leadSourceFilter === 'offer' && lead.kind !== 'offer') return false;
+    if (!leadSearchQuery.trim()) return true;
+    const q = leadSearchQuery.toLowerCase();
+    return (
+      lead.name.toLowerCase().includes(q) ||
+      lead.phone.includes(q) ||
+      lead.sourceLabel.toLowerCase().includes(q) ||
+      lead.offerTitle.toLowerCase().includes(q)
+    );
+  });
+
+  const handleExportLeadsCSV = () => {
+    const rows = filteredUnifiedLeads.map((l) => ({
+      Name: l.name,
+      WhatsApp: `+91${l.phone}`,
+      Source: l.sourceLabel,
+      OfferDetails: l.offerTitle || 'VIP Offer Club',
+      Status: l.statusLabel,
+      Date: l.createdAt ? new Date(l.createdAt).toLocaleString('en-IN') : '',
+    }));
+    exportToCSV(`VIP_Offer_Leads_${business.slug || business.id}`, rows);
+  };
+
+  const handleDeleteLeadConfirm = async () => {
+    if (!leadToDelete) return;
+    try {
+      setIsDeletingLead(true);
+      if (leadToDelete.kind === 'vip') {
+        await deleteVipLead(business.id, leadToDelete.id);
+        setVipLeads((prev) => prev.filter((item) => item.id !== leadToDelete.id));
+      } else {
+        await deleteIssuedPass(business.id, leadToDelete.id);
+        setIssuedPasses((prev) => prev.filter((item) => item.id !== leadToDelete.id));
+      }
+      setLeadToDelete(null);
+    } catch (err) {
+      console.error('Error deleting lead:', err);
+    } finally {
+      setIsDeletingLead(false);
+    }
+  };
+
   const getSourceBadge = (source?: string, sourceModules?: string[]) => {
     const sources = sourceModules && sourceModules.length > 0 ? sourceModules : [source || 'storefront'];
     
@@ -346,17 +437,23 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[var(--t1)] font-heading">
-            {activeTab === 'crm' ? 'Customer Directory & CRM' : 'Business Expenses & P&L'}
+            {activeTab === 'crm'
+              ? 'Customer Directory & CRM'
+              : activeTab === 'leads'
+              ? 'VIP & Offer Leads'
+              : 'Business Expenses & P&L'}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--t2)] mt-0.5">
             {activeTab === 'crm'
               ? 'Track your customers, contact leads via WhatsApp, and view lifetime purchase stats.'
+              : activeTab === 'leads'
+              ? 'Unified WhatsApp lead database from your VIP Offer Club and claimed Digital Gift Passes.'
               : 'Log store expenses, cost of goods, overheads, and compute net profit.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-          <div className="bg-[var(--card)] p-1 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)] flex items-center gap-1">
+          <div className="bg-[var(--card)] p-1 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)] flex items-center gap-1 flex-wrap">
             <button
               type="button"
               onClick={() => setActiveTab('crm')}
@@ -370,6 +467,18 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('leads')}
+              className={`px-3.5 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'leads'
+                  ? 'bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--t2)] hover:text-[var(--t1)]'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>VIP &amp; Offer Leads ({unifiedLeads.length})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('expenses')}
               className={`px-3.5 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer ${
                 activeTab === 'expenses'
@@ -377,7 +486,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
                   : 'text-[var(--t2)] hover:text-[var(--t1)]'
               }`}
             >
-              Expenses & P&L
+              Expenses &amp; P&amp;L
             </button>
           </div>
 
@@ -400,6 +509,16 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
                 <span>Export CSV</span>
               </button>
             </div>
+          ) : activeTab === 'leads' ? (
+            <button
+              type="button"
+              onClick={handleExportLeadsCSV}
+              disabled={filteredUnifiedLeads.length === 0}
+              className="ds-btn-primary min-h-[44px] px-4 text-xs font-bold shadow-[var(--shadow-xs)] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export CSV (Excel)</span>
+            </button>
           ) : (
             <button
               type="button"
@@ -419,14 +538,14 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
           <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
             <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Total CRM Contacts</span>
             <div className="text-2xl font-black text-[var(--t1)] font-heading">{customers.length}</div>
-            <p className="text-[11px] text-[var(--t2)]">Captured across storefront & modules</p>
+            <p className="text-[11px] text-[var(--t2)]">Captured across storefront &amp; modules</p>
           </div>
           <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
             <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Lifetime Revenue</span>
             <div className="text-2xl font-black text-emerald-700 font-heading">
               {business.currencySymbol}{totalCustomerRevenue.toLocaleString()}
             </div>
-            <p className="text-[11px] text-[var(--t2)]">Realized from orders & bookings</p>
+            <p className="text-[11px] text-[var(--t2)]">Realized from orders &amp; bookings</p>
           </div>
           <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
             <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Net Business Balance</span>
@@ -434,6 +553,26 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
               {business.currencySymbol}{netProfitLoss.toLocaleString()}
             </div>
             <p className="text-[11px] text-[var(--t2)]">Revenue minus logged expenses</p>
+          </div>
+        </div>
+      ) : activeTab === 'leads' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Total Captured Leads</span>
+            <div className="text-2xl font-black text-[var(--t1)] font-heading">{unifiedLeads.length}</div>
+            <p className="text-[11px] text-[var(--t2)]">Ready for WhatsApp broadcast &amp; CSV export</p>
+          </div>
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">VIP Club Members</span>
+            <div className="text-2xl font-black text-amber-600 font-heading">{vipLeads.length}</div>
+            <p className="text-[11px] text-[var(--t2)]">Opted-in from storefront &amp; bio page</p>
+          </div>
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-1">
+            <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">Offer Pass Claims</span>
+            <div className="text-2xl font-black text-emerald-700 font-heading">{issuedPasses.length}</div>
+            <p className="text-[11px] text-[var(--t2)]">
+              {issuedPasses.filter((p) => p.status === 'REDEEMED').length} redeemed at counter
+            </p>
           </div>
         </div>
       ) : (
@@ -580,6 +719,164 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
               <h3 className="text-base font-bold text-[var(--t1)] font-heading">No Customers Found</h3>
               <p className="text-xs text-[var(--t2)] max-w-sm mx-auto">
                 Customers will automatically appear here when they place orders, book sessions, or register for events.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIP & Offer Leads Tab Content */}
+      {activeTab === 'leads' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row items-center gap-3 bg-[var(--card)] p-3 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
+            <div className="relative flex-1 w-full">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--t3)]" />
+              <input
+                type="text"
+                value={leadSearchQuery}
+                onChange={(e) => setLeadSearchQuery(e.target.value)}
+                placeholder="Search leads by name, WhatsApp number, or pass code (e.g. MAHA-409)..."
+                className="w-full pl-10 pr-4 py-2 text-xs border border-[var(--border)] rounded-[var(--r8)] bg-[var(--bg)] text-[var(--t1)] focus:outline-[var(--g400)]"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              {(
+                [
+                  { id: 'all', label: 'All Leads' },
+                  { id: 'vip', label: 'VIP Club' },
+                  { id: 'offer', label: 'Offer Passes' },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setLeadSourceFilter(pill.id)}
+                  className={`flex-1 sm:flex-none px-3 py-2 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer ${
+                    leadSourceFilter === pill.id
+                      ? 'bg-slate-900 text-amber-300'
+                      : 'bg-[var(--bg)] text-[var(--t2)] border border-[var(--border)] hover:text-[var(--t1)]'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {isLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-16 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse" />
+              ))}
+            </div>
+          ) : filteredUnifiedLeads.length > 0 ? (
+            <div className="bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] shadow-[var(--shadow-xs)] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] bg-[var(--bg)] text-[10px] font-black uppercase tracking-wider text-[var(--t3)]">
+                      <th className="py-3 px-4">Customer Name</th>
+                      <th className="py-3 px-4">WhatsApp Number</th>
+                      <th className="py-3 px-4">Source / Pass</th>
+                      <th className="py-3 px-4">Captured Date</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)] text-xs">
+                    {filteredUnifiedLeads.map((lead) => {
+                      const waMsg = encodeURIComponent(
+                        lead.kind === 'offer'
+                          ? `Hi ${lead.name}! Greetings from ${business.name}. Your offer pass (${lead.sourceLabel}) is ready — show it at our billing counter or reply here to order!`
+                          : `Hi ${lead.name}! Welcome to the ${business.name} VIP Offer Club. Here's our latest exclusive deal for you!`
+                      );
+                      return (
+                        <tr key={`${lead.kind}-${lead.id}`} className="hover:bg-[var(--bg)] transition">
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-[var(--t1)]">{lead.name}</div>
+                            {lead.offerTitle && (
+                              <div className="text-[11px] text-[var(--t3)] truncate max-w-[200px]">
+                                {lead.offerTitle}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono font-bold text-[var(--t1)] whitespace-nowrap">
+                            +91 {lead.phone}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {lead.kind === 'vip' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-black uppercase tracking-wider">
+                                <Crown className="w-3 h-3" /> {lead.sourceLabel}
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-black uppercase">
+                                  <Ticket className="w-3 h-3" /> {lead.sourceLabel}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                                    lead.statusLabel === 'REDEEMED'
+                                      ? 'bg-slate-200 text-slate-700'
+                                      : 'bg-amber-300 text-slate-950'
+                                  }`}
+                                >
+                                  {lead.statusLabel}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-[var(--t2)] whitespace-nowrap">
+                            {lead.createdAt
+                              ? new Date(lead.createdAt).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <a
+                                href={`https://wa.me/91${lead.phone}?text=${waMsg}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r8)] bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>WhatsApp</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLeadToDelete({
+                                    id: lead.id,
+                                    kind: lead.kind,
+                                    name: lead.name,
+                                    sourceLabel: lead.sourceLabel,
+                                  })
+                                }
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-[var(--r8)] transition cursor-pointer"
+                                title="Delete Lead"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="p-12 text-center bg-[var(--card)] rounded-[var(--r16)] border border-dashed border-[var(--border)] space-y-3">
+              <div className="w-12 h-12 rounded-[var(--r12)] bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+                <Crown className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-[var(--t1)] font-heading">No VIP or Offer Leads Yet</h3>
+              <p className="text-xs text-[var(--t2)] max-w-sm mx-auto">
+                When customers join your VIP Offer Club or claim a Digital Gift Pass on your storefront, their WhatsApp numbers appear here for 1-click messaging and CSV export.
               </p>
             </div>
           )}
@@ -936,6 +1233,19 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
         isLoading={isDeletingCustomer}
         onConfirm={handleDeleteCustomerConfirm}
         onCancel={() => setCustomerToDelete(null)}
+      />
+
+      {/* Delete VIP/Offer Lead Confirmation Modal */}
+      <ConfirmActionModal
+        isOpen={!!leadToDelete}
+        title="Delete Lead?"
+        message={`Remove ${leadToDelete?.name} (${leadToDelete?.sourceLabel}) from your leads database?`}
+        confirmText="Delete Lead"
+        cancelText="Keep"
+        isDestructive={true}
+        isLoading={isDeletingLead}
+        onConfirm={handleDeleteLeadConfirm}
+        onCancel={() => setLeadToDelete(null)}
       />
     </div>
   );

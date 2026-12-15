@@ -172,12 +172,69 @@ service cloud.firestore {
         allow update, delete: if isBusinessOwner(businessId);
       }
 
+      // --- Digital Gift Passes (Counter Redeem) ---
+      match /issued_passes/{passId} {
+        allow read, update, delete: if isBusinessOwner(businessId);
+        allow create: if isBusinessOwner(businessId) || (
+          request.resource.data.businessId == businessId &&
+          request.resource.data.status == 'ACTIVE' &&
+          request.resource.data.offerId is string &&
+          request.resource.data.offerId.size() > 0 &&
+          request.resource.data.offerId.size() <= 120 &&
+          request.resource.data.passCode is string &&
+          request.resource.data.passCode.size() >= 3 &&
+          request.resource.data.passCode.size() <= 32 &&
+          request.resource.data.customerName is string &&
+          request.resource.data.customerName.size() >= 1 &&
+          request.resource.data.customerName.size() <= 100 &&
+          request.resource.data.customerPhone is string &&
+          request.resource.data.customerPhone.size() >= 10 &&
+          request.resource.data.customerPhone.size() <= 16
+        );
+      }
+
+      // --- VIP Club & Marketing Leads (Strict Owner-Only Read/List PII Protection) ---
+      match /leads/{leadId} {
+        allow read, update, delete: if isBusinessOwner(businessId);
+        allow create: if isBusinessOwner(businessId) || (
+          request.resource.data.businessId == businessId &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 1 &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.phone is string &&
+          request.resource.data.phone.size() >= 10 &&
+          request.resource.data.phone.size() <= 16 &&
+          request.resource.data.source is string &&
+          request.resource.data.source.size() >= 1 &&
+          request.resource.data.source.size() <= 80
+        );
+      }
+
       match /reviews/{reviewId} {
         allow read: if true;
         allow create: if isBusinessOwner(businessId) || (
           request.resource.data.businessId == businessId &&
-          (!('status' in request.resource.data) || request.resource.data.status in ['pending', 'hidden']) &&
-          (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false)
+          request.resource.data.customerName is string &&
+          request.resource.data.customerName.size() >= 1 &&
+          request.resource.data.customerName.size() <= 100 &&
+          request.resource.data.rating is number &&
+          request.resource.data.rating >= 1 &&
+          request.resource.data.rating <= 5 &&
+          (!('comment' in request.resource.data) || (request.resource.data.comment is string && request.resource.data.comment.size() <= 1500)) &&
+          (!('cityOrTag' in request.resource.data) || (request.resource.data.cityOrTag is string && request.resource.data.cityOrTag.size() <= 80)) &&
+          (!('mediaType' in request.resource.data) || request.resource.data.mediaType in ['text', 'audio', 'video']) &&
+          (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 600 && request.resource.data.mediaUrl.matches('^https://.*'))) &&
+          (!('isFeatured' in request.resource.data) || request.resource.data.isFeatured == false) &&
+          (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false) &&
+          (
+            !('status' in request.resource.data) ||
+            request.resource.data.status in ['pending', 'hidden'] ||
+            (
+              request.resource.data.status == 'published' &&
+              exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+              get(/databases/$(database)/documents/businesses/$(businessId)).data.autoApproveReviews == true
+            )
+          )
         );
         allow update, delete: if isBusinessOwner(businessId);
       }
@@ -306,7 +363,21 @@ service cloud.firestore {
       }
 
       match /notifications/{notificationId} {
-        allow read, write: if isBusinessOwner(businessId);
+        allow read, update, delete: if isBusinessOwner(businessId);
+        allow create: if isBusinessOwner(businessId) || (
+          notificationId.matches('^[a-zA-Z0-9_\\-:.]+$') &&
+          notificationId.size() <= 160 &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.read == false &&
+          request.resource.data.type is string &&
+          request.resource.data.type in ['order', 'booking', 'consultation', 'quote', 'event', 'review', 'digital_product', 'payment', 'lead', 'pass', 'system'] &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 160 &&
+          (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 600)) &&
+          request.resource.data.createdAt is number &&
+          exists(/databases/$(database)/documents/businesses/$(businessId))
+        );
       }
 
       match /expenses/{expenseId} {
@@ -317,8 +388,66 @@ service cloud.firestore {
         allow read, write: if isBusinessOwner(businessId);
       }
 
+      match /settings/stampCard {
+        allow read: if true;
+        allow write: if isBusinessOwner(businessId);
+      }
+
+      match /settings/counterHub {
+        allow read: if true;
+        allow write: if isBusinessOwner(businessId);
+      }
+
       match /settings/{docId} {
         allow read, write: if isBusinessOwner(businessId);
+      }
+
+      match /stamp_members/{phone} {
+        allow list: if isBusinessOwner(businessId);
+        allow get: if isBusinessOwner(businessId) || phone.matches('^[0-9]{10}$');
+        allow create: if isBusinessOwner(businessId) || (
+          phone.matches('^[0-9]{10}$') &&
+          request.resource.data.keys().hasOnly([
+            'id', 'businessId', 'phone', 'name', 'stampCount',
+            'lastStampedAt', 'rewardCode', 'rewardStatus',
+            'totalRewardsRedeemed', 'createdAt', 'updatedAt'
+          ]) &&
+          request.resource.data.id == phone &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.phone == phone &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 1 &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.stampCount == 1 &&
+          request.resource.data.totalRewardsRedeemed == 0 &&
+          request.resource.data.lastStampedAt is number &&
+          request.resource.data.createdAt is number &&
+          request.resource.data.updatedAt is number &&
+          request.resource.data.rewardStatus in ['NONE', 'READY'] &&
+          request.resource.data.rewardCode is string &&
+          request.resource.data.rewardCode.size() <= 24 &&
+          exists(/databases/$(database)/documents/businesses/$(businessId))
+        );
+        allow update: if isBusinessOwner(businessId) || (
+          phone.matches('^[0-9]{10}$') &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'stampCount', 'lastStampedAt', 'rewardCode', 'rewardStatus', 'updatedAt'
+          ]) &&
+          request.resource.data.businessId == resource.data.businessId &&
+          request.resource.data.phone == resource.data.phone &&
+          request.resource.data.totalRewardsRedeemed == resource.data.totalRewardsRedeemed &&
+          resource.data.rewardStatus != 'READY' &&
+          request.resource.data.stampCount == resource.data.stampCount + 1 &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() >= 1 &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.lastStampedAt is number &&
+          request.resource.data.updatedAt is number &&
+          request.resource.data.rewardStatus in ['NONE', 'READY'] &&
+          request.resource.data.rewardCode is string &&
+          request.resource.data.rewardCode.size() <= 24
+        );
+        allow delete: if isBusinessOwner(businessId);
       }
 
       match /payouts/{payoutId} {

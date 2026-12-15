@@ -173,4 +173,3 @@ export const HappyClientsMarquee: React.FC = () => {
     </section>
   );
 };
-

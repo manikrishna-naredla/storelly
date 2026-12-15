@@ -33,6 +33,7 @@ import { getCreatorModulePublicUrl, getCreatorModuleDisplayPath } from '../../ut
 import { ModuleQrModal } from '../common/ModuleQrModal';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { ImageUploadInput } from '../common/ImageUploadInput';
+import { checkReelCodeConflict, normalizeReelCode } from '../../services/growthModulesService';
 
 interface AffiliateManagerProps {
   business: BusinessProfile;
@@ -79,6 +80,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
   const [formPriceDisplay, setFormPriceDisplay] = useState('');
   const [formBadgeText, setFormBadgeText] = useState('');
   const [formDiscountCode, setFormDiscountCode] = useState('');
+  const [formReelCode, setFormReelCode] = useState('');
   const [formImageUrl, setFormImageUrl] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [imageMode, setImageMode] = useState<'upload' | 'url' | 'presets'>('upload');
@@ -134,6 +136,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
     setFormPriceDisplay('');
     setFormBadgeText('');
     setFormDiscountCode('');
+    setFormReelCode('');
     setFormImageUrl('');
     setFormError(null);
     setIsEditModalOpen(true);
@@ -155,6 +158,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
     setFormPriceDisplay(item.priceDisplay || '');
     setFormBadgeText(item.badgeText || '');
     setFormDiscountCode(item.discountCode || '');
+    setFormReelCode(item.reelCode || '');
     setFormImageUrl(item.imageUrl || '');
     setFormError(null);
     setIsEditModalOpen(true);
@@ -201,6 +205,22 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
     setFormError(null);
 
     try {
+      const cleanReelCode = normalizeReelCode(formReelCode);
+      if (cleanReelCode) {
+        const conflictCheck = await checkReelCodeConflict(
+          business.id,
+          cleanReelCode,
+          editingItem?.id
+        );
+        if (conflictCheck.conflict) {
+          setFormError(
+            `Reel Code #${cleanReelCode} is already used by ${conflictCheck.existingType} "${conflictCheck.existingTitle}". Please choose a unique code.`
+          );
+          setSaving(false);
+          return;
+        }
+      }
+
       if (editingItem) {
         await updateAffiliateProduct(business.id, editingItem.id, {
           title: formTitle.trim(),
@@ -211,6 +231,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
           priceDisplay: formPriceDisplay.trim() || undefined,
           badgeText: formBadgeText.trim() || undefined,
           discountCode: formDiscountCode.trim() || undefined,
+          reelCode: cleanReelCode || undefined,
           imageUrl: formImageUrl.trim() || undefined,
         });
       } else {
@@ -223,6 +244,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
           priceDisplay: formPriceDisplay.trim() || undefined,
           badgeText: formBadgeText.trim() || undefined,
           discountCode: formDiscountCode.trim() || undefined,
+          reelCode: cleanReelCode || undefined,
           imageUrl: formImageUrl.trim() || undefined,
         });
       }
@@ -675,6 +697,21 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
                     className="w-full px-3.5 py-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-[var(--r12)] text-xs text-[var(--t1)] outline-none focus:border-teal-500 transition shadow-2xs font-mono"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--t2)] uppercase tracking-wider mb-1">
+                  Reel Code (Optional — e.g. 12, 45)
+                </label>
+                <input
+                  type="text"
+                  value={formReelCode}
+                  onChange={(e) =>
+                    setFormReelCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12))
+                  }
+                  placeholder="e.g. 12 (viewers type #12 on your page to jump straight to this link)"
+                  className="w-full px-3.5 py-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-[var(--r12)] text-xs text-[var(--t1)] outline-none focus:border-teal-500 transition shadow-2xs font-mono font-bold"
+                />
               </div>
 
               <div>

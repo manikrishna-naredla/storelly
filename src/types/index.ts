@@ -196,6 +196,7 @@ export interface BusinessProfile {
   creatorModulesConfig?: CreatorModulesConfig;
   moduleStates?: Record<string, CreatorModuleState>;
   trustCardSettings?: StoreTrustCardSettings;
+  autoApproveReviews?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -278,6 +279,7 @@ export interface CatalogItem {
   salePrice?: number;
   unit?: string; // "kg", "pcs", "night", "hour", "day", "session", "plate"
   sku?: string;
+  reelCode?: string; // Short numeric/alphanumeric reel code e.g. "12", "45"
   images: string[];
   inStock: boolean;
   stockQuantity?: number;
@@ -588,15 +590,24 @@ export interface CreatorAnalyticsSummary {
 export interface Review {
   id: string;
   businessId: string;
+  pageSlug?: string;
   customerName: string;
   customerPhone?: string;
+  cityOrTag?: string;
   rating: number; // 1 to 5
   comment: string;
+  mediaType?: 'text' | 'audio' | 'video';
+  mediaUrl?: string;
+  mediaPublicId?: string;
+  mediaDuration?: number; // seconds
   reply?: string;
   replyAt?: number;
   isVerifiedPurchase?: boolean;
+  isFeatured?: boolean;
+  isApproved?: boolean;
   status: 'published' | 'hidden' | 'pending';
   createdAt: number;
+  updatedAt?: number;
 }
 
 export type NotificationType =
@@ -627,10 +638,24 @@ export interface Notification {
   metadata?: Record<string, any>;
 }
 
+export type OfferType =
+  | 'flat'
+  | 'percentage'
+  | 'bogo'
+  | 'free_gift'
+  | 'welcome_voucher'
+  | 'flash_timer';
+
 export interface Offer {
   id: string;
   businessId: string;
+  pageSlug?: string;
   title: string;
+  offerType?: OfferType;
+  badgeText?: string; // e.g. "FLAT ₹250 OFF", "FREE 1KG SUGAR", "BUY 2 GET 1"
+  conditionText?: string; // e.g. "On bill above ₹1,500"
+  prefixCode?: string; // e.g. "MAHA" -> generates MAHA-409
+  expiryDate?: string; // ISO date or datetime string
   code?: string;
   description: string;
   discountType: 'percentage' | 'flat';
@@ -641,8 +666,37 @@ export interface Offer {
   maxDiscount?: number;
   isActive: boolean;
   createdAt: number;
+  updatedAt?: number;
   targetType?: 'all' | 'specific_phones';
   targetPhones?: string[];
+}
+
+export interface IssuedOfferPass {
+  id: string;
+  businessId: string;
+  pageSlug?: string;
+  offerId: string;
+  offerTitle: string;
+  offerType?: OfferType;
+  badgeText?: string;
+  conditionText?: string;
+  passCode: string; // e.g. "MAHA-409"
+  customerName: string;
+  customerPhone: string; // normalized 10-digit WhatsApp number
+  status: 'ACTIVE' | 'REDEEMED';
+  createdAt: number;
+  redeemedAt?: number;
+  expiryDate?: string;
+}
+
+export interface VipLead {
+  id: string;
+  businessId: string;
+  pageSlug?: string;
+  name: string;
+  phone: string; // normalized 10-digit WhatsApp number
+  source: string; // e.g. "VIP Club" or "Offer: MAHA-409"
+  createdAt: number;
 }
 
 export interface AnalyticsSummary {
@@ -676,6 +730,7 @@ export interface BioLink {
   subtitle?: string;
   url: string;
   icon?: string;
+  reelCode?: string;
   highlight?: boolean;
   order: number;
   enabled: boolean;
@@ -1120,6 +1175,7 @@ export interface AffiliateProductItem {
   priceDisplay?: string; // e.g. "₹2,499", "$49", "Free Trial"
   badgeText?: string; // e.g. "Daily Driver", "Top Pick", "10% OFF Code", "Must Have"
   discountCode?: string; // Optional coupon code e.g. "MANI10"
+  reelCode?: string; // Short numeric/alphanumeric reel code e.g. "12"
   clicks?: number;
   featured?: boolean;
   order?: number;

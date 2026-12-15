@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { PackageOpen } from "lucide-react";
 import { DashboardEmptyState } from '../common/DashboardEmptyState';
 import { DashboardSkeleton } from '../common/DashboardSkeleton';
+import { checkReelCodeConflict, normalizeReelCode } from '../../services/growthModulesService';
 import {
   Plus,
   Search,
@@ -421,6 +422,7 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
   const [salePrice, setSalePrice] = useState<number | undefined>(undefined);
   const [unit, setUnit] = useState('pcs');
   const [sku, setSku] = useState('');
+  const [reelCode, setReelCode] = useState('');
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [inStock, setInStock] = useState(true);
   const [stockQuantity, setStockQuantity] = useState<number | undefined>(undefined);
@@ -578,6 +580,7 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
     setSalePrice(undefined);
     setUnit(business.type === 'grocery' ? 'kg' : business.type === 'hotel' ? 'night' : business.type === 'rental' ? 'day' : 'pcs');
     setSku('');
+    setReelCode('');
     setImageUrls([]);
     setInStock(true);
     setStockQuantity(undefined);
@@ -863,6 +866,7 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
           setSalePrice(d.salePrice);
           setUnit(d.unit || (business.type === 'grocery' ? 'kg' : business.type === 'hotel' ? 'night' : business.type === 'rental' ? 'day' : 'pcs'));
           setSku(d.sku || '');
+          setReelCode(d.reelCode || '');
           setImageUrls(d.imageUrls || []);
           setInStock(d.inStock ?? true);
           setStockQuantity(d.stockQuantity);
@@ -953,6 +957,7 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
     setSalePrice(item.salePrice);
     setUnit(item.unit || 'pcs');
     setSku(item.sku || '');
+    setReelCode(item.reelCode || '');
     setImageUrls(item.images || []);
     setInStock(item.inStock ?? true);
     setStockQuantity(item.stockQuantity);
@@ -1034,6 +1039,22 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
       setIsSaving(true);
       setFormError(null);
 
+      const cleanReelCode = normalizeReelCode(reelCode);
+      if (cleanReelCode) {
+        const conflictCheck = await checkReelCodeConflict(
+          business.id,
+          cleanReelCode,
+          editingItem?.id
+        );
+        if (conflictCheck.conflict) {
+          setFormError(
+            `Reel Code #${cleanReelCode} is already used by ${conflictCheck.existingType} "${conflictCheck.existingTitle}". Please choose a unique code.`
+          );
+          setIsSaving(false);
+          return;
+        }
+      }
+
       const amenities = amenitiesInput
         ? amenitiesInput.split(',').map((s) => s.trim()).filter(Boolean)
         : undefined;
@@ -1050,6 +1071,7 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
         salePrice: salePrice !== undefined && salePrice > 0 && !isFree ? Number(salePrice) : undefined,
         unit: productType === 'physical' ? (unit.trim() || undefined) : undefined,
         sku: productType === 'physical' ? (sku.trim() || undefined) : undefined,
+        reelCode: cleanReelCode || undefined,
         images: imageUrls,
         inStock,
         stockQuantity: productType === 'physical' && stockQuantity !== undefined ? Number(stockQuantity) : undefined,
@@ -2172,17 +2194,18 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
                 </div>
               </div>
 
-              {/* Product Name / Title */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                  Product Name / Title <span className="text-red-500">*</span>
-                </label>
-                <input
-                  value={name}
-                  onChange={e => {
-                    setName(e.target.value);
-                    if (fieldErrors.name) setFieldErrors(prev => ({ ...prev, name: '' }));
-                  }}
+              {/* Product Name / Title & Reel Code */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    Product Name / Title <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    value={name}
+                    onChange={e => {
+                      setName(e.target.value);
+                      if (fieldErrors.name) setFieldErrors(prev => ({ ...prev, name: '' }));
+                    }}
                   placeholder="Masterclass eBook, Lightroom Preset Pack"
                   className={`w-full px-3 py-2 text-xs border rounded-xl font-medium transition ${
                     fieldErrors.name ? 'border-red-400 bg-red-50/20 focus:ring-2 focus:ring-red-200' : 'border-slate-200'
@@ -2192,6 +2215,24 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
                 {fieldErrors.name && (
                   <p className="text-[11px] text-red-600 font-semibold mt-1">{fieldErrors.name}</p>
                 )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    Reel Code <span className="text-slate-400 font-normal normal-case">(Optional)</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-black text-amber-600">#</span>
+                    <input
+                      type="text"
+                      value={reelCode}
+                      onChange={e => setReelCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12))}
+                      placeholder="12"
+                      className="w-full pl-7 pr-3 py-2 text-xs border border-slate-200 rounded-xl font-mono font-bold uppercase tracking-wider focus:ring-2 focus:ring-amber-200 focus:border-amber-400"
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">Instant search via #{reelCode || '12'}</p>
+                </div>
               </div>
 
               {/* Short Description / Highlights */}

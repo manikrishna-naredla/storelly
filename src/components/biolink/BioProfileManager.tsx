@@ -15,6 +15,7 @@ import { DashboardEmptyState } from '../common/DashboardEmptyState';
 import { DashboardSkeleton } from '../common/DashboardSkeleton';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { ImageUploadInput } from '../common/ImageUploadInput';
+import { checkReelCodeConflict, normalizeReelCode } from '../../services/growthModulesService';
 import {
   Loader2,
   MoveUp,
@@ -102,6 +103,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [url, setUrl] = useState('');
+  const [reelCode, setReelCode] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(false);
   const [linkToDelete, setLinkToDelete] = useState<BioLink | null>(null);
   const [isDeletingLink, setIsDeletingLink] = useState(false);
@@ -300,13 +303,31 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     }
 
     setIsSaving(true);
+    setLinkError(null);
     try {
+      const cleanReelCode = normalizeReelCode(reelCode);
+      if (cleanReelCode) {
+        const conflictCheck = await checkReelCodeConflict(
+          business.id,
+          cleanReelCode,
+          editingLinkId || undefined
+        );
+        if (conflictCheck.conflict) {
+          setLinkError(
+            `Reel Code #${cleanReelCode} is already used by ${conflictCheck.existingType} "${conflictCheck.existingTitle}". Please choose a different code.`
+          );
+          setIsSaving(false);
+          return;
+        }
+      }
+
       if (editingLinkId) {
         await updateBioLink(editingLinkId, {
           type,
           title: title.trim() || getBrandConfig(type).defaultTitle,
           subtitle: subtitle.trim(),
           url: safeUrl,
+          reelCode: cleanReelCode || undefined,
           highlight,
         });
       } else {
@@ -315,6 +336,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           title: title.trim() || getBrandConfig(type).defaultTitle,
           subtitle: subtitle.trim(),
           url: safeUrl,
+          reelCode: cleanReelCode || undefined,
           highlight,
           enabled: true,
           order: links.length,
@@ -325,6 +347,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       setTitle('');
       setSubtitle('');
       setUrl('');
+      setReelCode('');
+      setLinkError(null);
       setHighlight(false);
       await loadLinksAndStats();
     } catch (err) {
@@ -920,6 +944,26 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                       />
                     </div>
 
+                    {/* Optional Reel Code (#12) */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                        Reel Code (Optional — e.g. 12, 45)
+                      </label>
+                      <input
+                        type="text"
+                        value={reelCode}
+                        onChange={(e) => {
+                          setReelCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12));
+                          setLinkError(null);
+                        }}
+                        placeholder="12 (lets followers type #12 to find this link instantly)"
+                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                      {linkError && (
+                        <p className="text-[11px] font-bold text-rose-600 mt-1">{linkError}</p>
+                      )}
+                    </div>
+
                     {/* Featured / Highlight Toggle */}
                     <div className="sm:col-span-2">
                       <label
@@ -1225,6 +1269,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                                 setTitle(link.title);
                                 setSubtitle(link.subtitle || '');
                                 setUrl(link.url);
+                                setReelCode(link.reelCode || '');
+                                setLinkError(null);
                                 setHighlight(link.highlight || false);
                                 setIsEditing(true);
                               }}

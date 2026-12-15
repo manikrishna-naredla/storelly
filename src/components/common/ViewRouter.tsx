@@ -10,6 +10,8 @@ import { StandaloneQuoteView } from '../quotes/StandaloneQuoteView';
 import { StandaloneReviewsView } from '../reviews/StandaloneReviewsView';
 import { StandaloneDigitalStoreView } from '../digital/StandaloneDigitalStoreView';
 import { StandaloneAffiliateView } from '../affiliate/StandaloneAffiliateView';
+import { StampCardView } from '../storefront/StampCardView';
+import { CounterHubView } from '../storefront/CounterHubView';
 import { PublicStatusView } from './PublicStatusView';
 import { evaluatePublicAvailability } from '../../utils/publicAvailability';
 import { CanonicalPublicView } from '../../utils/publicRouteResolver';
@@ -32,7 +34,9 @@ interface ViewRouterProps {
     | 'quotes'
     | 'reviews'
     | 'recommendations'
-    | 'affiliate';
+    | 'affiliate'
+    | 'stamp'
+    | 'hub';
   targetBusiness?: BusinessProfile | null;
   isOwner?: boolean;
   isExplicitPreview?: boolean;
@@ -127,6 +131,10 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       ? 'reviews'
       : viewMode === 'recommendations' || viewMode === 'affiliate'
       ? 'recommendations'
+      : viewMode === 'stamp'
+      ? 'stamp'
+      : viewMode === 'hub'
+      ? 'hub'
       : 'store';
 
   // 1. Universal Bio Link View
@@ -368,6 +376,52 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
         isOwner={activePreview}
       />
     );
+  }
+
+  // 8b. Digital Stamp Card View (/{slug}/stamp)
+  if (canonicalTargetView === 'stamp') {
+    const result = evaluatePublicAvailability(targetBusiness, 'stamp', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicStatusView
+          status={result.status}
+          title={result.title}
+          message={result.message}
+          helperNote={result.helperNote}
+          requestedSlug={targetBusiness.slug}
+          targetView="stamp"
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          onGoToHome={() => { window.location.href = '/'; }}
+          onRetry={() => { window.location.reload(); }}
+        />
+      );
+    }
+
+    return <StampCardView business={targetBusiness} />;
+  }
+
+  // 8c. 1-Scan Smart Counter Hub View (/{slug}/hub)
+  if (canonicalTargetView === 'hub') {
+    const result = evaluatePublicAvailability(targetBusiness, 'hub', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicStatusView
+          status={result.status}
+          title={result.title}
+          message={result.message}
+          helperNote={result.helperNote}
+          requestedSlug={targetBusiness.slug}
+          targetView="hub"
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          onGoToHome={() => { window.location.href = '/'; }}
+          onRetry={() => { window.location.reload(); }}
+        />
+      );
+    }
+
+    return <CounterHubView business={targetBusiness} />;
   }
 
   // 9. Digital Store View (For Creators) OR Commerce Storefront View (For Vendors)

@@ -89,6 +89,9 @@ import { CustomerOrdersModal } from './CustomerOrdersModal';
 import { CustomQuoteRequestModal } from './CustomQuoteRequestModal';
 import { EventsShowcase } from './EventsShowcase';
 import { AffiliateProductsShowcase } from './AffiliateProductsShowcase';
+import { OffersPassGrid } from './OffersPassGrid';
+import { ReelCodeSearchBar } from './ReelCodeSearchBar';
+import { VipOfferClubCard } from './VipOfferClubCard';
 import { resolveItemAction } from '../../utils/itemActionResolver';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
 import { normalizeSocialLinksToObject } from '../../utils/profileHelper';
@@ -436,7 +439,13 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
       const activeCategories = fetchedCategories.filter((c) => c.isActive !== false);
       const activeOffers = fetchedOffers.filter((o) => o.isActive);
-      const publishedReviews = fetchedReviews.filter((r) => r.status === 'published');
+      const publishedReviews = fetchedReviews
+        .filter((r) => r.status === 'published' || r.isApproved === true)
+        .sort((a, b) => {
+          const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+          if (featDiff !== 0) return featDiff;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
       const activeEvents = fetchedEvents.filter((e) => e.status !== 'cancelled');
       const activeAffiliates = (fetchedAffiliates || []).filter((a) => a.status !== 'archived');
 
@@ -485,6 +494,15 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     const categoryParam = urlParams.get('category');
     const viewParam = urlParams.get('view');
     const tableParam = urlParams.get('table');
+    const reviewParam = urlParams.get('review') || urlParams.get('openReview');
+
+    if (
+      reviewParam === '1' ||
+      reviewParam === 'true' ||
+      window.location.pathname.toLowerCase().endsWith('/review')
+    ) {
+      setIsReviewModalOpen(true);
+    }
 
     if (tableParam && business.modules.table_delivery) {
       // Save table to local storage for persistence across the session
@@ -826,51 +844,25 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
-        
-        {/* Active Promotional Offers Ribbon */}
+
+        {/* Reel Code (#12) Instant Finder */}
+        <ReelCodeSearchBar
+          business={business}
+          catalogItems={catalogItems}
+          bioLinks={bioLinks}
+          affiliateProducts={affiliateProducts}
+          onSelectCatalogItem={(item) => {
+            if (item.productType === 'digital_file') {
+              setSelectedItemForDigital(item);
+            } else {
+              setSelectedItemForDetail(item);
+            }
+          }}
+        />
+
+        {/* 2-Column Offers Grid & Digital Gift Pass */}
         {offers.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="text-sm font-black text-slate-900 uppercase tracking-[0.15em] flex items-center gap-2 px-1">
-              <Tag className="w-4 h-4 text-emerald-600" />
-              Exclusive Offers
-            </h2>
-
-            <div className="flex gap-4 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar touch-pan-x">
-              {offers.map((offer) => (
-                <div
-                  key={offer.id}
-                  className="min-w-[280px] sm:min-w-[320px] p-5 rounded-3xl bg-linear-to-br from-emerald-500 to-teal-600 text-white shadow-xl shadow-emerald-600/10 flex flex-col justify-between gap-4 relative overflow-hidden group"
-                >
-                  <div className="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-2xl group-hover:bg-white/20 transition-all" />
-                  
-                  <div className="space-y-1 relative z-10">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-black uppercase tracking-wider">{offer.title}</h3>
-                      {offer.code && (
-                        <span className="text-[10px] font-mono font-black bg-white/20 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/30">
-                          {offer.code}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-white/80 font-medium leading-relaxed line-clamp-2">
-                      {offer.description}
-                    </p>
-                  </div>
-
-                  <div className="flex items-end justify-between relative z-10">
-                    <div className="text-2xl font-black font-heading leading-none">
-                      {offer.discountType === 'percentage'
-                        ? `${offer.discountValue}% OFF`
-                        : `${business.currencySymbol}${offer.discountValue} OFF`}
-                    </div>
-                    <div className="text-[10px] font-black uppercase tracking-widest bg-black/20 px-3 py-1.5 rounded-full backdrop-blur-md">
-                      Apply at checkout
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          <OffersPassGrid business={business} offers={offers} />
         )}
 
         {/* Search, Filter & Categories Navigation Bar (shown only when items exist) */}
@@ -1406,7 +1398,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   className="min-h-[44px] px-5 py-2.5 rounded-[var(--r12)] ds-btn-primary text-xs font-bold transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer shadow-[var(--shadow-xs)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Write Review</span>
+                  <span>Write / Record Review</span>
                 </button>
               </div>
             </div>
@@ -1439,29 +1431,62 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               {reviews.map((rev) => (
                 <div
                   key={rev.id}
-                  className="p-5 rounded-[var(--r16)] bg-[var(--bg)] border border-[var(--border)] space-y-3 shadow-[var(--shadow-xs)] hover:border-[var(--g500)] transition"
+                  className={`p-5 rounded-[var(--r16)] bg-[var(--bg)] border space-y-3 shadow-[var(--shadow-xs)] hover:border-[var(--g500)] transition ${
+                    rev.isFeatured ? 'border-amber-300 ring-1 ring-amber-200/70' : 'border-[var(--border)]'
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center font-bold text-xs uppercase">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center font-bold text-xs uppercase shrink-0">
                         {rev.customerName.charAt(0)}
                       </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-[var(--t1)] uppercase tracking-wide">{rev.customerName}</h4>
-                        <span className="text-[10px] text-[var(--t3)] font-medium block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="text-xs font-bold text-[var(--t1)] uppercase tracking-wide truncate">{rev.customerName}</h4>
+                          {rev.isFeatured && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase tracking-wider">
+                              Featured
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-[var(--t3)] font-medium block truncate">
+                          {rev.cityOrTag ? `${rev.cityOrTag} • ` : ''}
                           {new Date(rev.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-0.5">
+                    <div className="flex items-center gap-0.5 shrink-0">
                       {Array.from({ length: 5 }).map((_, i) => (
                         <Star key={i} className={`w-3 h-3 ${i < rev.rating ? 'fill-amber-400 text-amber-400' : 'fill-[var(--g200)] text-[var(--g200)]'}`} />
                       ))}
                     </div>
                   </div>
 
-                  <p className="text-xs text-[var(--t2)] font-medium leading-relaxed italic">"{rev.comment}"</p>
+                  {rev.mediaType === 'audio' && rev.mediaUrl && (
+                    <div className="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                        Voice Review{rev.mediaDuration ? ` (${rev.mediaDuration}s)` : ''}
+                      </span>
+                      <audio controls preload="metadata" src={rev.mediaUrl} className="w-full h-9" />
+                    </div>
+                  )}
+
+                  {rev.mediaType === 'video' && rev.mediaUrl && (
+                    <div className="rounded-xl overflow-hidden bg-slate-950 border border-[var(--border)]">
+                      <video
+                        controls
+                        playsInline
+                        preload="metadata"
+                        src={rev.mediaUrl}
+                        className="w-full max-h-56 object-cover"
+                      />
+                    </div>
+                  )}
+
+                  {rev.comment && (
+                    <p className="text-xs text-[var(--t2)] font-medium leading-relaxed italic">"{rev.comment}"</p>
+                  )}
 
                   {rev.reply && (
                     <div className="p-3 rounded-[var(--r8)] bg-[var(--card)] border border-[var(--border)] text-[11px] space-y-1 relative">
@@ -1477,6 +1502,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           )}
         </section>
         )}
+
+        {/* VIP Customer Offer Club Lead Capture */}
+        <VipOfferClubCard business={business} variant="storefront" />
 
         {/* Store Information & Location Section */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-8">

@@ -28,6 +28,7 @@ import {
   Copy,
   Check,
   QrCode,
+  Award,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES, getRelevantModulesForVertical } from "../../services/businessConfig";
@@ -52,6 +53,8 @@ export type DashboardTab =
   | "customers"
   | "reviews"
   | "offers"
+  | "stamp_card"
+  | "counter_hub"
   | "analytics"
   | "modules"
   | "payments"
@@ -164,6 +167,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: "bookings", label: "1:1 Consultations", icon: CalendarCheck, visible: isCreatorModuleEnabled(business, 'booking_appointments') },
         { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isCreatorModuleEnabled(business, 'custom_quotes') },
         { id: "events", label: "Events & Workshops", icon: Ticket, visible: isCreatorModuleEnabled(business, 'events_tickets') },
+        { id: "offers", label: "Offers & Passes", icon: Tag, badge: "QR", visible: true },
+        { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: true },
+        { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: true },
+        { id: "customers", label: "VIP Leads & CRM", icon: Users, visible: true },
         { id: "reviews", label: "Reviews", icon: Star, visible: isCreatorModuleEnabled(business, 'reviews') },
         { id: "recommendations", label: "Recommendations", icon: Tag, visible: isCreatorModuleEnabled(business, 'affiliate_products') },
         { id: "analytics", label: "Traffic & Sales", icon: BarChart3, visible: true },
@@ -245,6 +252,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: t("sidebar.offers"),
           icon: Tag,
           visible: relevantModules.has('offers') && !!modules?.offers,
+        },
+        {
+          id: "stamp_card",
+          label: "Stamp Card",
+          icon: Award,
+          badge: "Loyalty",
+          visible: true,
+        },
+        {
+          id: "counter_hub",
+          label: "Counter Hub",
+          icon: QrCode,
+          badge: "1-Scan",
+          visible: true,
         },
         {
           id: "analytics",
