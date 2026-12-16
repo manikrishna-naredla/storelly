@@ -1330,7 +1330,7 @@ export async function createPublicOrder(
 export const createOrder = createPublicOrder;
 
 export async function getOrders(businessId: string, status?: OrderStatus): Promise<Order[]> {
-  if (!businessId) return [];
+  if (!businessId || !auth?.currentUser) return [];
   const allOrders = await cachedFirestoreRead<Order[]>({
     cacheKey: `orders:${businessId}`,
     ttlMs: 45_000,
@@ -1604,7 +1604,7 @@ export async function createBooking(
 }
 
 export async function getBookings(businessId: string, status?: BookingStatus): Promise<Booking[]> {
-  if (!businessId) return [];
+  if (!businessId || !auth?.currentUser) return [];
   const allBookings = await cachedFirestoreRead<Booking[]>({
     cacheKey: `bookings:${businessId}`,
     ttlMs: 45_000,
@@ -1740,7 +1740,7 @@ export function subscribeToBookings(businessId: string, callback: (bookings: Boo
  * Customers Aggregation & CRM
  */
 export async function getCustomers(businessId: string): Promise<Customer[]> {
-  if (!businessId) return [];
+  if (!businessId || !auth?.currentUser) return [];
   return cachedFirestoreRead<Customer[]>({
     cacheKey: `customers:${businessId}`,
     ttlMs: 60_000,
@@ -2926,6 +2926,7 @@ export const updateBioLinksOrder = async (links: any[]) => {
 };
 
 export const recordBioLinkClick = async (businessId: string, linkId: string) => {
+  if (!businessId || isQuotaCooldownActive()) return;
   try {
     const eventDocRef = doc(collection(db, 'businesses', businessId, 'analyticsEvents'));
     await setDoc(eventDocRef, sanitizeForFirestore({
@@ -2935,12 +2936,14 @@ export const recordBioLinkClick = async (businessId: string, linkId: string) => 
       metadata: { linkId },
       timestamp: Date.now()
     }));
-  } catch(e) {
-    console.error(e);
+  } catch (e) {
+    if (isFirestoreQuotaError(e)) markQuotaExceeded('recordBioLinkClick');
+    else console.warn('BioLink click tracking notice:', (e as any)?.message || e);
   }
 };
 
 export const recordBioLinkView = async (businessId: string) => {
+  if (!businessId || isQuotaCooldownActive()) return;
   try {
     const eventDocRef = doc(collection(db, 'businesses', businessId, 'analyticsEvents'));
     await setDoc(eventDocRef, sanitizeForFirestore({
@@ -2950,41 +2953,49 @@ export const recordBioLinkView = async (businessId: string) => {
       metadata: {},
       timestamp: Date.now()
     }));
-  } catch(e) {
-    console.error(e);
+  } catch (e) {
+    if (isFirestoreQuotaError(e)) markQuotaExceeded('recordBioLinkView');
+    else console.warn('BioLink view tracking notice:', (e as any)?.message || e);
   }
 };
 
 export const getBioLinkAnalytics = async (businessId: string) => {
-  try {
-    const q = query(
-      collection(db, 'businesses', businessId, 'analyticsEvents'),
-      where('eventType', 'in', ['biolink_view', 'biolink_click'])
-    );
-    const snap = await getDocs(q);
-    const events = snap.docs.map(d => d.data());
-    
-    let views = 0;
-    let clicks = 0;
-    const clicksPerLink: Record<string, number> = {};
-    
-    events.forEach((ev: any) => {
-      if (ev.eventType === 'biolink_view') {
-        views++;
-      } else if (ev.eventType === 'biolink_click') {
-        clicks++;
-        const linkId = ev.metadata?.linkId;
-        if (linkId) {
-          clicksPerLink[linkId] = (clicksPerLink[linkId] || 0) + 1;
+  const fallback = { views: 0, clicks: 0, clicksPerLink: {} as Record<string, number> };
+  if (!businessId || !auth?.currentUser) return fallback;
+
+  return cachedFirestoreRead({
+    cacheKey: `biolink_analytics:${businessId}`,
+    ttlMs: 60_000,
+    defaultValue: fallback,
+    context: 'getBioLinkAnalytics',
+    fetcher: async () => {
+      const q = query(
+        collection(db, 'businesses', businessId, 'analyticsEvents'),
+        where('eventType', 'in', ['biolink_view', 'biolink_click']),
+        limit(400)
+      );
+      const snap = await getDocs(q);
+      const events = snap.docs.map(d => d.data());
+
+      let views = 0;
+      let clicks = 0;
+      const clicksPerLink: Record<string, number> = {};
+
+      events.forEach((ev: any) => {
+        if (ev.eventType === 'biolink_view') {
+          views++;
+        } else if (ev.eventType === 'biolink_click') {
+          clicks++;
+          const linkId = ev.metadata?.linkId;
+          if (linkId) {
+            clicksPerLink[linkId] = (clicksPerLink[linkId] || 0) + 1;
+          }
         }
-      }
-    });
-    
-    return { views, clicks, clicksPerLink };
-  } catch (error) {
-    console.error("Error fetching bio link analytics:", error);
-    return { views: 0, clicks: 0, clicksPerLink: {} };
-  }
+      });
+
+      return { views, clicks, clicksPerLink };
+    },
+  });
 };
 
 // ==========================================
@@ -4215,9 +4226,10 @@ export async function checkAndExpireOldQuotes(
   businessId: string,
   expiryHours: number = 48
 ): Promise<CustomQuoteRequest[]> {
+  if (!businessId || !auth?.currentUser || isQuotaCooldownActive()) return [];
   try {
     const quoteColl = collection(db, 'businesses', businessId, 'quote_requests');
-    const q = query(quoteColl, where('status', '==', 'quoted'));
+    const q = query(quoteColl, where('status', '==', 'quoted'), limit(100));
     const snap = await getDocs(q);
     const now = Date.now();
     const expiryMs = expiryHours * 60 * 60 * 1000;
@@ -4249,7 +4261,8 @@ export async function checkAndExpireOldQuotes(
 
     return expiredList;
   } catch (err) {
-    console.error('Error checking and expiring old quotes:', err);
+    if (isFirestoreQuotaError(err)) markQuotaExceeded('checkAndExpireOldQuotes');
+    else console.warn('Quote expiry check notice:', (err as any)?.message || err);
     return [];
   }
 }
@@ -4603,19 +4616,25 @@ export async function recordAffiliateProductClick(businessId: string, itemId: st
 // ==========================================
 
 export async function getExpenses(businessId: string): Promise<Expense[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'expenses');
-    const snap = await getDocs(colRef);
-    const list = snap.docs.map((d) => ({
-      id: d.id,
-      businessId,
-      ...d.data(),
-    } as Expense));
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Firestore getExpenses error:', err);
-    return [];
-  }
+  if (!businessId || !auth?.currentUser) return [];
+
+  return cachedFirestoreRead<Expense[]>({
+    cacheKey: `expenses:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_expenses_${businessId}`,
+    defaultValue: [],
+    context: 'getExpenses',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'expenses');
+      const snap = await getDocs(query(colRef, limit(300)));
+      const list = snap.docs.map((d) => ({
+        id: d.id,
+        businessId,
+        ...d.data(),
+      } as Expense));
+      return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
 }
 
 export async function createExpense(
@@ -4629,6 +4648,7 @@ export async function createExpense(
     createdAt: now,
     updatedAt: now,
   });
+  invalidateReadCache(`expenses:${businessId}`);
   return {
     id: docRef.id,
     businessId,
@@ -4648,10 +4668,12 @@ export async function updateExpense(
     ...data,
     updatedAt: Date.now(),
   });
+  invalidateReadCache(`expenses:${businessId}`);
 }
 
 export async function deleteExpense(businessId: string, expenseId: string): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'expenses', expenseId);
   await deleteDoc(docRef);
+  invalidateReadCache(`expenses:${businessId}`);
 }
 

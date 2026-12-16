@@ -9,7 +9,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import { BusinessProfile } from '../types';
 import {
   isValid10DigitPhone,
@@ -425,34 +425,40 @@ export async function getStampMember(
 }
 
 export async function listStampMembers(businessId: string): Promise<StampMember[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'stamp_members');
-    const snap = await getDocs(query(colRef, limit(300)));
-    const list: StampMember[] = snap.docs.map((d) => {
-      const data = d.data() as any;
-      return {
-        id: d.id,
-        businessId: String(data.businessId || businessId),
-        phone: String(data.phone || d.id),
-        name: String(data.name || 'Customer'),
-        stampCount: Number(data.stampCount) || 0,
-        lastStampedAt: Number(data.lastStampedAt) || 0,
-        rewardCode: typeof data.rewardCode === 'string' ? data.rewardCode : '',
-        rewardStatus: data.rewardStatus === 'READY' ? 'READY' : 'NONE',
-        totalRewardsRedeemed: Number(data.totalRewardsRedeemed) || 0,
-        createdAt: Number(data.createdAt) || 0,
-        updatedAt: Number(data.updatedAt) || 0,
-      };
-    });
-    return list.sort((a, b) => {
-      const readyDiff = (b.rewardStatus === 'READY' ? 1 : 0) - (a.rewardStatus === 'READY' ? 1 : 0);
-      if (readyDiff !== 0) return readyDiff;
-      return (b.updatedAt || 0) - (a.updatedAt || 0);
-    });
-  } catch (err) {
-    console.error('Error loading stamp members:', err);
-    return [];
-  }
+  if (!businessId || !auth?.currentUser) return [];
+
+  return cachedFirestoreRead<StampMember[]>({
+    cacheKey: `stamp_members:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_stamp_members_${businessId}`,
+    defaultValue: [],
+    context: 'listStampMembers',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'stamp_members');
+      const snap = await getDocs(query(colRef, limit(300)));
+      const list: StampMember[] = snap.docs.map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          businessId: String(data.businessId || businessId),
+          phone: String(data.phone || d.id),
+          name: String(data.name || 'Customer'),
+          stampCount: Number(data.stampCount) || 0,
+          lastStampedAt: Number(data.lastStampedAt) || 0,
+          rewardCode: typeof data.rewardCode === 'string' ? data.rewardCode : '',
+          rewardStatus: data.rewardStatus === 'READY' ? 'READY' : 'NONE',
+          totalRewardsRedeemed: Number(data.totalRewardsRedeemed) || 0,
+          createdAt: Number(data.createdAt) || 0,
+          updatedAt: Number(data.updatedAt) || 0,
+        };
+      });
+      return list.sort((a, b) => {
+        const readyDiff = (b.rewardStatus === 'READY' ? 1 : 0) - (a.rewardStatus === 'READY' ? 1 : 0);
+        if (readyDiff !== 0) return readyDiff;
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+    },
+  });
 }
 
 export async function collectStampForMember(params: {
@@ -603,6 +609,8 @@ export async function collectStampForMember(params: {
     stampCount: updatedMember.stampCount,
   }).catch(() => {});
 
+  invalidateReadCache(`stamp_members:${params.businessId}`);
+
   return {
     member: updatedMember,
     unlockedNow: reachedGoal,
@@ -651,6 +659,8 @@ export async function redeemAndResetStampMember(
     totalRewardsRedeemed: patch.totalRewardsRedeemed,
   }).catch(() => {});
 
+  invalidateReadCache(`stamp_members:${businessId}`);
+
   return {
     ...existing,
     ...patch,
@@ -664,6 +674,7 @@ export async function deleteStampMember(
   const cleanPhone = normalizeIndianPhone(rawPhone);
   const ref = doc(db, 'businesses', businessId, 'stamp_members', cleanPhone);
   await deleteDoc(ref);
+  invalidateReadCache(`stamp_members:${businessId}`);
 }
 
 // =========================================================================

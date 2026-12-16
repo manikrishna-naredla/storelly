@@ -40,8 +40,11 @@ service cloud.firestore {
     function isBusinessOwner(businessId) {
       return isSignedIn() && (
         isAdmin() ||
-        (exists(/databases/$(database)/documents/businesses/$(businessId)) &&
-          get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid)
+        (exists(/databases/$(database)/documents/businesses/$(businessId)) && (
+          get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid ||
+          (request.auth.token.email != null &&
+            get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.token.email)
+        ))
       );
     }
 

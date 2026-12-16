@@ -11,7 +11,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import {
   cachedFirestoreRead,
   invalidateReadCache,
@@ -251,7 +251,7 @@ export async function getPageLeads(
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_.-]/g, '');
-  if (!cleanSlug || !business.ownerId) return [];
+  if (!cleanSlug || !business.ownerId || !auth?.currentUser) return [];
 
   return cachedFirestoreRead<PageLeadRecord[]>({
     cacheKey: `page_leads:${cleanSlug}:${business.id}`,
@@ -422,7 +422,7 @@ export async function claimOfferPass(params: {
 }
 
 export async function getIssuedPasses(businessId: string): Promise<IssuedOfferPass[]> {
-  if (!businessId) return [];
+  if (!businessId || !auth?.currentUser) return [];
   return cachedFirestoreRead<IssuedOfferPass[]>({
     cacheKey: `issued_passes:${businessId}`,
     ttlMs: 45_000,
@@ -730,7 +730,7 @@ export async function joinVipClubLead(params: {
 }
 
 export async function getVipLeads(businessId: string): Promise<VipLead[]> {
-  if (!businessId) return [];
+  if (!businessId || !auth?.currentUser) return [];
   return cachedFirestoreRead<VipLead[]>({
     cacheKey: `vip_leads:${businessId}`,
     ttlMs: 60_000,
