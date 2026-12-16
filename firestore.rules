@@ -30,7 +30,9 @@ service cloud.firestore {
         request.auth.token.email == 'maninaredla218@gmail.com' ||
         (request.auth.token.keys().hasAny(['admin', 'masterAdmin']) &&
           (request.auth.token.admin == true || request.auth.token.masterAdmin == true)) ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email != null &&
+          exists(/databases/$(database)/documents/admins/$(request.auth.token.email)))
       );
     }
 
@@ -73,7 +75,20 @@ service cloud.firestore {
     // Admins Registry (Server controlled)
     // =========================================================================
     match /admins/{adminId} {
-      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == adminId);
+      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminId || (request.auth.token.email != null && request.auth.token.email == adminId)));
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // Connectivity Check & Blocked Slugs Registry
+    // =========================================================================
+    match /test/connection {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /blocked_slugs/{slug} {
+      allow read: if true;
       allow write: if isAdmin();
     }
 

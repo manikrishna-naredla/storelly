@@ -982,14 +982,14 @@ app.post(
       const eventId = body.id || body.event_id || req.headers["x-razorpay-event-id"];
       console.log(`[Webhook] Verified event: ${event} (id: ${eventId})`);
 
-      // 2. Webhook Idempotency: Duplicate delivery protection
+      // 2. Webhook Idempotency: Duplicate delivery protection (Authoritative via Admin SDK)
       if (eventId) {
-        const eventRef = doc(serverDb, "system_settings", `webhook_event_${eventId}`);
+        const eventRef = adminDb.collection("system_settings").doc(`webhook_event_${eventId}`);
         let isDuplicate = false;
         try {
-          await runTransaction(serverDb, async (transaction) => {
+          await adminDb.runTransaction(async (transaction) => {
             const docSnap = await transaction.get(eventRef);
-            if (docSnap.exists()) {
+            if (docSnap.exists) {
               isDuplicate = true;
               return;
             }
@@ -1052,13 +1052,13 @@ app.post(
 
         if (businessId) {
           if (type === "quote_payment" && notes.requestId) {
-            const quoteRef = doc(serverDb, "businesses", businessId, "quote_requests", notes.requestId);
-            await updateDoc(quoteRef, { paymentStatus: "failed", updatedAt: Date.now() }).catch(() => {});
+            const quoteRef = adminDb.collection("businesses").doc(businessId).collection("quote_requests").doc(notes.requestId);
+            await quoteRef.update({ paymentStatus: "failed", updatedAt: Date.now() }).catch(() => {});
           } else if (type === "digital_product" || !type) {
             const localOrderId = notes.localOrderId || rzpOrderId;
             if (localOrderId) {
-              const orderRef = doc(serverDb, "businesses", businessId, "orders", localOrderId);
-              await updateDoc(orderRef, { paymentStatus: "failed", updatedAt: Date.now() }).catch(() => {});
+              const orderRef = adminDb.collection("businesses").doc(businessId).collection("orders").doc(localOrderId);
+              await orderRef.update({ paymentStatus: "failed", updatedAt: Date.now() }).catch(() => {});
             }
           }
         }
@@ -2382,7 +2382,7 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
     };
 
     try {
-      await setDoc(doc(serverDb, "payment_transactions", txId), transaction);
+      await adminDb.collection("payment_transactions").doc(txId).set(transaction);
       console.log(`[PAYMENT] Authoritative payment transaction recorded: ${txId}`);
     } catch (txErr) {
       console.error("[PAYMENT] Failed to record payment transaction:", txErr);
@@ -2392,7 +2392,7 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
     if (businessId && businessId !== "guest_vendor") {
       try {
         const planSlug = (planId || "pro").replace("plan_", "").toLowerCase();
-        await updateDoc(doc(serverDb, "businesses", businessId), {
+        await adminDb.collection("businesses").doc(businessId).update({
           subscriptionPlan: planSlug,
           subscriptionStatus: "active",
           subscriptionExpiry: Date.now() + 30 * 24 * 60 * 60 * 1000,
