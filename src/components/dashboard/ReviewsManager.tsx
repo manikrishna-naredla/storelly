@@ -98,10 +98,11 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     const next = !autoApprove;
     setAutoApprove(next);
     try {
-      await updateBusinessProfile(business.id, { autoApproveReviews: next });
+      await updateBusinessProfile(business.id, { autoApproveReviews: next }, business);
       showToast(next ? 'Auto-approve enabled for new customer reviews.' : 'New reviews will require approval.');
-    } catch {
+    } catch (err: any) {
       setAutoApprove(!next);
+      showToast(err?.message || 'Could not update review setting.');
     }
   };
 

@@ -80,7 +80,11 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
       try {
         const res = await getCounterHubSettings(business.id, business);
         if (!active) return;
-        setSettings(res.settings);
+        const resolved =
+          !res.exists && business.modules?.counter_hub === true
+            ? { ...res.settings, isEnabled: true }
+            : res.settings;
+        setSettings(resolved);
         setHasSavedDoc(res.exists);
       } catch (err) {
         console.error(err);
@@ -110,11 +114,11 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
     if (e) e.preventDefault();
     setIsSaving(true);
     try {
-      const saved = await saveCounterHubSettings(business.id, settings);
+      const saved = await saveCounterHubSettings(business.id, settings, business);
       setSettings(saved);
       setHasSavedDoc(true);
       const nextModules = { ...(business.modules || {}), counter_hub: saved.isEnabled };
-      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
       onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast('1-Scan Smart Counter Hub saved!');
     } catch (err: any) {
@@ -125,19 +129,20 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
   };
 
   const handleToggleMaster = async () => {
+    const prev = settings;
     const next = { ...settings, isEnabled: !settings.isEnabled };
     setSettings(next);
     setIsSaving(true);
     try {
-      const saved = await saveCounterHubSettings(business.id, next);
+      const saved = await saveCounterHubSettings(business.id, next, business);
       setSettings(saved);
       setHasSavedDoc(true);
       const nextModules = { ...(business.modules || {}), counter_hub: saved.isEnabled };
-      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
       onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast(saved.isEnabled ? 'Smart Counter Hub is now LIVE!' : 'Smart Counter Hub paused.');
     } catch (err: any) {
-      setSettings(settings);
+      setSettings(prev);
       showToast(err?.message || 'Please fix invalid URLs before enabling.', 'error');
     } finally {
       setIsSaving(false);
@@ -146,8 +151,11 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
 
   const handleDeleteHub = async () => {
     try {
-      await deleteCounterHubSettings(business.id);
+      await deleteCounterHubSettings(business.id, business);
       setSettings(buildDefaultCounterHubSettings(business));
+      const nextModules = { ...(business.modules || {}), counter_hub: false };
+      await updateBusinessProfile(business.id, { modules: nextModules }, business).catch(() => {});
+      onBusinessUpdated?.({ ...business, modules: nextModules });
       setHasSavedDoc(false);
       setIsDeleteModalOpen(false);
       showToast('Counter Hub configuration deleted and reset.');

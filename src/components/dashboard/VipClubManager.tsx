@@ -113,12 +113,12 @@ export const VipClubManager: React.FC<VipClubManagerProps> = ({
     setIsToggling(true);
     try {
       const nextModules = { ...(business.modules || {}), vip_club: nextVal };
-      await updateBusinessProfile(business.id, { modules: nextModules });
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
       onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast(nextVal ? 'VIP Offer Club is now LIVE!' : 'VIP Offer Club paused.');
-    } catch {
+    } catch (err: any) {
       setIsEnabled(!nextVal);
-      showToast('Could not update module status.', 'error');
+      showToast(err?.message || 'Could not update module status.', 'error');
     } finally {
       setIsToggling(false);
     }

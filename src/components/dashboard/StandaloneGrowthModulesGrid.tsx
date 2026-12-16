@@ -14,10 +14,14 @@ import {
   ToggleLeft,
   ToggleRight,
   Sparkles,
+  AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import { BusinessProfile, GrowthModuleKey } from '../../types';
 import { updateBusiness } from '../../services/firebaseService';
 import {
+  buildDefaultCounterHubSettings,
+  DEFAULT_STAMP_CARD_SETTINGS,
   getStampCardSettings,
   saveStampCardSettings,
   getCounterHubSettings,
@@ -114,6 +118,12 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeQrModule, setActiveQrModule] = useState<ModuleCardMeta | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 3800);
+  };
 
   const origin =
     typeof window !== 'undefined' && window.location?.origin
@@ -140,27 +150,37 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
         ...(business.modules || {}),
         [key]: nextEnabled,
       };
-      await updateBusiness(business.id, { modules: updatedModules as any });
+      await updateBusiness(business.id, { modules: updatedModules as any }, business);
 
       // Keep dedicated counter settings in sync when toggling Stamp Card or Counter Hub
       if (key === 'stamp_card') {
-        const current = await getStampCardSettings(business.id).catch(() => null);
-        if (current) {
-          await saveStampCardSettings(business.id, { ...current, isEnabled: nextEnabled }).catch(() => {});
-        }
+        const currentRes = await getStampCardSettings(business.id).catch(() => null);
+        await saveStampCardSettings(
+          business.id,
+          { ...(currentRes?.settings || DEFAULT_STAMP_CARD_SETTINGS), isEnabled: nextEnabled },
+          business
+        );
       } else if (key === 'counter_hub') {
-        const current = await getCounterHubSettings(business.id).catch(() => null);
-        if (current) {
-          await saveCounterHubSettings(business.id, { ...current, isEnabled: nextEnabled }).catch(() => {});
-        }
+        const currentRes = await getCounterHubSettings(business.id, business).catch(() => null);
+        await saveCounterHubSettings(
+          business.id,
+          {
+            ...(currentRes?.settings || buildDefaultCounterHubSettings(business)),
+            isEnabled: nextEnabled,
+          },
+          business
+        );
       }
 
       onBusinessUpdated?.({
         ...business,
         modules: updatedModules as any,
       });
-    } catch (err) {
+      const label = MODULE_CARDS.find((m) => m.key === key)?.title || 'Module';
+      showToast(`${label} is now ${nextEnabled ? 'Active' : 'Paused'}!`);
+    } catch (err: any) {
       console.error(`Failed to toggle module ${key}:`, err);
+      showToast(err?.message || `Could not update module status.`, 'error');
     } finally {
       setTogglingKey(null);
     }
@@ -174,13 +194,15 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
         ...(business.modules || {}),
         storefront_growth_pills: nextValue,
       };
-      await updateBusiness(business.id, { modules: updatedModules as any });
+      await updateBusiness(business.id, { modules: updatedModules as any }, business);
       onBusinessUpdated?.({
         ...business,
         modules: updatedModules as any,
       });
-    } catch (err) {
+      showToast(nextValue ? 'Storefront module pills enabled.' : 'Storefront module pills hidden.');
+    } catch (err: any) {
       console.error('Failed to toggle storefront pills:', err);
+      showToast(err?.message || 'Could not update storefront setting.', 'error');
     } finally {
       setTogglingKey(null);
     }
@@ -189,7 +211,23 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
   const storefrontPillsEnabled = Boolean(business.modules?.storefront_growth_pills);
 
   return (
-    <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-5">
+    <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-5 relative">
+      {toast && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+            toast.type === 'success'
+              ? 'bg-[#14532D] text-white border-[#166534]'
+              : 'bg-rose-600 text-white border-rose-700'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{toast.text}</span>
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#166534]">

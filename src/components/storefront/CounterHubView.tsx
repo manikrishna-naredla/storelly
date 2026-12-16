@@ -47,7 +47,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
     const load = async () => {
       setIsLoading(true);
       try {
-        const [{ settings: hubSettings }, loadedOffers, { settings: stampSettings }] =
+        const [{ settings: hubSettings, exists: hubExists }, loadedOffers, { settings: stampSettings, exists: stampExists }] =
           await Promise.all([
             getCounterHubSettings(business.id, business),
             getOffers(business.id).catch(() => []),
@@ -57,9 +57,17 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
             })),
           ]);
         if (!active) return;
-        setHub(hubSettings);
+        const effectiveHub =
+          !hubExists && business.modules?.counter_hub === true
+            ? { ...hubSettings, isEnabled: true }
+            : hubSettings;
+        const effectiveStamp =
+          stampSettings && !stampExists && business.modules?.stamp_card === true
+            ? { ...stampSettings, isEnabled: true }
+            : stampSettings;
+        setHub(effectiveHub);
         setOffers(loadedOffers.filter((o) => o.isActive !== false));
-        setStampCard(stampSettings || null);
+        setStampCard(effectiveStamp || null);
       } catch (err) {
         console.error('Error loading Counter Hub:', err);
       } finally {

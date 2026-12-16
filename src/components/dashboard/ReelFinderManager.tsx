@@ -138,12 +138,12 @@ export const ReelFinderManager: React.FC<ReelFinderManagerProps> = ({
     setIsToggling(true);
     try {
       const nextModules = { ...(business.modules || {}), reel_finder: nextVal };
-      await updateBusinessProfile(business.id, { modules: nextModules });
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
       onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast(nextVal ? 'Reel Code Finder is now LIVE!' : 'Reel Code Finder paused.');
-    } catch {
+    } catch (err: any) {
       setIsEnabled(!nextVal);
-      showToast('Could not update module status.', 'error');
+      showToast(err?.message || 'Could not update module status.', 'error');
     } finally {
       setIsToggling(false);
     }

@@ -22,6 +22,10 @@ import {
   cachedFirestoreRead,
   invalidateReadCache,
 } from '../utils/firestoreQuotaGuard';
+import {
+  ensureBusinessInFirestore,
+  getLocalBusinessById,
+} from './firebaseService';
 
 // =========================================================================
 // TYPES — MODULE A: DIGITAL STAMP CARD
@@ -347,8 +351,13 @@ export async function getStampCardSettings(businessId: string): Promise<{
 
 export async function saveStampCardSettings(
   businessId: string,
-  input: StampCardSettings
+  input: StampCardSettings,
+  businessFallback?: BusinessProfile
 ): Promise<StampCardSettings> {
+  if (!auth?.currentUser) {
+    throw new Error('Please sign in to save Stamp Card settings.');
+  }
+
   const sanitized: StampCardSettings = {
     isEnabled: Boolean(input.isEnabled),
     cardTitle: String(input.cardTitle || DEFAULT_STAMP_CARD_SETTINGS.cardTitle).trim().slice(0, 100),
@@ -380,6 +389,11 @@ export async function saveStampCardSettings(
     throw new Error('Reward description cannot be empty.');
   }
 
+  const candidateBiz = businessFallback || getLocalBusinessById(businessId);
+  if (candidateBiz) {
+    await ensureBusinessInFirestore(candidateBiz);
+  }
+
   const ref = doc(db, 'businesses', businessId, 'settings', 'stampCard');
   await setDoc(ref, sanitized, { merge: false });
   invalidateReadCache(`stamp_settings:${businessId}`);
@@ -387,8 +401,16 @@ export async function saveStampCardSettings(
 }
 
 export async function resetStampCardSettings(
-  businessId: string
+  businessId: string,
+  businessFallback?: BusinessProfile
 ): Promise<StampCardSettings> {
+  if (!auth?.currentUser) {
+    throw new Error('Please sign in to reset Stamp Card settings.');
+  }
+  const candidateBiz = businessFallback || getLocalBusinessById(businessId);
+  if (candidateBiz) {
+    await ensureBusinessInFirestore(candidateBiz);
+  }
   const fresh: StampCardSettings = {
     ...DEFAULT_STAMP_CARD_SETTINGS,
     updatedAt: Date.now(),
@@ -756,8 +778,12 @@ export async function getCounterHubSettings(
 
 export async function saveCounterHubSettings(
   businessId: string,
-  input: CounterHubSettings
+  input: CounterHubSettings,
+  businessFallback?: BusinessProfile
 ): Promise<CounterHubSettings> {
+  if (!auth?.currentUser) {
+    throw new Error('Please sign in to save Smart Counter Hub settings.');
+  }
   // Strictly validate every URL that is non-empty or belongs to an enabled link
   const checkOptionalUrl = (url: string, enabled: boolean, fieldLabel: string): string => {
     const trimmed = String(url || '').trim();
@@ -848,13 +874,28 @@ export async function saveCounterHubSettings(
     updatedAt: Date.now(),
   };
 
+  const candidateBiz = businessFallback || getLocalBusinessById(businessId);
+  if (candidateBiz) {
+    await ensureBusinessInFirestore(candidateBiz);
+  }
+
   const ref = doc(db, 'businesses', businessId, 'settings', 'counterHub');
   await setDoc(ref, sanitized, { merge: false });
   invalidateReadCache(`counter_hub_settings:${businessId}`);
   return sanitized;
 }
 
-export async function deleteCounterHubSettings(businessId: string): Promise<void> {
+export async function deleteCounterHubSettings(
+  businessId: string,
+  businessFallback?: BusinessProfile
+): Promise<void> {
+  if (!auth?.currentUser) {
+    throw new Error('Please sign in to delete Smart Counter Hub settings.');
+  }
+  const candidateBiz = businessFallback || getLocalBusinessById(businessId);
+  if (candidateBiz) {
+    await ensureBusinessInFirestore(candidateBiz);
+  }
   const ref = doc(db, 'businesses', businessId, 'settings', 'counterHub');
   await deleteDoc(ref);
   invalidateReadCache(`counter_hub_settings:${businessId}`);

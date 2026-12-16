@@ -512,7 +512,7 @@ export async function setCreatorModuleState(
     modules: updatedModules,
   };
 
-  await updateBusinessProfile(business.id, updates);
+  await updateBusinessProfile(business.id, updates, business);
 
   return {
     ...business,

@@ -197,7 +197,7 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
     setSavingKey(key);
 
     try {
-      await updateBusinessProfile(business.id, { modules: updated });
+      await updateBusinessProfile(business.id, { modules: updated }, business);
       onBusinessUpdated({
         ...business,
         modules: updated,

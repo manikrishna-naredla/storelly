@@ -23,28 +23,41 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Server-controlled Admins Registry and Verified Custom Claims (NO hardcoded emails)
+    // Server-controlled Admins Registry and Verified Custom Claims
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == 'nani@storelly.in' ||
-        request.auth.token.email == 'maninaredla218@gmail.com' ||
+        (request.auth.token.email != null && (
+          request.auth.token.email.lower() == 'nani@storelly.in' ||
+          request.auth.token.email.lower() == 'maninaredla218@gmail.com'
+        )) ||
         (request.auth.token.keys().hasAny(['admin', 'masterAdmin']) &&
           (request.auth.token.admin == true || request.auth.token.masterAdmin == true)) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email != null &&
-          exists(/databases/$(database)/documents/admins/$(request.auth.token.email)))
+        (request.auth.token.email != null && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
+        ))
       );
+    }
+
+    // Shared owner matcher supporting UID, email-keyed ownerId, and verified ownerEmail/email
+    function matchesBusinessOwnerData(data) {
+      return data.ownerId == request.auth.uid ||
+        (request.auth.token.email != null && (
+          ('ownerId' in data && data.ownerId is string && data.ownerId.lower() == request.auth.token.email.lower()) ||
+          (request.auth.token.email_verified == true && (
+            ('ownerEmail' in data && data.ownerEmail is string && data.ownerEmail.lower() == request.auth.token.email.lower()) ||
+            ('email' in data && data.email is string && data.email.lower() == request.auth.token.email.lower())
+          ))
+        ));
     }
 
     // Authoritative Business Ownership anchored strictly to the parent Business record
     function isBusinessOwner(businessId) {
       return isSignedIn() && (
         isAdmin() ||
-        (exists(/databases/$(database)/documents/businesses/$(businessId)) && (
-          get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid ||
-          (request.auth.token.email != null &&
-            get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.token.email)
-        ))
+        (exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+          matchesBusinessOwnerData(get(/databases/$(database)/documents/businesses/$(businessId)).data))
       );
     }
 
@@ -78,7 +91,7 @@ service cloud.firestore {
     // Admins Registry (Server controlled)
     // =========================================================================
     match /admins/{adminId} {
-      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminId || (request.auth.token.email != null && request.auth.token.email == adminId)));
+      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminId || (request.auth.token.email != null && (request.auth.token.email == adminId || request.auth.token.email.lower() == adminId.lower()))));
       allow write: if isAdmin();
     }
 
@@ -106,10 +119,10 @@ service cloud.firestore {
         (resource != null && 'ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
         (resource == null && request.resource.data.businessId != null && 
           exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)) &&
-          get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId == request.auth.uid) ||
+          matchesBusinessOwnerData(get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data)) ||
         (resource != null && 'businessId' in resource.data &&
           exists(/databases/$(database)/documents/businesses/$(resource.data.businessId)) &&
-          get(/databases/$(database)/documents/businesses/$(resource.data.businessId)).data.ownerId == request.auth.uid)
+          matchesBusinessOwnerData(get(/databases/$(database)/documents/businesses/$(resource.data.businessId)).data))
       );
     }
 
@@ -124,14 +137,15 @@ service cloud.firestore {
       allow create: if isSignedIn() && (
         isAdmin() ||
         (request.resource.data.ownerId == request.auth.uid &&
+         (!('isPlatformAdmin' in request.resource.data) || request.resource.data.isPlatformAdmin == false) &&
          (!('subscriptionPlan' in request.resource.data) || request.resource.data.subscriptionPlan in ['free', 'starter', 'trial', 'pro', 'growth']) &&
          (!('subscriptionStatus' in request.resource.data) || request.resource.data.subscriptionStatus in ['trial', 'inactive', 'pending', 'active']))
       );
 
-      // Update: Verified Owner or Admin only. OwnerId is strictly immutable.
+      // Update: Verified Owner or Admin only. OwnerId is strictly immutable for non-admins.
       allow update: if isSignedIn() && (
         isAdmin() ||
-        (resource.data.ownerId == request.auth.uid &&
+        (matchesBusinessOwnerData(resource.data) &&
          request.resource.data.ownerId == resource.data.ownerId &&
          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
            'ownerId', 'isPlatformAdmin'
@@ -144,7 +158,7 @@ service cloud.firestore {
 
       // Delete: Owner or Admin only
       allow delete: if isSignedIn() && (
-        isAdmin() || resource.data.ownerId == request.auth.uid
+        isAdmin() || matchesBusinessOwnerData(resource.data)
       );
 
       // --- Public Showcase & Catalog Subcollections ---
@@ -504,7 +518,9 @@ service cloud.firestore {
 
     match /pages/{pageSlug}/leads/{leadId} {
       allow list: if isSignedIn() && (
-        isAdmin() || resource.data.ownerId == request.auth.uid
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
       );
       allow get, delete: if isSignedIn() && (
         isAdmin() ||
@@ -519,7 +535,11 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)) &&
         get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId == request.resource.data.ownerId;
       allow update: if (
-        isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid)
+        isSignedIn() && (
+          isAdmin() ||
+          resource.data.ownerId == request.auth.uid ||
+          ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+        )
       ) || (
         leadId.matches('^[0-9]{10}$') &&
         isValidPageLead(request.resource.data) &&

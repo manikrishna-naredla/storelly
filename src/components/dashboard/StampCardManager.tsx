@@ -86,11 +86,15 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
   const loadAll = async () => {
     setIsLoading(true);
     try {
-      const [{ settings: loadedSettings }, loadedMembers] = await Promise.all([
+      const [{ settings: loadedSettings, exists }, loadedMembers] = await Promise.all([
         getStampCardSettings(business.id),
         listStampMembers(business.id),
       ]);
-      setSettings(loadedSettings);
+      const resolvedSettings =
+        !exists && business.modules?.stamp_card === true
+          ? { ...loadedSettings, isEnabled: true }
+          : loadedSettings;
+      setSettings(resolvedSettings);
       setMembers(loadedMembers);
     } catch (err) {
       console.error(err);
@@ -119,10 +123,10 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
     if (e) e.preventDefault();
     setIsSaving(true);
     try {
-      const saved = await saveStampCardSettings(business.id, settings);
+      const saved = await saveStampCardSettings(business.id, settings, business);
       setSettings(saved);
       const nextModules = { ...(business.modules || {}), stamp_card: saved.isEnabled };
-      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
       onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast('Digital Stamp Card settings saved!');
     } catch (err: any) {
@@ -133,18 +137,19 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
   };
 
   const handleToggleEnabled = async () => {
+    const prev = settings;
     const next = { ...settings, isEnabled: !settings.isEnabled };
     setSettings(next);
     setIsSaving(true);
     try {
-      const saved = await saveStampCardSettings(business.id, next);
+      const saved = await saveStampCardSettings(business.id, next, business);
       setSettings(saved);
       const nextModules = { ...(business.modules || {}), stamp_card: saved.isEnabled };
-      await updateBusinessProfile(business.id, { modules: nextModules }).catch(() => {});
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
       onBusinessUpdated?.({ ...business, modules: nextModules });
       showToast(saved.isEnabled ? 'Digital Stamp Card is now LIVE!' : 'Digital Stamp Card paused.');
     } catch (err: any) {
-      setSettings(settings);
+      setSettings(prev);
       showToast(err?.message || 'Could not update status.', 'error');
     } finally {
       setIsSaving(false);
@@ -169,7 +174,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
         };
         setSettings(updated);
         try {
-          const saved = await saveStampCardSettings(business.id, updated);
+          const saved = await saveStampCardSettings(business.id, updated, business);
           setSettings(saved);
           showToast('Shop GPS location saved for anti-cheat verification!');
         } catch (err: any) {
@@ -201,7 +206,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
     setSettings(updated);
     setGeoError(null);
     try {
-      const saved = await saveStampCardSettings(business.id, updated);
+      const saved = await saveStampCardSettings(business.id, updated, business);
       setSettings(saved);
       showToast('Shop geofence cleared (customers can stamp without GPS check).');
     } catch (err: any) {
@@ -211,8 +216,11 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
 
   const handleResetSettings = async () => {
     try {
-      const fresh = await resetStampCardSettings(business.id);
+      const fresh = await resetStampCardSettings(business.id, business);
       setSettings(fresh);
+      const nextModules = { ...(business.modules || {}), stamp_card: fresh.isEnabled };
+      await updateBusinessProfile(business.id, { modules: nextModules }, business).catch(() => {});
+      onBusinessUpdated?.({ ...business, modules: nextModules });
       setGeoError(null);
       setIsResetModalOpen(false);
       showToast('Stamp Card settings reset to defaults.');
