@@ -98,9 +98,15 @@ interface MasterAdminDashboardProps {
   adminEmail: string;
   onLogout: () => void;
   onBackToApp: () => void;
+  onOpenStoreDashboard?: (business: BusinessProfile) => void;
 }
 
-export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ adminEmail, onLogout, onBackToApp }) => {
+export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
+  adminEmail,
+  onLogout,
+  onBackToApp,
+  onOpenStoreDashboard,
+}) => {
   const [activeTab, setActiveTab] = useState<MasterAdminTab>('overview');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -169,6 +175,14 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
     message: string;
     onConfirm: () => Promise<void> | void;
   }>({ isOpen: false, title: '', message: '', onConfirm: () => {} });
+  const [promptModal, setPromptModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    confirmLabel?: string;
+    fields: { key: string; label: string; placeholder: string; value: string }[];
+    onSubmit: (values: Record<string, string>) => Promise<void> | void;
+  }>({ isOpen: false, title: '', fields: [], onSubmit: () => {} });
 
   // CMS & SEO & Branding State
   const [landingBrands, setLandingBrands] = useState<{ name: string; icon: string }[]>(() => {
@@ -291,8 +305,8 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
     setIsLoading(true);
     setError(null);
     try {
+      const bizData = await adminGetAllBusinesses();
       const [
-        bizData,
         ordData,
         bookData,
         revData,
@@ -308,11 +322,10 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
         domainsData,
         cfgData,
       ] = await Promise.all([
-        adminGetAllBusinesses(),
-        adminGetAllOrders(),
-        adminGetAllBookings(),
-        adminGetAllReviews(),
-        adminGetAllCustomers(),
+        adminGetAllOrders(bizData),
+        adminGetAllBookings(bizData),
+        adminGetAllReviews(bizData),
+        adminGetAllCustomers(bizData),
         adminGetPricingPlans(),
         adminGetPricingCMS(),
         adminGetGlobalSettings(),
@@ -458,8 +471,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIndex, 0, moved);
 
-    const orderedIds = reordered.map((p) => p.id);
-    await adminReorderPricingPlans(orderedIds);
+    await adminReorderPricingPlans(reordered);
     await loadPlatformData();
   };
 
@@ -484,7 +496,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
   const handleSavePlanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!planForm.name.trim()) {
-      alert('Please provide a Plan Name.');
+      showToast('Please provide a Plan Name.', 'error');
       return;
     }
 
@@ -512,10 +524,11 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
       });
 
       setIsPlanModalOpen(false);
+      showToast(`Plan "${planToSave.name}" saved successfully!`);
       await loadPlatformData();
     } catch (err: any) {
       console.error('Error saving pricing plan:', err);
-      alert('Failed to save pricing plan: ' + (err?.message || 'Unknown error'));
+      showToast('Failed to save pricing plan: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
       setIsSavingPlan(false);
     }
@@ -549,10 +562,10 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
         target: 'Landing Page Pricing Section',
         details: `Updated title to: "${cmsForm.title}"`,
       });
-      alert('Pricing section copy updated and published live!');
+      showToast('Pricing section copy updated and published live!');
     } catch (err: any) {
       console.error('Error saving pricing CMS:', err);
-      alert('Failed to update pricing CMS: ' + (err?.message || 'Unknown error'));
+      showToast('Failed to update pricing CMS: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
       setIsCmsSaving(false);
     }
@@ -572,7 +585,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
           details: 'Restored FREE ₹0 and PRO ₹199 base tiers and landing page CMS',
         });
         await loadPlatformData();
-        alert('Pricing successfully reset to official FREE ₹0 & PRO ₹199 defaults!');
+        showToast('Pricing successfully reset to official FREE ₹0 & PRO ₹199 defaults!');
       },
     });
   };
@@ -749,19 +762,21 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
               />
             </div>
 
-            <button
-              onClick={() => window.open('/', '_blank')}
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Preview Landing Page
-            </button>
+            </a>
 
             <button
               type="button"
               onClick={async () => {
                 await loadPlatformData();
-                alert('Platform data successfully synchronized with Firestore!');
+                showToast('Platform data successfully synchronized with Firestore!');
               }}
               disabled={isLoading}
               className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
@@ -1030,7 +1045,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                                 }
                                 await loadPlatformData();
                                 setSelectedVendorIds([]);
-                                alert('Selected vendors enabled successfully.');
+                                showToast('Selected vendors enabled successfully.');
                               },
                             });
                           }}
@@ -1051,7 +1066,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                                 }
                                 await loadPlatformData();
                                 setSelectedVendorIds([]);
-                                alert('Selected vendors suspended.');
+                                showToast('Selected vendors suspended.');
                               },
                             });
                           }}
@@ -1159,7 +1174,54 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                                         {biz.status || 'Active'}
                                       </span>
                                     </td>
-                                    <td className="p-4 text-right space-x-2">
+                                    <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
+                                      {onOpenStoreDashboard && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenStoreDashboard(biz)}
+                                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer"
+                                        >
+                                          Open Dashboard
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setPromptModal({
+                                            isOpen: true,
+                                            title: `Assign Owner Email — ${biz.name}`,
+                                            subtitle: 'Linking an email lets that user view & manage this store on login.',
+                                            confirmLabel: 'Save Owner Email',
+                                            fields: [
+                                              {
+                                                key: 'ownerEmail',
+                                                label: 'Owner Email',
+                                                placeholder: 'e.g. maninaredla218@gmail.com',
+                                                value: biz.ownerEmail || biz.email || adminEmail,
+                                              },
+                                            ],
+                                            onSubmit: async (values) => {
+                                              const nextEmail = (values.ownerEmail || '').trim().toLowerCase();
+                                              if (!nextEmail || !nextEmail.includes('@')) {
+                                                showToast('Please enter a valid email address.', 'error');
+                                                return;
+                                              }
+                                              await adminUpdateBusiness(biz.id, { ownerEmail: nextEmail, email: nextEmail });
+                                              await adminRecordAuditLog({
+                                                adminEmail,
+                                                action: 'ASSIGN_VENDOR_OWNER',
+                                                target: biz.name,
+                                                details: `Assigned ownerEmail to ${nextEmail}`,
+                                              });
+                                              showToast(`Owner email updated to ${nextEmail}`);
+                                              await loadPlatformData();
+                                            },
+                                          });
+                                        }}
+                                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                      >
+                                        Assign Owner
+                                      </button>
                                       <button
                                         type="button"
                                         onClick={async () => {
@@ -1230,7 +1292,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                         <p className="text-xs font-mono text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-200 truncate">
                           /store/{biz.slug}
                         </p>
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
                           <a
                             href={`/store/${biz.slug}`}
                             target="_blank"
@@ -1239,16 +1301,27 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                           >
                             Open Storefront <ArrowUpRight className="w-3.5 h-3.5" />
                           </a>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(getStorefrontUrl(biz.slug));
-                              showToast('Storefront URL copied to clipboard!');
-                            }}
-                            className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg"
-                          >
-                            Copy URL
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            {onOpenStoreDashboard && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenStoreDashboard(biz)}
+                                className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 rounded-lg cursor-pointer"
+                              >
+                                Manage
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(getStorefrontUrl(biz.slug));
+                                showToast('Storefront URL copied to clipboard!');
+                              }}
+                              className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"
+                            >
+                              Copy URL
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -1418,9 +1491,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                           setIsSavingHero(true);
                           try {
                             await adminSaveLandingHero(landingHero);
-                            alert('Landing hero settings saved and synchronized to Firestore successfully!');
+                            showToast('Landing hero settings saved and synchronized to Firestore successfully!');
                           } catch (err: any) {
-                            alert('Error saving landing hero: ' + (err?.message || 'Unknown error'));
+                            showToast('Error saving landing hero: ' + (err?.message || 'Unknown error'), 'error');
                           } finally {
                             setIsSavingHero(false);
                           }
@@ -1451,9 +1524,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                           setNewBrandName('');
                           try {
                             await adminSaveBrands(updated);
-                            alert('New brand added and saved to Firestore successfully!');
+                            showToast('New brand added and saved to Firestore successfully!');
                           } catch (err: any) {
-                            alert('Error saving brand: ' + (err?.message || 'Unknown error'));
+                            showToast('Error saving brand: ' + (err?.message || 'Unknown error'), 'error');
                           }
                         }}
                         className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer flex items-center gap-2"
@@ -1479,7 +1552,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                               try {
                                 await adminSaveBrands(updated);
                               } catch (err: any) {
-                                alert('Error removing brand: ' + (err?.message || 'Unknown error'));
+                                showToast('Error removing brand: ' + (err?.message || 'Unknown error'), 'error');
                               }
                             }}
                             className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition cursor-pointer"
@@ -1539,9 +1612,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                         setIsSavingBranding(true);
                         try {
                           await adminSaveBranding(brandingConfig);
-                          alert('Branding settings saved and synchronized to Firestore successfully!');
+                          showToast('Branding settings saved and synchronized to Firestore successfully!');
                         } catch (err: any) {
-                          alert('Error saving branding: ' + (err?.message || 'Unknown error'));
+                          showToast('Error saving branding: ' + (err?.message || 'Unknown error'), 'error');
                         } finally {
                           setIsSavingBranding(false);
                         }
@@ -1611,9 +1684,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                         setIsSavingSeo(true);
                         try {
                           await adminSaveSeoConfig(seoConfig);
-                          alert('SEO & Search Console settings saved and synchronized to Firestore successfully!');
+                          showToast('SEO & Search Console settings saved and synchronized to Firestore successfully!');
                         } catch (err: any) {
-                          alert('Error saving SEO settings: ' + (err?.message || 'Unknown error'));
+                          showToast('Error saving SEO settings: ' + (err?.message || 'Unknown error'), 'error');
                         } finally {
                           setIsSavingSeo(false);
                         }
@@ -1659,7 +1732,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                         disabled={isSavingDomains}
                         onClick={async () => {
                           if (!domainInput.trim() || !domainSlugInput) {
-                            alert('Please enter a domain and select a store slug.');
+                            showToast('Please enter a domain and select a store slug.', 'error');
                             return;
                           }
                           const updated = [...customDomains, { domain: domainInput.trim(), slug: domainSlugInput, status: 'Active', createdAt: Date.now() }];
@@ -1669,9 +1742,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                           setIsSavingDomains(true);
                           try {
                             await adminSaveCustomDomains(updated);
-                            alert('Custom domain mapping saved to Firestore successfully!');
+                            showToast('Custom domain mapping saved to Firestore successfully!');
                           } catch (err: any) {
-                            alert('Error saving custom domain: ' + (err?.message || 'Unknown error'));
+                            showToast('Error saving custom domain: ' + (err?.message || 'Unknown error'), 'error');
                           } finally {
                             setIsSavingDomains(false);
                           }
@@ -1712,7 +1785,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                                   try {
                                     await adminSaveCustomDomains(updated);
                                   } catch (err: any) {
-                                    alert('Error removing custom domain: ' + (err?.message || 'Unknown error'));
+                                    showToast('Error removing custom domain: ' + (err?.message || 'Unknown error'), 'error');
                                   }
                                 }}
                                 className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-lg transition cursor-pointer"
@@ -1830,9 +1903,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                       onClick={async () => {
                         try {
                           await adminSaveGlobalSettings(settingsForm);
-                          alert('Global platform settings saved and synchronized successfully!');
+                          showToast('Global platform settings saved and synchronized successfully!');
                         } catch (err: any) {
-                          alert('Error saving settings: ' + err.message);
+                          showToast('Error saving settings: ' + (err?.message || 'Unknown error'), 'error');
                         }
                       }}
                       className="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
@@ -1961,23 +2034,37 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                     </div>
                     <button
                       type="button"
-                      onClick={async () => {
-                        const title = prompt('Announcement Title:');
-                        if (!title) return;
-                        const message = prompt('Announcement Message:');
-                        if (!message) return;
-                        const newAnn = {
-                          id: 'ann_' + Date.now(),
-                          title,
-                          message,
-                          type: 'info' as const,
-                          active: true,
-                          createdAt: Date.now(),
-                        };
-                        const updatedAnns = [...(platformConfig?.announcements || []), newAnn];
-                        await adminSavePlatformConfig({ announcements: updatedAnns });
-                        showToast('Announcement published successfully');
-                        loadPlatformData();
+                      onClick={() => {
+                        setPromptModal({
+                          isOpen: true,
+                          title: 'Publish Platform Announcement',
+                          subtitle: 'Broadcast an announcement banner across vendor dashboards.',
+                          confirmLabel: 'Publish Announcement',
+                          fields: [
+                            { key: 'title', label: 'Announcement Title', placeholder: 'e.g. Scheduled Maintenance Notice', value: '' },
+                            { key: 'message', label: 'Announcement Message', placeholder: 'Write details here...', value: '' },
+                          ],
+                          onSubmit: async (values) => {
+                            const title = (values.title || '').trim();
+                            const message = (values.message || '').trim();
+                            if (!title || !message) {
+                              showToast('Please enter both title and message.', 'error');
+                              return;
+                            }
+                            const newAnn = {
+                              id: 'ann_' + Date.now(),
+                              title,
+                              message,
+                              type: 'info' as const,
+                              active: true,
+                              createdAt: Date.now(),
+                            };
+                            const updatedAnns = [...(platformConfig?.announcements || []), newAnn];
+                            await adminSavePlatformConfig({ announcements: updatedAnns });
+                            showToast('Announcement published successfully');
+                            loadPlatformData();
+                          },
+                        });
                       }}
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                     >
@@ -2096,21 +2183,35 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                     </div>
                     <button
                       type="button"
-                      onClick={async () => {
-                        const question = prompt('FAQ Question:');
-                        if (!question) return;
-                        const answer = prompt('FAQ Answer:');
-                        if (!answer) return;
-                        const newFaq = {
-                          id: 'faq_' + Date.now(),
-                          question,
-                          answer,
-                          category: 'General',
-                        };
-                        const updatedFaqs = [...(platformConfig?.faqs || []), newFaq];
-                        await adminSavePlatformConfig({ faqs: updatedFaqs });
-                        showToast('FAQ added successfully');
-                        loadPlatformData();
+                      onClick={() => {
+                        setPromptModal({
+                          isOpen: true,
+                          title: 'Add Platform FAQ',
+                          subtitle: 'Add a help center question and answer for merchants.',
+                          confirmLabel: 'Save FAQ',
+                          fields: [
+                            { key: 'question', label: 'FAQ Question', placeholder: 'e.g. How do I connect Razorpay?', value: '' },
+                            { key: 'answer', label: 'FAQ Answer', placeholder: 'Enter concise answer...', value: '' },
+                          ],
+                          onSubmit: async (values) => {
+                            const question = (values.question || '').trim();
+                            const answer = (values.answer || '').trim();
+                            if (!question || !answer) {
+                              showToast('Please enter both question and answer.', 'error');
+                              return;
+                            }
+                            const newFaq = {
+                              id: 'faq_' + Date.now(),
+                              question,
+                              answer,
+                              category: 'General',
+                            };
+                            const updatedFaqs = [...(platformConfig?.faqs || []), newFaq];
+                            await adminSavePlatformConfig({ faqs: updatedFaqs });
+                            showToast('FAQ added successfully');
+                            loadPlatformData();
+                          },
+                        });
                       }}
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                     >
@@ -2152,21 +2253,35 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
                     </div>
                     <button
                       type="button"
-                      onClick={async () => {
-                        const name = prompt('Vertical Name (e.g. Boutique):');
-                        if (!name) return;
-                        const slug = name.toLowerCase().replace(/\s+/g, '_');
-                        const newBt = {
-                          id: 'bt_' + Date.now(),
-                          name,
-                          slug,
-                          mode: 'vendor',
-                          active: true,
-                        };
-                        const updatedBts = [...(platformConfig?.businessTypes || []), newBt];
-                        await adminSavePlatformConfig({ businessTypes: updatedBts });
-                        showToast('Business vertical added');
-                        loadPlatformData();
+                      onClick={() => {
+                        setPromptModal({
+                          isOpen: true,
+                          title: 'Add Business Vertical',
+                          subtitle: 'Add a supported vendor or creator category.',
+                          confirmLabel: 'Add Vertical',
+                          fields: [
+                            { key: 'name', label: 'Vertical Name', placeholder: 'e.g. Boutique', value: '' },
+                          ],
+                          onSubmit: async (values) => {
+                            const name = (values.name || '').trim();
+                            if (!name) {
+                              showToast('Please enter a vertical name.', 'error');
+                              return;
+                            }
+                            const slug = name.toLowerCase().replace(/\s+/g, '_');
+                            const newBt = {
+                              id: 'bt_' + Date.now(),
+                              name,
+                              slug,
+                              mode: 'vendor',
+                              active: true,
+                            };
+                            const updatedBts = [...(platformConfig?.businessTypes || []), newBt];
+                            await adminSavePlatformConfig({ businessTypes: updatedBts });
+                            showToast('Business vertical added');
+                            loadPlatformData();
+                          },
+                        });
                       }}
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                     >
@@ -2402,6 +2517,67 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({ admi
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Custom In-App Input Modal */}
+      {promptModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const values: Record<string, string> = {};
+              promptModal.fields.forEach((f) => {
+                values[f.key] = f.value;
+              });
+              await promptModal.onSubmit(values);
+              setPromptModal({ isOpen: false, title: '', fields: [], onSubmit: () => {} });
+            }}
+            className="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150"
+          >
+            <div>
+              <h3 className="text-base font-bold text-slate-900">{promptModal.title}</h3>
+              {promptModal.subtitle && (
+                <p className="text-xs text-slate-500 mt-1">{promptModal.subtitle}</p>
+              )}
+            </div>
+            <div className="space-y-3">
+              {promptModal.fields.map((field, idx) => (
+                <div key={field.key} className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">{field.label}</label>
+                  <input
+                    type="text"
+                    value={field.value}
+                    placeholder={field.placeholder}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPromptModal((prev) => ({
+                        ...prev,
+                        fields: prev.fields.map((f, i) => (i === idx ? { ...f, value: val } : f)),
+                      }));
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                    required
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPromptModal({ isOpen: false, title: '', fields: [], onSubmit: () => {} })}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
+              >
+                {promptModal.confirmLabel || 'Save'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

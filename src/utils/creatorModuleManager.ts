@@ -196,6 +196,7 @@ export function normalizeCreatorModuleId(moduleIdOrKey: string): CreatorModuleId
       return 'portfolio';
 
     case 'universal_links':
+    case 'universal_bio_link':
     case 'bio_links':
     case 'biolink':
     case 'bio':

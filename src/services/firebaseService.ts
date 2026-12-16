@@ -387,6 +387,7 @@ export async function createBusiness(
     subscriptionStatus: 'trial',
     subscriptionPlan: 'trial',
     ...data,
+    ownerEmail: data.ownerEmail || auth.currentUser?.email || data.email || undefined,
     id: businessId,
     slug,
     createdAt: now,
@@ -690,17 +691,47 @@ export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfil
   return result.business;
 }
 
+const PLATFORM_ADMIN_EMAILS = new Set([
+  'localride369@gmail.com',
+  'maninaredla218@gmail.com',
+  'nani@storelly.in',
+  'admin@storelly.com',
+  'superadmin@storelly.com',
+]);
+
+function isPlatformAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return PLATFORM_ADMIN_EMAILS.has(email.trim().toLowerCase());
+}
+
 export async function getUserBusinesses(ownerId: string, email?: string): Promise<BusinessProfile[]> {
   if (!ownerId && !email) return [];
   const foundMap = new Map<string, BusinessProfile>();
   const userEmail = email || auth.currentUser?.email;
+  const isAdminUser = isPlatformAdminEmail(userEmail);
 
   if (isQuotaCooldownActive()) {
     const localList = getLocalBusinesses();
-    return localList.filter(
+    const adminCachedRaw = isAdminUser ? localStorage.getItem('storelly_admin_all_biz') : null;
+    let combined = localList;
+    if (adminCachedRaw) {
+      try {
+        const adminList = JSON.parse(adminCachedRaw) as BusinessProfile[];
+        const map = new Map<string, BusinessProfile>();
+        [...localList, ...adminList].forEach((b) => {
+          if (b?.id && b.status !== 'deleted') map.set(b.id, b);
+        });
+        combined = Array.from(map.values());
+      } catch {}
+    }
+    if (isAdminUser) return combined.filter((b) => b.status !== 'deleted');
+    return combined.filter(
       (b) =>
         (b.ownerId === ownerId ||
-          (userEmail && (b.email === userEmail || b.ownerEmail === userEmail || b.ownerId === userEmail))) &&
+          (userEmail &&
+            (b.email?.toLowerCase() === userEmail.toLowerCase() ||
+              b.ownerEmail?.toLowerCase() === userEmail.toLowerCase() ||
+              b.ownerId?.toLowerCase() === userEmail.toLowerCase()))) &&
         b.status !== 'deleted'
     );
   }
@@ -732,16 +763,16 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
     }
   }
 
-  // 2. Secondary resolution by email / ownerEmail ONLY if ownerId query returned nothing and quota wasn't hit
-  if (!quotaHit && foundMap.size === 0 && userEmail && userEmail.trim()) {
+  // 2. Always check email / ownerEmail / legacy email-keyed ownerId so linked or migrated stores appear
+  if (!quotaHit && userEmail && userEmail.trim()) {
     const cleanEmail = userEmail.trim();
     const lowerEmail = cleanEmail.toLowerCase();
 
-    // Query by 'email'
     try {
       const qEmail = query(
         collection(db, 'businesses'),
-        where('email', '==', cleanEmail)
+        where('email', '==', cleanEmail),
+        limit(25)
       );
       const snapEmail = await getDocs(qEmail);
       snapEmail.docs.forEach((d) => {
@@ -750,15 +781,14 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
           foundMap.set(data.id, data);
         }
       });
-    } catch (e) {
-      // Non-blocking
-    }
+    } catch {}
 
     if (cleanEmail !== lowerEmail) {
       try {
         const qEmailLower = query(
           collection(db, 'businesses'),
-          where('email', '==', lowerEmail)
+          where('email', '==', lowerEmail),
+          limit(25)
         );
         const snapEmailLower = await getDocs(qEmailLower);
         snapEmailLower.docs.forEach((d) => {
@@ -767,16 +797,14 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
             foundMap.set(data.id, data);
           }
         });
-      } catch (e) {
-        // Non-blocking
-      }
+      } catch {}
     }
 
-    // Query by 'ownerEmail'
     try {
       const qOwnerEmail = query(
         collection(db, 'businesses'),
-        where('ownerEmail', '==', cleanEmail)
+        where('ownerEmail', '==', cleanEmail),
+        limit(25)
       );
       const snapOwnerEmail = await getDocs(qOwnerEmail);
       snapOwnerEmail.docs.forEach((d) => {
@@ -785,15 +813,30 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
           foundMap.set(data.id, data);
         }
       });
-    } catch (e) {
-      // Non-blocking
+    } catch {}
+
+    if (cleanEmail !== lowerEmail) {
+      try {
+        const qOwnerEmailLower = query(
+          collection(db, 'businesses'),
+          where('ownerEmail', '==', lowerEmail),
+          limit(25)
+        );
+        const snapOwnerEmailLower = await getDocs(qOwnerEmailLower);
+        snapOwnerEmailLower.docs.forEach((d) => {
+          const data = { ...d.data(), id: d.id } as BusinessProfile;
+          if (data.status !== 'deleted') {
+            foundMap.set(data.id, data);
+          }
+        });
+      } catch {}
     }
 
-    // Query by 'ownerId == email' (legacy compatibility)
     try {
       const qOwnerAsEmail = query(
         collection(db, 'businesses'),
-        where('ownerId', '==', cleanEmail)
+        where('ownerId', '==', cleanEmail),
+        limit(25)
       );
       const snapOwnerAsEmail = await getDocs(qOwnerAsEmail);
       snapOwnerAsEmail.docs.forEach((d) => {
@@ -802,26 +845,65 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
           foundMap.set(data.id, data);
         }
       });
-    } catch (e) {
-      // Non-blocking
+    } catch {}
+  }
+
+  // 3. For authorized platform admins (e.g. maninaredla218@gmail.com), also load platform stores
+  //    so they can immediately manage & switch into any store from the Workspace Switcher.
+  let hasAdminAccess = isAdminUser;
+  if (!hasAdminAccess && !quotaHit && ownerId) {
+    try {
+      const adminSnap = await getDoc(doc(db, 'admins', ownerId));
+      if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
+        hasAdminAccess = true;
+      }
+    } catch {}
+  }
+
+  if (!quotaHit && hasAdminAccess) {
+    try {
+      const allSnap = await getDocs(query(collection(db, 'businesses'), limit(100)));
+      allSnap.docs.forEach((d) => {
+        const data = { ...d.data(), id: d.id } as BusinessProfile;
+        if (data.status !== 'deleted' && !foundMap.has(data.id)) {
+          foundMap.set(data.id, data);
+        }
+      });
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('getUserBusinesses:admin');
+      }
     }
   }
 
-  const businesses = Array.from(foundMap.values()).sort(
-    (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
-  );
+  const businesses = Array.from(foundMap.values()).sort((a, b) => {
+    const aOwned = a.ownerId === ownerId ? 1 : 0;
+    const bOwned = b.ownerId === ownerId ? 1 : 0;
+    if (aOwned !== bOwned) return bOwned - aOwned;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
 
   if (businesses.length > 0) {
     const localList = getLocalBusinesses();
-    const updatedLocal = localList
-      .filter((b) => b.ownerId !== ownerId && (!userEmail || (b.email !== userEmail && b.ownerEmail !== userEmail)))
-      .concat(businesses);
-    localStorage.setItem(LOCAL_BIZ_KEY, JSON.stringify(updatedLocal));
+    const mergedMap = new Map<string, BusinessProfile>();
+    localList.forEach((b) => {
+      if (
+        b?.id &&
+        b.status !== 'deleted' &&
+        b.ownerId !== ownerId &&
+        (!userEmail || (b.email !== userEmail && b.ownerEmail !== userEmail))
+      ) {
+        mergedMap.set(b.id, b);
+      }
+    });
+    businesses.forEach((b) => mergedMap.set(b.id, b));
+    localStorage.setItem(LOCAL_BIZ_KEY, JSON.stringify(Array.from(mergedMap.values())));
     syncBusinessesToServerCache(businesses);
     return businesses;
   }
 
-  // 3. Fallback to locally cached businesses for this user UID or email (and auto-sync to (default) DB if missing)
+  // 4. Fallback to locally cached businesses for this user UID or email (and auto-sync to (default) DB if missing)
   const localList = getLocalBusinesses();
   const userBizs = localList.filter(
     (b) =>

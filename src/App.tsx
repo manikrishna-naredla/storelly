@@ -632,12 +632,22 @@ function MainContent() {
     return false;
   });
 
-  // Check user custom claims, dedicated 'admin-settings' document in Firestore, or email whitelist upon login
+  // Auto-enter Master Admin mode ONLY when URL explicitly targets /admin or ?admin=true;
+  // otherwise keep admins in the Storelly Store Dashboard where they can switch stores or click "Master Admin".
   useEffect(() => {
     let isMounted = true;
     async function verifyAdminAuth() {
+      const path = typeof window !== 'undefined' ? window.location.pathname : '';
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      const wantsAdminRoute =
+        path === '/admin' || path.startsWith('/admin/') || search.includes('admin=true');
+
       if (!currentUser || !currentUser.email) {
-        if (isMounted) setIsMasterAdminMode(false);
+        if (isMounted) setIsMasterAdminMode(wantsAdminRoute);
+        return;
+      }
+
+      if (!wantsAdminRoute) {
         return;
       }
 
@@ -992,8 +1002,27 @@ function MainContent() {
             onLogout={async () => {
               await logout();
               setIsMasterAdminMode(false);
+              if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+                window.history.replaceState({}, '', '/');
+              }
             }}
-            onBackToApp={() => setIsMasterAdminMode(false)}
+            onBackToApp={() => {
+              setIsMasterAdminMode(false);
+              if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+                window.history.replaceState({}, '', '/');
+              }
+            }}
+            onOpenStoreDashboard={async (targetBiz) => {
+              setBusinesses((prev) =>
+                prev.some((b) => b.id === targetBiz.id) ? prev : [targetBiz, ...prev]
+              );
+              selectBusiness(targetBiz);
+              setActiveTab('overview');
+              setIsMasterAdminMode(false);
+              if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+                window.history.replaceState({}, '', '/');
+              }
+            }}
           />
         </Suspense>
       );
@@ -1002,7 +1031,12 @@ function MainContent() {
       <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center"><Loader2 className="w-8 h-8 text-emerald-500 animate-spin" /></div>}>
         <MasterAdminLogin
           onLoginSuccess={() => setIsMasterAdminMode(true)}
-          onBackToApp={() => setIsMasterAdminMode(false)}
+          onBackToApp={() => {
+            setIsMasterAdminMode(false);
+            if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+              window.history.replaceState({}, '', '/');
+            }
+          }}
         />
       </Suspense>
     );
@@ -1075,10 +1109,18 @@ function MainContent() {
       }
 
       // Public URLs must NEVER use dashboard/auth guards or expose Dashboard/Edit/Manage/Owner controls.
-      // Owner preview is strictly permitted ONLY if explicitly requested, authenticated user is verified owner, and business is not deleted.
+      // Owner preview is strictly permitted ONLY if explicitly requested, authenticated user is verified owner or platform admin, and business is not deleted.
+      const userEmailLower = currentUser?.email?.trim().toLowerCase() || '';
       const isExplicitOwnerPreview =
         publicRouteInfo.isExplicitPreview &&
-        Boolean(currentUser && targetBusiness.ownerId === currentUser.uid) &&
+        Boolean(
+          currentUser &&
+            (targetBusiness.ownerId === currentUser.uid ||
+              isAuthorizedAdminUser ||
+              (userEmailLower &&
+                (targetBusiness.ownerEmail?.toLowerCase() === userEmailLower ||
+                  targetBusiness.email?.toLowerCase() === userEmailLower)))
+        ) &&
         targetBusiness.status !== 'deleted';
 
       const availability = evaluatePublicAvailability(targetBusiness, targetView, isExplicitOwnerPreview);

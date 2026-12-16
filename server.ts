@@ -43,6 +43,7 @@ if (!getAdminApps().length) {
   });
 }
 
+// Strictly target the "(default)" Firestore database across Admin & Client SDKs
 const adminDb = getAdminFirestore();
 
 const serverDb = getFirestore(firebaseApp);
@@ -235,6 +236,45 @@ const verifyAuth = async (req: express.Request, res: express.Response, next: exp
   }
 };
 
+const AUTHORIZED_PLATFORM_ADMIN_EMAILS = new Set([
+  "maninaredla218@gmail.com",
+  "nani@storelly.in",
+  "localride369@gmail.com",
+  "admin@storelly.com",
+  "superadmin@storelly.com",
+]);
+
+async function isDecodedAdminUser(decodedToken: any): Promise<boolean> {
+  if (!decodedToken) return false;
+  if (decodedToken.admin === true || decodedToken.masterAdmin === true) {
+    return true;
+  }
+  const email = typeof decodedToken.email === "string" ? decodedToken.email.trim().toLowerCase() : "";
+  const uid = decodedToken.uid;
+
+  if (email && AUTHORIZED_PLATFORM_ADMIN_EMAILS.has(email) && decodedToken.email_verified !== false) {
+    return true;
+  }
+
+  if (uid) {
+    try {
+      const adminSnap = await getDoc(doc(serverDb, "admins", uid));
+      if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
+        return true;
+      }
+    } catch {}
+  }
+  if (email && decodedToken.email_verified !== false) {
+    try {
+      const emailSnap = await getDoc(doc(serverDb, "admins", email));
+      if (emailSnap.exists() && emailSnap.data()?.isActive !== false) {
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
 // Middleware to verify Master Admin authorization
 const verifyAdminAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authHeader = req.headers.authorization;
@@ -247,28 +287,8 @@ const verifyAdminAuth = async (req: express.Request, res: express.Response, next
     const decodedToken = await getAuth().verifyIdToken(idToken);
     (req as any).user = decodedToken;
 
-    if (decodedToken.admin || decodedToken.masterAdmin) {
+    if (await isDecodedAdminUser(decodedToken)) {
       return next();
-    }
-
-    const email = decodedToken.email?.toLowerCase();
-    const uid = decodedToken.uid;
-
-    if (email && email === "maninaredla218@gmail.com" && decodedToken.email_verified) {
-      return next();
-    }
-
-    if (uid) {
-      const adminSnap = await getDoc(doc(serverDb, "admins", uid));
-      if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
-        return next();
-      }
-    }
-    if (email && decodedToken.email_verified) {
-      const emailSnap = await getDoc(doc(serverDb, "admins", email));
-      if (emailSnap.exists() && emailSnap.data()?.isActive !== false) {
-        return next();
-      }
     }
 
     return res.status(403).json({ error: "Forbidden: Master Admin privileges required." });
@@ -482,7 +502,7 @@ async function createServerNotification(businessId: string, data: {
 
     const rawNotifId = data.idempotencyKey || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     const notifDocId = String(rawNotifId).replace(/[^a-zA-Z0-9_\-:.]/g, "_").slice(0, 150);
-    const docRef = doc(serverDb, "businesses", businessId, "notifications", notifDocId);
+    const docRef = adminDb.collection("businesses").doc(businessId).collection("notifications").doc(notifDocId);
 
     const allowedTypes = new Set([
       "order",
@@ -519,11 +539,10 @@ async function createServerNotification(businessId: string, data: {
     if (data.metadata && typeof data.metadata === "object") payload.metadata = data.metadata;
 
     try {
-      await setDoc(docRef, payload);
+      await docRef.set(payload, { merge: false });
       console.log(`[SERVER NOTIFICATION] Created ${normalizedType} notification ${notifDocId} for business ${businessId}`);
     } catch (writeErr: any) {
-      // Because updates on notifications are owner-only, a duplicate idempotencyKey write returns permission-denied; treat as idempotent no-op.
-      if (data.idempotencyKey && (writeErr?.code === "permission-denied" || String(writeErr?.message || "").includes("Missing or insufficient permissions"))) {
+      if (data.idempotencyKey && (writeErr?.code === 6 || writeErr?.code === "already-exists")) {
         return;
       }
       throw writeErr;
@@ -583,14 +602,14 @@ app.post("/api/notifications/create", notificationLimiter, async (req, res) => {
 
 async function updateQuotePayment(businessId: string, requestId: string, paymentId: string, signature?: string) {
   try {
-    const quoteRef = doc(serverDb, "businesses", businessId, "quote_requests", requestId);
-    const snap = await getDoc(quoteRef);
-    if (!snap.exists()) {
+    const quoteRef = adminDb.collection("businesses").doc(businessId).collection("quote_requests").doc(requestId);
+    const snap = await quoteRef.get();
+    if (!snap.exists) {
       console.error(`[PAYMENT] Quote ${requestId} not found for update.`);
       return false;
     }
 
-    const data = snap.data();
+    const data = snap.data() as any;
     if (data.paymentStatus === "paid") return true;
 
     const updates: any = {
@@ -602,7 +621,7 @@ async function updateQuotePayment(businessId: string, requestId: string, payment
     };
     if (signature) updates.razorpaySignature = signature;
 
-    await updateDoc(quoteRef, updates);
+    await quoteRef.update(updates);
     console.log(`[PAYMENT] Quote ${requestId} marked as PAID via ${paymentId}`);
 
     await createServerNotification(businessId, {
@@ -623,20 +642,21 @@ async function updateQuotePayment(businessId: string, requestId: string, payment
   }
 }
 
-// Helper to update event ticket payment status and create ticket (Atomic)
+// Helper to update event ticket payment status and create ticket (Atomic via Admin SDK)
 async function updateEventTicketPayment(businessId: string, eventId: string, buyerDetails: any) {
   try {
-    const eventRef = doc(serverDb, "businesses", businessId, "events", eventId);
-    
-    // We use a transaction to ensure capacity is authoritative and atomic
-    const result = await runTransaction(serverDb, async (transaction) => {
+    const eventRef = adminDb.collection("businesses").doc(businessId).collection("events").doc(eventId);
+    const ticketsCol = adminDb.collection("businesses").doc(businessId).collection("tickets");
+
+    // We use an Admin transaction to ensure capacity is authoritative and atomic
+    const result = await adminDb.runTransaction(async (transaction) => {
       const eventSnap = await transaction.get(eventRef);
-      if (!eventSnap.exists()) throw new Error("Event not found");
-      
+      if (!eventSnap.exists) throw new Error("Event not found");
+
       const event = eventSnap.data() as any;
       const currentSold = Number(event.ticketsSold) || 0;
       const capacity = Number(event.capacity) || 0;
-      let seatsRemaining = event.seatsRemaining !== undefined ? Number(event.seatsRemaining) : capacity - currentSold;
+      const seatsRemaining = event.seatsRemaining !== undefined ? Number(event.seatsRemaining) : capacity - currentSold;
 
       if (seatsRemaining <= 0 || currentSold >= capacity) {
         throw new Error("Sold Out");
@@ -644,10 +664,9 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
 
       // Check if ticket already exists for this payment (Idempotency)
       if (buyerDetails.paymentId) {
-        const ticketsSnap = await getDocs(query(
-          collection(serverDb, "businesses", businessId, "tickets"),
-          where("paymentId", "==", buyerDetails.paymentId)
-        ));
+        const ticketsSnap = await transaction.get(
+          ticketsCol.where("paymentId", "==", buyerDetails.paymentId).limit(1)
+        );
         if (!ticketsSnap.empty) return { success: true, alreadyExists: true };
       }
 
@@ -655,7 +674,7 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       const selectedTime = buyerDetails.eventTime || event.eventTime;
       const selectedSlotId = buyerDetails.slotId;
 
-      let updatedScheduleDates = event.scheduleDates ? [...event.scheduleDates] : undefined;
+      const updatedScheduleDates = event.scheduleDates ? [...event.scheduleDates] : undefined;
       if (updatedScheduleDates && selectedDate) {
         const dateIdx = updatedScheduleDates.findIndex((d: any) => d.date === selectedDate);
         if (dateIdx !== -1 && updatedScheduleDates[dateIdx].slots) {
@@ -695,7 +714,7 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       transaction.update(eventRef, eventUpdate);
 
       // 2. Create ticket
-      const ticketRef = doc(collection(serverDb, "businesses", businessId, "tickets"));
+      const ticketRef = ticketsCol.doc();
       const ticketCode = `TKT-${ticketRef.id.slice(-8).toUpperCase()}`;
       const newTicket = {
         id: ticketRef.id,
@@ -727,7 +746,7 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       return { success: true, ticket: newTicket };
     });
 
-    if (result.success && !result.alreadyExists) {
+    if (result.success && !result.alreadyExists && result.ticket) {
       console.log(`[PAYMENT] Event ticket created for ${eventId} via ${buyerDetails.paymentId}`);
       await createServerNotification(businessId, {
         type: "event",
@@ -748,19 +767,19 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
   }
 }
 
-// Helper to update booking payment status in Firestore (Idempotent)
+// Helper to update booking payment status in Firestore (Idempotent via Admin SDK)
 async function updateBookingPayment(businessId: string, bookingId: string, paymentId: string) {
   try {
-    const bookingRef = doc(serverDb, "businesses", businessId, "bookings", bookingId);
-    const snap = await getDoc(bookingRef);
-    if (!snap.exists()) {
+    const bookingRef = adminDb.collection("businesses").doc(businessId).collection("bookings").doc(bookingId);
+    const snap = await bookingRef.get();
+    if (!snap.exists) {
       console.error(`[PAYMENT] Booking ${bookingId} not found.`);
       return false;
     }
-    const bData = snap.data();
+    const bData = snap.data() as any;
     if (bData.paymentStatus === "paid") return true;
 
-    await updateDoc(bookingRef, {
+    await bookingRef.update({
       paymentStatus: "paid",
       status: "confirmed",
       razorpayPaymentId: paymentId,
@@ -785,7 +804,7 @@ async function updateBookingPayment(businessId: string, bookingId: string, payme
   }
 }
 
-// Helper to handle authoritative refunds across all modules (Event seats, digital, quotes, orders)
+// Helper to handle authoritative refunds across all modules (Event seats, digital, quotes, orders) via Admin SDK
 async function handleAuthoritativeRefund(businessId: string, details: {
   type?: string;
   notes?: any;
@@ -798,20 +817,20 @@ async function handleAuthoritativeRefund(businessId: string, details: {
     console.log(`[REFUND] Authoritative refund processing for business: ${businessId}, payment: ${paymentId}`);
 
     if (type === "event_ticket" || notes?.eventId) {
-      const ticketsRef = collection(serverDb, "businesses", businessId, "tickets");
-      let ticketSnap = paymentId 
-        ? await getDocs(query(ticketsRef, where("paymentId", "==", paymentId), limit(1)))
+      const ticketsRef = adminDb.collection("businesses").doc(businessId).collection("tickets");
+      let ticketSnap: any = paymentId
+        ? await ticketsRef.where("paymentId", "==", paymentId).limit(1).get()
         : { empty: true, docs: [] as any[] };
-      
+
       if (ticketSnap.empty && rzpOrderId) {
-        ticketSnap = await getDocs(query(ticketsRef, where("razorpayOrderId", "==", rzpOrderId), limit(1)));
+        ticketSnap = await ticketsRef.where("razorpayOrderId", "==", rzpOrderId).limit(1).get();
       }
 
       if (!ticketSnap.empty) {
         const ticketDoc = ticketSnap.docs[0];
         const tData = ticketDoc.data();
         if (tData.paymentStatus !== "refunded") {
-          await updateDoc(ticketDoc.ref, {
+          await ticketDoc.ref.update({
             paymentStatus: "refunded",
             status: "cancelled",
             refundedAt: Date.now(),
@@ -821,11 +840,11 @@ async function handleAuthoritativeRefund(businessId: string, details: {
           // Atomically return seat capacity to event
           const targetEventId = tData.eventId || notes?.eventId;
           if (targetEventId) {
-            const evRef = doc(serverDb, "businesses", businessId, "events", targetEventId);
-            await runTransaction(serverDb, async (tx) => {
+            const evRef = adminDb.collection("businesses").doc(businessId).collection("events").doc(targetEventId);
+            await adminDb.runTransaction(async (tx) => {
               const evSnap = await tx.get(evRef);
-              if (evSnap.exists()) {
-                const ev = evSnap.data();
+              if (evSnap.exists) {
+                const ev = evSnap.data() as any;
                 const curSold = Math.max(0, (Number(ev.ticketsSold) || 0) - 1);
                 const curSeats = (Number(ev.seatsRemaining) || 0) + 1;
                 tx.update(evRef, {
@@ -852,10 +871,10 @@ async function handleAuthoritativeRefund(businessId: string, details: {
     } else if (type === "quote_payment" || notes?.requestId) {
       const requestId = notes?.requestId;
       if (requestId) {
-        const quoteRef = doc(serverDb, "businesses", businessId, "quote_requests", requestId);
-        const qSnap = await getDoc(quoteRef);
-        if (qSnap.exists()) {
-          await updateDoc(quoteRef, {
+        const quoteRef = adminDb.collection("businesses").doc(businessId).collection("quote_requests").doc(requestId);
+        const qSnap = await quoteRef.get();
+        if (qSnap.exists) {
+          await quoteRef.update({
             paymentStatus: "refunded",
             status: "refunded",
             refundedAt: Date.now(),
@@ -864,7 +883,7 @@ async function handleAuthoritativeRefund(businessId: string, details: {
           await createServerNotification(businessId, {
             type: "payment",
             title: "Quote Payment Refunded",
-            message: `Payment for quote #${qSnap.data().requestNumber || requestId} was refunded.`,
+            message: `Payment for quote #${(qSnap.data() as any)?.requestNumber || requestId} was refunded.`,
             link: "/dashboard/quotes",
             entityType: "quote",
             entityId: requestId,
@@ -875,10 +894,10 @@ async function handleAuthoritativeRefund(businessId: string, details: {
     } else if (type === "consultation" || notes?.bookingId) {
       const bookingId = notes?.bookingId;
       if (bookingId) {
-        const bRef = doc(serverDb, "businesses", businessId, "bookings", bookingId);
-        const bSnap = await getDoc(bRef);
-        if (bSnap.exists()) {
-          await updateDoc(bRef, {
+        const bRef = adminDb.collection("businesses").doc(businessId).collection("bookings").doc(bookingId);
+        const bSnap = await bRef.get();
+        if (bSnap.exists) {
+          await bRef.update({
             paymentStatus: "refunded",
             status: "cancelled",
             refundedAt: Date.now(),
@@ -889,19 +908,19 @@ async function handleAuthoritativeRefund(businessId: string, details: {
     } else {
       // General / Digital / Physical Order
       const localOrderId = notes?.localOrderId || rzpOrderId;
-      let orderRef = localOrderId ? doc(serverDb, "businesses", businessId, "orders", localOrderId) : null;
-      let orderSnap = orderRef ? await getDoc(orderRef) : null;
-      if (!orderSnap || !orderSnap.exists()) {
+      let orderRef = localOrderId ? adminDb.collection("businesses").doc(businessId).collection("orders").doc(localOrderId) : null;
+      let orderSnap: any = orderRef ? await orderRef.get() : null;
+      if (!orderSnap || !orderSnap.exists) {
         if (paymentId) {
-          const qSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "orders"), where("razorpayPaymentId", "==", paymentId), limit(1)));
+          const qSnap = await adminDb.collection("businesses").doc(businessId).collection("orders").where("razorpayPaymentId", "==", paymentId).limit(1).get();
           if (!qSnap.empty) {
             orderSnap = qSnap.docs[0];
-            orderRef = orderSnap.ref as any;
+            orderRef = orderSnap.ref;
           }
         }
       }
-      if (orderSnap && orderSnap.exists() && orderRef) {
-        await updateDoc(orderRef, {
+      if (orderSnap && orderSnap.exists && orderRef) {
+        await orderRef.update({
           paymentStatus: "refunded",
           status: "refunded",
           refundedAt: Date.now(),
@@ -910,7 +929,7 @@ async function handleAuthoritativeRefund(businessId: string, details: {
         await createServerNotification(businessId, {
           type: "payment",
           title: "Order Payment Refunded",
-          message: `Order #${orderSnap.data().orderNumber || orderSnap.id} payment was refunded.`,
+          message: `Order #${(orderSnap.data() as any)?.orderNumber || orderSnap.id} payment was refunded.`,
           link: "/dashboard/orders",
           entityType: "order",
           entityId: orderSnap.id,
@@ -1572,20 +1591,20 @@ app.post("/api/digital/free", downloadLimiter, async (req, res) => {
   }
 });
 
-// Helper to update order payment status in Firestore (Idempotent)
+// Helper to update order payment status in Firestore (Idempotent via Admin SDK)
 async function updateOrderPayment(businessId: string, orderId: string, paymentId: string, signature?: string) {
   try {
-    const orderRef = businessId 
-      ? doc(serverDb, "businesses", businessId, "orders", orderId)
-      : doc(serverDb, "orders", orderId);
-    
-    const snap = await getDoc(orderRef);
-    if (!snap.exists()) {
+    const orderRef = businessId
+      ? adminDb.collection("businesses").doc(businessId).collection("orders").doc(orderId)
+      : adminDb.collection("orders").doc(orderId);
+
+    const snap = await orderRef.get();
+    if (!snap.exists) {
       console.error(`[PAYMENT] Order ${orderId} not found for update.`);
       return false;
     }
 
-    const orderData = snap.data();
+    const orderData = snap.data() as any;
     if (orderData.paymentStatus === "paid") {
       return true; // Already processed
     }
@@ -1601,7 +1620,7 @@ async function updateOrderPayment(businessId: string, orderId: string, paymentId
       updates.status = "confirmed";
     }
 
-    await updateDoc(orderRef, updates);
+    await orderRef.update(updates);
     console.log(`[PAYMENT] Order ${orderId} marked as PAID via ${paymentId}`);
 
     if (businessId) {
@@ -1865,8 +1884,8 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
     const clientProvidedId = orderData.idempotencyKey || (typeof orderData.id === "string" ? orderData.id : null);
     if (clientProvidedId && typeof clientProvidedId === "string") {
       try {
-        const existingOrderSnap = await getDoc(doc(serverDb, "businesses", businessId, "orders", clientProvidedId));
-        if (existingOrderSnap.exists()) {
+        const existingOrderSnap = await adminDb.collection("businesses").doc(businessId).collection("orders").doc(clientProvidedId).get();
+        if (existingOrderSnap.exists) {
           console.log(`[Order Deduplication] Returning existing order for idempotencyKey: ${clientProvidedId}`);
           return res.json({ success: true, order: existingOrderSnap.data(), deduplicated: true });
         }
@@ -1904,16 +1923,17 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
       }
     }
 
+    const ordersCol = adminDb.collection("businesses").doc(businessId).collection("orders");
     const orderDocRef = clientProvidedId && /^[a-zA-Z0-9_\-]+$/.test(clientProvidedId)
-      ? doc(serverDb, "businesses", businessId, "orders", clientProvidedId)
-      : doc(collection(serverDb, "businesses", businessId, "orders"));
-    
+      ? ordersCol.doc(clientProvidedId)
+      : ordersCol.doc();
+
     const orderId = orderDocRef.id;
     const orderNumber = "ORD-" + orderId.slice(-6).toUpperCase();
     const now = Date.now();
 
-    // Execute Authoritative Stock & Pricing Transaction
-    const transactionalOrder = await runTransaction(serverDb, async (transaction) => {
+    // Execute Authoritative Stock & Pricing Transaction via Admin SDK
+    const transactionalOrder = await adminDb.runTransaction(async (transaction) => {
       // Phase 1: Read all authoritative catalog items in the transaction
       const itemReads: { rawItem: any; itemRef: any; itemData: any }[] = [];
 
@@ -1921,14 +1941,14 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
         if (!rawItem.itemId || typeof rawItem.itemId !== "string") {
           throw new Error("Invalid item structure in order payload.");
         }
-        const itemRef = doc(serverDb, "businesses", businessId, "catalog", rawItem.itemId);
+        const itemRef = adminDb.collection("businesses").doc(businessId).collection("catalog").doc(rawItem.itemId);
         const itemSnap = await transaction.get(itemRef);
 
-        if (!itemSnap.exists()) {
+        if (!itemSnap.exists) {
           // Check alternate 'catalogue' collection spelling
-          const altRef = doc(serverDb, "businesses", businessId, "catalogue", rawItem.itemId);
+          const altRef = adminDb.collection("businesses").doc(businessId).collection("catalogue").doc(rawItem.itemId);
           const altSnap = await transaction.get(altRef);
-          if (!altSnap.exists()) {
+          if (!altSnap.exists) {
             throw new Error(`Item ${rawItem.itemId} is not available in this business catalog.`);
           }
           itemReads.push({ rawItem, itemRef: altRef, itemData: altSnap.data() });
@@ -2103,11 +2123,11 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
         const cleanPhone = String(transactionalOrder.customerPhone).replace(/\D/g, "");
         if (cleanPhone) {
           const custId = "cust_" + cleanPhone;
-          const custRef = doc(serverDb, "businesses", businessId, "customers", custId);
-          const custSnap = await getDoc(custRef);
-          if (custSnap.exists()) {
-            const existing = custSnap.data();
-            await updateDoc(custRef, {
+          const custRef = adminDb.collection("businesses").doc(businessId).collection("customers").doc(custId);
+          const custSnap = await custRef.get();
+          if (custSnap.exists) {
+            const existing = custSnap.data() as any;
+            await custRef.update({
               name: transactionalOrder.customerName || existing.name,
               whatsapp: transactionalOrder.customerWhatsApp || existing.whatsapp || transactionalOrder.customerPhone,
               email: transactionalOrder.customerEmail || existing.email,
@@ -2117,7 +2137,7 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
               lastInteractionAt: now,
             });
           } else {
-            await setDoc(custRef, {
+            await custRef.set({
               id: custId,
               businessId,
               name: transactionalOrder.customerName,
@@ -3024,7 +3044,7 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
 
     // Verify authenticated user is the business owner or platform administrator
     const callerUid = req.user?.uid;
-    const isPlatformAdmin = req.user?.admin === true || req.user?.masterAdmin === true;
+    const isPlatformAdmin = await isDecodedAdminUser(req.user);
 
     const bizDoc = await getDoc(doc(serverDb, "businesses", businessId));
     if (!bizDoc.exists()) {
@@ -3035,14 +3055,14 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
       return res.status(403).json({ success: false, error: "Unauthorized: Only the verified business owner can initiate refunds." });
     }
 
-    // Resolve authoritative ticket record from business subcollections
-    let ticketDocRef = doc(serverDb, "businesses", businessId, "tickets", ticketId);
-    let ticketSnap = await getDoc(ticketDocRef);
-    if (!ticketSnap.exists()) {
-      ticketDocRef = doc(serverDb, "businesses", businessId, "event_tickets", ticketId);
-      ticketSnap = await getDoc(ticketDocRef);
+    // Resolve authoritative ticket record from business subcollections via Admin SDK
+    let ticketDocRef = adminDb.collection("businesses").doc(businessId).collection("tickets").doc(ticketId);
+    let ticketSnap = await ticketDocRef.get();
+    if (!ticketSnap.exists) {
+      ticketDocRef = adminDb.collection("businesses").doc(businessId).collection("event_tickets").doc(ticketId);
+      ticketSnap = await ticketDocRef.get();
     }
-    if (!ticketSnap.exists()) {
+    if (!ticketSnap.exists) {
       return res.status(404).json({ success: false, error: "Ticket record not found in business." });
     }
 
@@ -3103,7 +3123,7 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
 
       const lower = rzpDesc.toLowerCase();
       if (lower.includes("already refunded") || lower.includes("fully refunded") || lower.includes("has already been refunded")) {
-        await updateDoc(ticketDocRef, {
+        await ticketDocRef.update({
           paymentStatus: "refunded",
           refundStatus: "refunded",
           updatedAt: Date.now(),
@@ -3123,14 +3143,14 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
       });
     }
 
-    // Authoritative State Transition in Firestore via Atomic Transaction
+    // Authoritative State Transition in Firestore via Atomic Admin Transaction
     const now = Date.now();
     const eventId = ticketData.eventId;
-    const eventDocRef = eventId ? doc(serverDb, "businesses", businessId, "events", eventId) : null;
+    const eventDocRef = eventId ? adminDb.collection("businesses").doc(businessId).collection("events").doc(eventId) : null;
 
-    await runTransaction(serverDb, async (transaction) => {
+    await adminDb.runTransaction(async (transaction) => {
       // 1. Read event state if associated
-      let eventSnap = null;
+      let eventSnap: any = null;
       if (eventDocRef) {
         eventSnap = await transaction.get(eventDocRef);
       }
@@ -3147,7 +3167,7 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
       });
 
       // 3. Atomically adjust event seats and capacity
-      if (eventSnap && eventSnap.exists()) {
+      if (eventSnap && eventSnap.exists) {
         const eventData = eventSnap.data() as any;
         const currentSold = Number(eventData.ticketsSold) || 0;
         const capacity = Number(eventData.capacity) || 0;
@@ -3227,12 +3247,12 @@ app.get("/api/orders/track", trackLimiter, async (req, res) => {
       return res.status(400).json({ error: "Missing required businessId or orderId query parameters." });
     }
 
-    const orderSnap = await getDoc(doc(serverDb, "businesses", businessId, "orders", orderId));
-    if (!orderSnap.exists()) {
+    const orderSnap = await adminDb.collection("businesses").doc(businessId).collection("orders").doc(orderId).get();
+    if (!orderSnap.exists) {
       return res.status(404).json({ error: "Order not found." });
     }
 
-    const data = orderSnap.data();
+    const data = orderSnap.data() as any;
 
     // Verify phone match or customer authorization
     const authHeader = req.headers.authorization;
@@ -3331,7 +3351,7 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
         const idToken = authHeader.split("Bearer ")[1];
         const decoded = await getAuth().verifyIdToken(idToken);
         authUid = decoded.uid;
-        isPlatformAdmin = decoded.admin === true || decoded.masterAdmin === true;
+        isPlatformAdmin = await isDecodedAdminUser(decoded);
       } catch {}
     }
 
@@ -3363,7 +3383,7 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
 
     const rawNotifId = idempotencyKey || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const notifId = String(rawNotifId).replace(/[^a-zA-Z0-9_\-:.]/g, "_").slice(0, 150);
-    const notifRef = doc(serverDb, "businesses", businessId, "notifications", notifId);
+    const notifRef = adminDb.collection("businesses").doc(businessId).collection("notifications").doc(notifId);
 
     const notifData: Record<string, any> = {
       id: notifId,
@@ -3381,9 +3401,9 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
     if (entityId) notifData.entityId = String(entityId).slice(0, 100);
 
     try {
-      await setDoc(notifRef, notifData);
+      await notifRef.set(notifData, { merge: false });
     } catch (writeErr: any) {
-      if (idempotencyKey && (writeErr?.code === "permission-denied" || String(writeErr?.message || "").includes("Missing or insufficient permissions"))) {
+      if (idempotencyKey && (writeErr?.code === 6 || writeErr?.code === "already-exists")) {
         return res.json({ success: true, notification: notifData, deduplicated: true });
       }
       throw writeErr;
@@ -3408,7 +3428,7 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
       return res.status(400).json({ error: "Missing required business profile details." });
     }
 
-    const isPlatformAdmin = req.user?.admin === true || req.user?.masterAdmin === true;
+    const isPlatformAdmin = await isDecodedAdminUser(req.user);
 
     // Prevent privilege escalation on creation
     const requestedPlan = business.subscriptionPlan;
@@ -3421,6 +3441,7 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
       ...business,
       id: businessId,
       ownerId: authenticatedUid, // Strictly derived from verified auth token
+      ownerEmail: business.ownerEmail || req.user?.email || business.email,
       subscriptionPlan: safePlan,
       subscriptionStatus: safeStatus,
       isVerified: isPlatformAdmin ? Boolean(business.isVerified) : false,
@@ -3438,7 +3459,7 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
   }
 });
 
-// 13. Authoritative Fetch of User's Businesses by Owner ID (Protected against Cross-Tenant IDOR)
+// 13. Authoritative Fetch of User's Businesses by Owner ID / Email / Admin (Protected against Cross-Tenant IDOR)
 app.get("/api/businesses/owner/:ownerId", verifyAuth, async (req: any, res: express.Response) => {
   try {
     const { ownerId } = req.params;
@@ -3447,7 +3468,8 @@ app.get("/api/businesses/owner/:ownerId", verifyAuth, async (req: any, res: expr
     }
 
     const callerUid = req.user?.uid;
-    const isPlatformAdmin = req.user?.admin === true || req.user?.masterAdmin === true;
+    const callerEmail = typeof req.user?.email === "string" ? req.user.email.trim() : "";
+    const isPlatformAdmin = await isDecodedAdminUser(req.user);
 
     // Security Invariant: Caller can ONLY fetch their own businesses unless they are platform admin
     if (callerUid !== ownerId && !isPlatformAdmin) {
@@ -3455,13 +3477,36 @@ app.get("/api/businesses/owner/:ownerId", verifyAuth, async (req: any, res: expr
     }
 
     try {
-      const q = query(collection(serverDb, "businesses"), where("ownerId", "==", ownerId));
-      const snap = await getDocs(q);
-      const businesses = snap.docs
-        .map((d) => ({ ...d.data(), id: d.id }))
-        .filter((b: any) => b.status !== "deleted")
-        .sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+      const foundMap = new Map<string, any>();
+      const queries = [
+        getDocs(query(collection(serverDb, "businesses"), where("ownerId", "==", ownerId))),
+      ];
+      if (callerEmail) {
+        queries.push(
+          getDocs(query(collection(serverDb, "businesses"), where("email", "==", callerEmail))),
+          getDocs(query(collection(serverDb, "businesses"), where("email", "==", callerEmail.toLowerCase()))),
+          getDocs(query(collection(serverDb, "businesses"), where("ownerEmail", "==", callerEmail))),
+          getDocs(query(collection(serverDb, "businesses"), where("ownerEmail", "==", callerEmail.toLowerCase()))),
+          getDocs(query(collection(serverDb, "businesses"), where("ownerId", "==", callerEmail.toLowerCase()))),
+        );
+      }
+      if (isPlatformAdmin) {
+        queries.push(getDocs(query(collection(serverDb, "businesses"), limit(100))));
+      }
 
+      const snaps = await Promise.allSettled(queries);
+      for (const resSnap of snaps) {
+        if (resSnap.status === "fulfilled") {
+          for (const d of resSnap.value.docs) {
+            const data = { ...d.data(), id: d.id } as any;
+            if (data.status !== "deleted" && !foundMap.has(d.id)) {
+              foundMap.set(d.id, data);
+            }
+          }
+        }
+      }
+
+      const businesses = Array.from(foundMap.values()).sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
       return res.json({ success: true, businesses });
     } catch (dbErr: any) {
       console.warn("[Backend] query notice for owner businesses:", dbErr?.message);

@@ -130,7 +130,7 @@ export function buildDefaultCounterHubSettings(
       url: '',
     },
     whatsappChat: {
-      enabled: Boolean(defaultPhone),
+      enabled: isValid10DigitPhone(defaultPhone),
       label: 'Chat on WhatsApp',
       phone: defaultPhone,
       defaultMessage: business?.name

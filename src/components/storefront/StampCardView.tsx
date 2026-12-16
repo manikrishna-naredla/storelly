@@ -65,9 +65,11 @@ export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
         const { settings: loaded, exists } = await getStampCardSettings(business.id);
         if (!active) return;
         const effectiveSettings =
-          !exists && business.modules?.stamp_card === true
-            ? { ...loaded, isEnabled: true }
-            : loaded;
+          business.modules?.stamp_card === false
+            ? { ...loaded, isEnabled: false }
+            : !exists
+              ? { ...loaded, isEnabled: true }
+              : loaded;
         setSettings(effectiveSettings);
 
         const stored = getStoredStampCustomer(business.id);

@@ -606,5 +606,139 @@ service cloud.firestore {
       );
       allow update, delete: if isAdmin();
     }
+
+    // =========================================================================
+    // Legacy Stories App Top-Level Collections
+    // =========================================================================
+    match /stories/{storyId} {
+      allow read: if true;
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.authorId == request.auth.uid ||
+        request.resource.data.ownerId == request.auth.uid
+      );
+      allow update, delete: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.authorId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid
+      );
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.customerId == request.auth.uid ||
+        !('userId' in request.resource.data)
+      );
+      allow update, delete: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.customerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /paymentLogs/{logId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+      allow write: if isAdmin();
+    }
+
+    match /subscriptions/{subId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+      allow write: if isAdmin();
+    }
+
+    match /transactions/{txId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+      allow write: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.customerId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.customerId == request.auth.uid ||
+        ('businessId' in request.resource.data && isValidClientOrderCreate(request.resource.data.businessId))
+      );
+      allow update, delete: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
+      );
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid
+      );
+    }
+
+    match /reports/{reportId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.reporterId == request.auth.uid
+      );
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.reporterId == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /analytics/{docId} {
+      allow read: if isAdmin() || (
+        isSignedIn() &&
+        'businessId' in resource.data &&
+        isBusinessOwner(resource.data.businessId)
+      );
+      allow write: if isAdmin();
+    }
   }
 }

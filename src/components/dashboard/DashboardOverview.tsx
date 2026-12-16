@@ -508,7 +508,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Bio Link Card */}
-            {isCreatorModuleEnabled(business, 'universal_bio_link') && (
+            {isCreatorModuleEnabled(business, 'universal_links') && (
               <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[var(--t3)] uppercase tracking-wider">Bio Link</span>

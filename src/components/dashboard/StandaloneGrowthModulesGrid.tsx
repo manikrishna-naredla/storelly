@@ -27,6 +27,10 @@ import {
   getCounterHubSettings,
   saveCounterHubSettings,
 } from '../../services/counterModulesService';
+import {
+  isValid10DigitPhone,
+  normalizeIndianPhone,
+} from '../../services/growthModulesService';
 import { ModuleQrModal } from '../common/ModuleQrModal';
 import { DashboardTab } from './Sidebar';
 
@@ -162,10 +166,18 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
         );
       } else if (key === 'counter_hub') {
         const currentRes = await getCounterHubSettings(business.id, business).catch(() => null);
+        const baseHub = currentRes?.settings || buildDefaultCounterHubSettings(business);
+        const cleanWaPhone = normalizeIndianPhone(baseHub.whatsappChat?.phone || '');
+        const safeWhatsappChat = {
+          ...baseHub.whatsappChat,
+          phone: cleanWaPhone,
+          enabled: Boolean(baseHub.whatsappChat?.enabled) && isValid10DigitPhone(cleanWaPhone),
+        };
         await saveCounterHubSettings(
           business.id,
           {
-            ...(currentRes?.settings || buildDefaultCounterHubSettings(business)),
+            ...baseHub,
+            whatsappChat: safeWhatsappChat,
             isEnabled: nextEnabled,
           },
           business

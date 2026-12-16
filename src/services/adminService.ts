@@ -39,6 +39,7 @@ import {
 export const AUTHORIZED_ADMIN_EMAILS = [
   'localride369@gmail.com',
   'maninaredla218@gmail.com',
+  'nani@storelly.in',
   'admin@storelly.com',
   'superadmin@storelly.com',
 ];
@@ -239,66 +240,74 @@ export async function adminDeleteBusiness(businessId: string): Promise<void> {
 }
 
 // Fetch all platform orders across all businesses
-export async function adminGetAllOrders(): Promise<{ order: Order; businessName: string }[]> {
-  const businesses = await adminGetAllBusinesses();
+export async function adminGetAllOrders(preloadedBusinesses?: BusinessProfile[]): Promise<{ order: Order; businessName: string }[]> {
+  const businesses = preloadedBusinesses || (await adminGetAllBusinesses());
   const allOrders: { order: Order; businessName: string }[] = [];
 
-  for (const biz of businesses) {
-    try {
-      const snap = await getDocs(collection(db, 'businesses', biz.id, 'orders'));
-      snap.docs.forEach((d) => {
-        allOrders.push({ order: d.data() as Order, businessName: biz.name });
-      });
-    } catch {}
-  }
+  await Promise.all(
+    businesses.map(async (biz) => {
+      try {
+        const snap = await getDocs(collection(db, 'businesses', biz.id, 'orders'));
+        snap.docs.forEach((d) => {
+          allOrders.push({ order: d.data() as Order, businessName: biz.name });
+        });
+      } catch {}
+    })
+  );
   return allOrders;
 }
 
 // Fetch all platform bookings
-export async function adminGetAllBookings(): Promise<{ booking: Booking; businessName: string }[]> {
-  const businesses = await adminGetAllBusinesses();
+export async function adminGetAllBookings(preloadedBusinesses?: BusinessProfile[]): Promise<{ booking: Booking; businessName: string }[]> {
+  const businesses = preloadedBusinesses || (await adminGetAllBusinesses());
   const allBookings: { booking: Booking; businessName: string }[] = [];
 
-  for (const biz of businesses) {
-    try {
-      const snap = await getDocs(collection(db, 'businesses', biz.id, 'bookings'));
-      snap.docs.forEach((d) => {
-        allBookings.push({ booking: d.data() as Booking, businessName: biz.name });
-      });
-    } catch {}
-  }
+  await Promise.all(
+    businesses.map(async (biz) => {
+      try {
+        const snap = await getDocs(collection(db, 'businesses', biz.id, 'bookings'));
+        snap.docs.forEach((d) => {
+          allBookings.push({ booking: d.data() as Booking, businessName: biz.name });
+        });
+      } catch {}
+    })
+  );
   return allBookings;
 }
 
 // Fetch all platform reviews
-export async function adminGetAllReviews(): Promise<{ review: Review; businessName: string }[]> {
-  const businesses = await adminGetAllBusinesses();
+export async function adminGetAllReviews(preloadedBusinesses?: BusinessProfile[]): Promise<{ review: Review; businessName: string }[]> {
+  const businesses = preloadedBusinesses || (await adminGetAllBusinesses());
   const allReviews: { review: Review; businessName: string }[] = [];
 
-  for (const biz of businesses) {
-    try {
-      const snap = await getDocs(collection(db, 'businesses', biz.id, 'reviews'));
-      snap.docs.forEach((d) => {
-        allReviews.push({ review: d.data() as Review, businessName: biz.name });
-      });
-    } catch {}
-  }
+  await Promise.all(
+    businesses.map(async (biz) => {
+      try {
+        const snap = await getDocs(collection(db, 'businesses', biz.id, 'reviews'));
+        snap.docs.forEach((d) => {
+          allReviews.push({ review: d.data() as Review, businessName: biz.name });
+        });
+      } catch {}
+    })
+  );
   return allReviews;
 }
 
 // Fetch all platform customers
-export async function adminGetAllCustomers(): Promise<{ customer: Customer; businessName: string }[]> {
-  const businesses = await adminGetAllBusinesses();
+export async function adminGetAllCustomers(preloadedBusinesses?: BusinessProfile[]): Promise<{ customer: Customer; businessName: string }[]> {
+  const businesses = preloadedBusinesses || (await adminGetAllBusinesses());
   const allCustomers: { customer: Customer; businessName: string }[] = [];
 
-  for (const biz of businesses) {
-    try {
-      const snap = await getDocs(collection(db, 'businesses', biz.id, 'customers'));
-      snap.docs.forEach((d) => {
-        allCustomers.push({ customer: d.data() as Customer, businessName: biz.name });
-      });
-    } catch {}
-  }
+  await Promise.all(
+    businesses.map(async (biz) => {
+      try {
+        const snap = await getDocs(collection(db, 'businesses', biz.id, 'customers'));
+        snap.docs.forEach((d) => {
+          allCustomers.push({ customer: d.data() as Customer, businessName: biz.name });
+        });
+      } catch {}
+    })
+  );
   return allCustomers;
 }
 

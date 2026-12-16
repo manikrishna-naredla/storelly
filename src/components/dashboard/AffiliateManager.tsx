@@ -836,7 +836,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
           isOpen={true}
           onClose={() => setIsQrModalOpen(false)}
           title="Affiliate & Recommendations QR"
-          publicUrl={publicUrl}
+          url={publicUrl}
           businessName={business.name}
         />
       )}

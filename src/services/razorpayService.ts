@@ -123,8 +123,7 @@ export async function initiateRazorpaySubscription(
   const config = await getRazorpayConfig();
 
   if (!config.isEnabled) {
-    alert("Razorpay payments are currently disabled by the Super Admin.");
-    if (onFailure) onFailure(new Error("Gateway disabled"));
+    if (onFailure) onFailure(new Error("Razorpay payments are currently disabled by the Super Admin."));
     return;
   }
 

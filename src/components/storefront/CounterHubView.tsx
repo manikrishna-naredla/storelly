@@ -58,13 +58,17 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
           ]);
         if (!active) return;
         const effectiveHub =
-          !hubExists && business.modules?.counter_hub === true
-            ? { ...hubSettings, isEnabled: true }
-            : hubSettings;
+          business.modules?.counter_hub === false
+            ? { ...hubSettings, isEnabled: false }
+            : !hubExists
+              ? { ...hubSettings, isEnabled: true }
+              : hubSettings;
         const effectiveStamp =
-          stampSettings && !stampExists && business.modules?.stamp_card === true
-            ? { ...stampSettings, isEnabled: true }
-            : stampSettings;
+          stampSettings && business.modules?.stamp_card === false
+            ? { ...stampSettings, isEnabled: false }
+            : stampSettings && !stampExists
+              ? { ...stampSettings, isEnabled: true }
+              : stampSettings;
         setHub(effectiveHub);
         setOffers(loadedOffers.filter((o) => o.isActive !== false));
         setStampCard(effectiveStamp || null);

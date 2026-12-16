@@ -81,9 +81,11 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
         const res = await getCounterHubSettings(business.id, business);
         if (!active) return;
         const resolved =
-          !res.exists && business.modules?.counter_hub === true
-            ? { ...res.settings, isEnabled: true }
-            : res.settings;
+          business.modules?.counter_hub === false
+            ? { ...res.settings, isEnabled: false }
+            : !res.exists
+              ? { ...res.settings, isEnabled: true }
+              : res.settings;
         setSettings(resolved);
         setHasSavedDoc(res.exists);
       } catch (err) {

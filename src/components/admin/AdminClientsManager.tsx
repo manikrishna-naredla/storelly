@@ -28,6 +28,7 @@ import {
   adminResetHappyClientsToDefaults,
   DEFAULT_HAPPY_CLIENTS,
 } from '../../services/adminService';
+import { ConfirmActionModal } from '../common/ConfirmActionModal';
 
 interface AdminClientsManagerProps {
   onNotify?: (message: string, type?: 'success' | 'info' | 'error') => void;
@@ -53,6 +54,9 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
+  const [deleteTarget, setDeleteTarget] = useState<PlatformClientBrand | null>(null);
+  const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
+  const [isConfirmLoading, setIsConfirmLoading] = useState<boolean>(false);
 
   const [form, setForm] = useState<PlatformClientBrand>({
     id: '',
@@ -139,17 +143,25 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (client: PlatformClientBrand) => {
+  const handleDelete = (client: PlatformClientBrand) => {
     if (clients.length <= 1) {
       notify('You must keep at least 1 client brand in the carousel.', 'error');
       return;
     }
-    const confirmed = window.confirm(`Remove "${client.name}" from Happy Clients carousel?`);
-    if (!confirmed) return;
+    setDeleteTarget(client);
+  };
 
-    await adminDeleteHappyClient(client.id);
-    notify(`Client brand "${client.name}" deleted from system_settings.`);
-    loadData();
+  const confirmDeleteClient = async () => {
+    if (!deleteTarget) return;
+    setIsConfirmLoading(true);
+    try {
+      await adminDeleteHappyClient(deleteTarget.id);
+      notify(`Client brand "${deleteTarget.name}" deleted from system_settings.`);
+      setDeleteTarget(null);
+      loadData();
+    } finally {
+      setIsConfirmLoading(false);
+    }
   };
 
   const handleToggleActive = async (client: PlatformClientBrand) => {
@@ -197,15 +209,20 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
     }
   };
 
-  const handleResetDefaults = async () => {
-    const confirmed = window.confirm(
-      'Reset all Happy Clients & Brands to the official Storelly curated list?'
-    );
-    if (!confirmed) return;
+  const handleResetDefaults = () => {
+    setShowResetConfirm(true);
+  };
 
-    const list = await adminResetHappyClientsToDefaults();
-    setClients(list);
-    notify('Happy clients carousel reset to default verified brands.');
+  const confirmResetDefaults = async () => {
+    setIsConfirmLoading(true);
+    try {
+      const list = await adminResetHappyClientsToDefaults();
+      setClients(list);
+      setShowResetConfirm(false);
+      notify('Happy clients carousel reset to default verified brands.');
+    } finally {
+      setIsConfirmLoading(false);
+    }
   };
 
   if (isLoading) {
@@ -572,6 +589,28 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
           </div>
         </div>
       )}
+
+      <ConfirmActionModal
+        isOpen={Boolean(deleteTarget)}
+        title="Remove Client Brand?"
+        message={deleteTarget ? `Remove "${deleteTarget.name}" from the Happy Clients carousel?` : ''}
+        confirmText="Remove Brand"
+        isDestructive={true}
+        isLoading={isConfirmLoading}
+        onConfirm={confirmDeleteClient}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmActionModal
+        isOpen={showResetConfirm}
+        title="Reset Happy Clients?"
+        message="Reset all Happy Clients & Brands to the official Storelly curated list?"
+        confirmText="Reset to Defaults"
+        isDestructive={false}
+        isLoading={isConfirmLoading}
+        onConfirm={confirmResetDefaults}
+        onCancel={() => setShowResetConfirm(false)}
+      />
     </div>
   );
 };

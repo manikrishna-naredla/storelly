@@ -42,6 +42,7 @@ import {
   initiateRazorpaySubscription,
   DEFAULT_RAZORPAY_CONFIG,
 } from '../../services/razorpayService';
+import { ConfirmActionModal } from '../common/ConfirmActionModal';
 
 interface AdminPricingManagerProps {
   onNotify?: (message: string, type?: 'success' | 'info' | 'error') => void;
@@ -57,6 +58,9 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
   // Plan Edit/Create Modal State
   const [isPlanModalOpen, setIsPlanModalOpen] = useState<boolean>(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [deletePlanTarget, setDeletePlanTarget] = useState<PlatformPricingPlan | null>(null);
+  const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
+  const [isConfirmLoading, setIsConfirmLoading] = useState<boolean>(false);
   const [planForm, setPlanForm] = useState<PlatformPricingPlan>({
     id: '',
     name: '',
@@ -210,17 +214,25 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
   };
 
   // Delete Plan
-  const handleDeletePlan = async (plan: PlatformPricingPlan) => {
+  const handleDeletePlan = (plan: PlatformPricingPlan) => {
     if (plans.length <= 1) {
       notify('You must keep at least 1 pricing plan on the platform.', 'error');
       return;
     }
-    const confirmed = window.confirm(`Are you sure you want to permanently delete the "${plan.name}" plan?`);
-    if (!confirmed) return;
+    setDeletePlanTarget(plan);
+  };
 
-    await adminDeletePricingPlan(plan.id);
-    notify(`Plan "${plan.name}" removed from global system_settings.`);
-    loadData();
+  const confirmDeletePlanAction = async () => {
+    if (!deletePlanTarget) return;
+    setIsConfirmLoading(true);
+    try {
+      await adminDeletePricingPlan(deletePlanTarget.id);
+      notify(`Plan "${deletePlanTarget.name}" removed from global system_settings.`);
+      setDeletePlanTarget(null);
+      loadData();
+    } finally {
+      setIsConfirmLoading(false);
+    }
   };
 
   // Reorder Plans (Move Up/Down)
@@ -354,17 +366,22 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
   };
 
   // Reset to Defaults
-  const handleResetToOfficialDefaults = async () => {
-    const isConfirm = window.confirm(
-      'Reset all pricing tiers and landing page CMS copy to the official Storelly defaults (FREE ₹0 & PRO ₹199)?'
-    );
-    if (!isConfirm) return;
+  const handleResetToOfficialDefaults = () => {
+    setShowResetConfirm(true);
+  };
 
-    const result = await adminResetPricingToDefaults();
-    setPlans(result.plans);
-    setCms(result.cms);
-    setCmsForm(result.cms);
-    notify('Reset completed! Default Free & Pro plans restored in system_settings.');
+  const confirmResetPricingAction = async () => {
+    setIsConfirmLoading(true);
+    try {
+      const result = await adminResetPricingToDefaults();
+      setPlans(result.plans);
+      setCms(result.cms);
+      setCmsForm(result.cms);
+      setShowResetConfirm(false);
+      notify('Reset completed! Default Free & Pro plans restored in system_settings.');
+    } finally {
+      setIsConfirmLoading(false);
+    }
   };
 
   if (isLoading) {
@@ -1442,6 +1459,32 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
           </div>
         </div>
       )}
+
+      <ConfirmActionModal
+        isOpen={Boolean(deletePlanTarget)}
+        title="Delete Pricing Plan?"
+        message={
+          deletePlanTarget
+            ? `Are you sure you want to permanently delete the "${deletePlanTarget.name}" plan?`
+            : ''
+        }
+        confirmText="Delete Plan"
+        isDestructive={true}
+        isLoading={isConfirmLoading}
+        onConfirm={confirmDeletePlanAction}
+        onCancel={() => setDeletePlanTarget(null)}
+      />
+
+      <ConfirmActionModal
+        isOpen={showResetConfirm}
+        title="Reset Pricing Tiers?"
+        message="Reset all pricing tiers and landing page CMS copy to the official Storelly defaults (FREE ₹0 & PRO ₹199)?"
+        confirmText="Reset Defaults"
+        isDestructive={false}
+        isLoading={isConfirmLoading}
+        onConfirm={confirmResetPricingAction}
+        onCancel={() => setShowResetConfirm(false)}
+      />
     </div>
   );
 };

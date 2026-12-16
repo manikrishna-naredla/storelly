@@ -91,9 +91,11 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
         listStampMembers(business.id),
       ]);
       const resolvedSettings =
-        !exists && business.modules?.stamp_card === true
-          ? { ...loadedSettings, isEnabled: true }
-          : loadedSettings;
+        business.modules?.stamp_card === false
+          ? { ...loadedSettings, isEnabled: false }
+          : !exists
+            ? { ...loadedSettings, isEnabled: true }
+            : loadedSettings;
       setSettings(resolvedSettings);
       setMembers(loadedMembers);
     } catch (err) {
