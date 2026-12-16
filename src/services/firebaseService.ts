@@ -18,6 +18,13 @@ import {
 import { db, auth } from '../config/firebase';
 import { firestoreSyncManager } from './firestoreSyncService';
 import { deleteImageFromStorage, uploadToCloudinary } from './cloudinary';
+import {
+  cachedFirestoreRead,
+  invalidateReadCache,
+  isFirestoreQuotaError,
+  isQuotaCooldownActive,
+  markQuotaExceeded,
+} from '../utils/firestoreQuotaGuard';
 
 export enum OperationType {
   CREATE = 'create',
@@ -304,19 +311,45 @@ const BLOCKED_SLUGS = new Set([
   'sitemap.xml'
 ]);
 
+function syncBusinessesToServerCache(businesses: BusinessProfile[]) {
+  if (typeof window === 'undefined' || !businesses || businesses.length === 0) return;
+  const payload = businesses.filter((b) => b && b.status !== 'deleted').slice(0, 25);
+  if (payload.length === 0) return;
+
+  (async () => {
+    try {
+      const token = auth.currentUser ? await auth.currentUser.getIdToken().catch(() => '') : '';
+      await fetch('/api/public/business-cache', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ businesses: payload }),
+      });
+    } catch {
+      // Non-blocking background sync
+    }
+  })();
+}
+
 export async function isSlugBlocked(slug: string): Promise<boolean> {
   if (!slug) return true;
-  const clean = slug.trim().toLowerCase();
-  if (BLOCKED_SLUGS.has(clean)) return true;
+  const clean = slug.trim().toLowerCase().replace(/^@/, '');
+  if (!clean || BLOCKED_SLUGS.has(clean)) return true;
+  if (isQuotaCooldownActive()) return false;
 
-  try {
-    const docRef = doc(db, 'blocked_slugs', clean);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) return true;
-  } catch (e) {
-    // ignore
-  }
-  return false;
+  return cachedFirestoreRead<boolean>({
+    cacheKey: `blocked_slug:${clean}`,
+    ttlMs: 5 * 60 * 1000,
+    defaultValue: false,
+    context: 'isSlugBlocked',
+    fetcher: async () => {
+      const docRef = doc(db, 'blocked_slugs', clean);
+      const snap = await getDoc(docRef);
+      return snap.exists();
+    },
+  });
 }
 
 export async function incrementShareCount(businessId: string): Promise<void> {
@@ -360,8 +393,9 @@ export async function createBusiness(
     updatedAt: now,
   };
 
-  // Cache locally for UI persistence, but Firestore is the authority
+  // Cache locally and warm server public cache for immediate public URL availability
   saveLocalBusiness(business);
+  syncBusinessesToServerCache([business]);
 
   try {
     const sanitized = sanitizeForFirestore(business);
@@ -392,6 +426,7 @@ export async function createBusiness(
         const payload = await res.json();
         if (payload.business) {
           saveLocalBusiness(payload.business);
+          syncBusinessesToServerCache([payload.business]);
           return payload.business;
         }
       }
@@ -446,15 +481,80 @@ export async function forceSyncLocalToFirestore() {
   }
 }
 
-export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfile | null> {
-  if (!rawSlug) return null;
-  if (await isSlugBlocked(rawSlug)) {
+const slugMemoryCache = new Map<string, { business: BusinessProfile; expiresAt: number }>();
+
+function cacheSlugInMemory(biz: BusinessProfile, requestedSlug?: string) {
+  const expiresAt = Date.now() + 60_000;
+  const keys = new Set<string>();
+  if (requestedSlug) keys.add(requestedSlug.trim().toLowerCase().replace(/^@/, ''));
+  if (biz.slug) keys.add(biz.slug.trim().toLowerCase());
+  if (biz.username) keys.add(biz.username.trim().toLowerCase().replace(/^@/, ''));
+  if (biz.id) keys.add(biz.id.trim().toLowerCase());
+  for (const k of keys) {
+    if (k) slugMemoryCache.set(k, { business: biz, expiresAt });
+  }
+}
+
+export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<{
+  business: BusinessProfile | null;
+  quotaExceeded: boolean;
+  blocked: boolean;
+}> {
+  if (!rawSlug) return { business: null, quotaExceeded: false, blocked: false };
+  const slug = rawSlug.trim().replace(/^@/, '');
+  const lowerSlug = slug.toLowerCase();
+  if (!slug) return { business: null, quotaExceeded: false, blocked: false };
+
+  if (await isSlugBlocked(slug)) {
     console.warn('Blocked slug access attempt:', rawSlug);
-    return null;
+    return { business: null, quotaExceeded: false, blocked: true };
   }
 
-  const slug = rawSlug.trim();
-  const lowerSlug = slug.toLowerCase();
+  // 0. Fast in-memory hit
+  const mem = slugMemoryCache.get(lowerSlug);
+  if (mem && Date.now() < mem.expiresAt && mem.business.status !== 'deleted') {
+    return { business: mem.business, quotaExceeded: false, blocked: false };
+  }
+
+  const findLocalMatch = (): BusinessProfile | null => {
+    const localList = getLocalBusinesses();
+    const match = localList.find(
+      (b) =>
+        (b.slug?.toLowerCase() === lowerSlug ||
+          b.username?.toLowerCase().replace(/^@/, '') === lowerSlug ||
+          b.id === slug) &&
+        b.status !== 'deleted'
+    );
+    return match || null;
+  };
+
+  // If quota cooldown is active, check local cache first and then Express server cache
+  if (isQuotaCooldownActive()) {
+    const localCached = findLocalMatch();
+    if (localCached) {
+      cacheSlugInMemory(localCached, slug);
+      return { business: localCached, quotaExceeded: false, blocked: false };
+    }
+    try {
+      const resp = await fetch(`/api/public/business/${encodeURIComponent(slug)}`);
+      if (resp.ok) {
+        const payload = await resp.json();
+        if (payload?.found && payload.business && payload.business.status !== 'deleted') {
+          saveLocalBusiness(payload.business);
+          cacheSlugInMemory(payload.business, slug);
+          return { business: payload.business, quotaExceeded: false, blocked: false };
+        }
+        if (payload?.quotaExceeded) {
+          return { business: null, quotaExceeded: true, blocked: false };
+        }
+      }
+    } catch {
+      // Ignore network error
+    }
+    return { business: null, quotaExceeded: true, blocked: false };
+  }
+
+  let quotaHit = false;
 
   // 1. Try exact slug in Firestore (Authority)
   try {
@@ -464,17 +564,23 @@ export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfil
       const data = { ...snap.docs[0].data(), id: snap.docs[0].id } as BusinessProfile;
       if (data.status === 'deleted') {
         removeLocalBusiness(data.id);
-        return null;
+        return { business: null, quotaExceeded: false, blocked: false };
       }
       saveLocalBusiness(data);
-      return data;
+      cacheSlugInMemory(data, slug);
+      return { business: data, quotaExceeded: false, blocked: false };
     }
   } catch (err) {
-    console.warn('Firestore slug lookup (exact) warning:', err);
+    if (isFirestoreQuotaError(err)) {
+      quotaHit = true;
+      markQuotaExceeded('getBusinessBySlug');
+    } else {
+      console.warn('Firestore slug lookup (exact) warning:', err);
+    }
   }
 
   // 2. Try lowercase slug in Firestore if different
-  if (slug !== lowerSlug) {
+  if (!quotaHit && slug !== lowerSlug) {
     try {
       const qLower = query(collection(db, 'businesses'), where('slug', '==', lowerSlug), limit(1));
       const snapLower = await getDocs(qLower);
@@ -482,77 +588,132 @@ export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfil
         const data = { ...snapLower.docs[0].data(), id: snapLower.docs[0].id } as BusinessProfile;
         if (data.status === 'deleted') {
           removeLocalBusiness(data.id);
-          return null;
+          return { business: null, quotaExceeded: false, blocked: false };
         }
         saveLocalBusiness(data);
-        return data;
+        cacheSlugInMemory(data, slug);
+        return { business: data, quotaExceeded: false, blocked: false };
       }
     } catch (err) {
-      console.warn('Firestore slug lookup (lower) warning:', err);
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('getBusinessBySlug');
+      } else {
+        console.warn('Firestore slug lookup (lower) warning:', err);
+      }
     }
   }
 
   // 3. Try matching by username field (Creators often use handle as username)
-  try {
-    const qUser = query(collection(db, 'businesses'), where('username', '==', lowerSlug), limit(1));
-    const snapUser = await getDocs(qUser);
-    if (!snapUser.empty) {
-      const data = { ...snapUser.docs[0].data(), id: snapUser.docs[0].id } as BusinessProfile;
-      if (data.status === 'deleted') {
-        removeLocalBusiness(data.id);
-        return null;
+  if (!quotaHit) {
+    try {
+      const qUser = query(collection(db, 'businesses'), where('username', '==', lowerSlug), limit(1));
+      const snapUser = await getDocs(qUser);
+      if (!snapUser.empty) {
+        const data = { ...snapUser.docs[0].data(), id: snapUser.docs[0].id } as BusinessProfile;
+        if (data.status === 'deleted') {
+          removeLocalBusiness(data.id);
+          return { business: null, quotaExceeded: false, blocked: false };
+        }
+        saveLocalBusiness(data);
+        cacheSlugInMemory(data, slug);
+        return { business: data, quotaExceeded: false, blocked: false };
       }
-      saveLocalBusiness(data);
-      return data;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('getBusinessBySlug');
+      } else {
+        console.warn('Firestore username lookup warning:', err);
+      }
     }
-  } catch (err) {
-    console.warn('Firestore username lookup warning:', err);
   }
 
   // 4. Try fetching by ID directly (in case slug is business document ID)
-  try {
-    const docRef = doc(db, 'businesses', slug);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
-      const data = { ...snap.data(), id: snap.id } as BusinessProfile;
-      if (data.status === 'deleted') {
-        removeLocalBusiness(data.id);
-        return null;
+  if (!quotaHit) {
+    try {
+      const docRef = doc(db, 'businesses', slug);
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        const data = { ...snap.data(), id: snap.id } as BusinessProfile;
+        if (data.status === 'deleted') {
+          removeLocalBusiness(data.id);
+          return { business: null, quotaExceeded: false, blocked: false };
+        }
+        saveLocalBusiness(data);
+        cacheSlugInMemory(data, slug);
+        return { business: data, quotaExceeded: false, blocked: false };
       }
-      saveLocalBusiness(data);
-      return data;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('getBusinessBySlug');
+      } else {
+        console.warn('Firestore ID lookup warning:', err);
+      }
     }
-  } catch (err) {
-    console.warn('Firestore ID lookup warning:', err);
   }
 
-  // Clean any stale local cache entry if present
-  const localList = getLocalBusinesses();
-  const stale = localList.find(
-    (b) =>
-      b.slug?.toLowerCase() === lowerSlug ||
-      b.username?.toLowerCase() === lowerSlug ||
-      b.id === slug
-  );
-  if (stale) {
-    removeLocalBusiness(stale.id);
+  // 5. Fallback to localStorage & server cache when quota was hit (or cross-tab cache)
+  const localMatch = findLocalMatch();
+  if (quotaHit && localMatch) {
+    cacheSlugInMemory(localMatch, slug);
+    return { business: localMatch, quotaExceeded: false, blocked: false };
   }
 
-  // Firestore is the ONLY authority for business existence.
-  // Never restore missing or deleted businesses from localStorage/cache.
-  return null;
+  try {
+    const resp = await fetch(`/api/public/business/${encodeURIComponent(slug)}`);
+    if (resp.ok) {
+      const payload = await resp.json();
+      if (payload?.found && payload.business && payload.business.status !== 'deleted') {
+        saveLocalBusiness(payload.business);
+        cacheSlugInMemory(payload.business, slug);
+        return { business: payload.business, quotaExceeded: false, blocked: false };
+      }
+      if (payload?.quotaExceeded) {
+        quotaHit = true;
+      }
+    }
+  } catch {
+    // Non-blocking
+  }
+
+  if (!quotaHit && localMatch) {
+    removeLocalBusiness(localMatch.id);
+  }
+
+  return { business: null, quotaExceeded: quotaHit, blocked: false };
+}
+
+export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfile | null> {
+  const result = await resolveBusinessBySlugWithStatus(rawSlug);
+  return result.business;
 }
 
 export async function getUserBusinesses(ownerId: string, email?: string): Promise<BusinessProfile[]> {
   if (!ownerId && !email) return [];
   const foundMap = new Map<string, BusinessProfile>();
+  const userEmail = email || auth.currentUser?.email;
+
+  if (isQuotaCooldownActive()) {
+    const localList = getLocalBusinesses();
+    return localList.filter(
+      (b) =>
+        (b.ownerId === ownerId ||
+          (userEmail && (b.email === userEmail || b.ownerEmail === userEmail || b.ownerId === userEmail))) &&
+        b.status !== 'deleted'
+    );
+  }
+
+  let quotaHit = false;
 
   // 1. Direct Firestore equality query on ownerId (UID)
   if (ownerId) {
     try {
       const q = query(
         collection(db, 'businesses'),
-        where('ownerId', '==', ownerId)
+        where('ownerId', '==', ownerId),
+        limit(25)
       );
       const snap = await getDocs(q);
       snap.docs.forEach((d) => {
@@ -562,13 +723,17 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
         }
       });
     } catch (err) {
-      console.warn('Direct Firestore query for user businesses by ownerId failed:', err);
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('getUserBusinesses');
+      } else {
+        console.warn('Direct Firestore query for user businesses by ownerId failed:', err);
+      }
     }
   }
 
-  // 2. Secondary resolution by email / ownerEmail if provided or from currentUser
-  const userEmail = email || auth.currentUser?.email;
-  if (userEmail && userEmail.trim()) {
+  // 2. Secondary resolution by email / ownerEmail ONLY if ownerId query returned nothing and quota wasn't hit
+  if (!quotaHit && foundMap.size === 0 && userEmail && userEmail.trim()) {
     const cleanEmail = userEmail.trim();
     const lowerEmail = cleanEmail.toLowerCase();
 
@@ -652,6 +817,7 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
       .filter((b) => b.ownerId !== ownerId && (!userEmail || (b.email !== userEmail && b.ownerEmail !== userEmail)))
       .concat(businesses);
     localStorage.setItem(LOCAL_BIZ_KEY, JSON.stringify(updatedLocal));
+    syncBusinessesToServerCache(businesses);
     return businesses;
   }
 
@@ -664,6 +830,7 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
       b.status !== 'deleted'
   );
   if (userBizs.length > 0) {
+    syncBusinessesToServerCache(userBizs);
     return userBizs;
   }
 
@@ -688,11 +855,14 @@ export async function updateBusiness(businessId: string, data: Partial<BusinessP
     const sanitized = sanitizeForFirestore(updatedData);
     await updateDoc(docRef, sanitized);
 
-    // Update local cache only for existing business
+    // Update local & server caches
     const localList = getLocalBusinesses();
-    const existing = localList.find((b) => b.id === businessId);
+    const existing = localList.find((b) => b.id === businessId) || ({ ...snap.data(), id: businessId } as BusinessProfile);
     if (existing) {
-      saveLocalBusiness({ ...existing, ...updatedData });
+      const merged = { ...existing, ...updatedData };
+      saveLocalBusiness(merged);
+      cacheSlugInMemory(merged);
+      syncBusinessesToServerCache([merged]);
     }
   } catch (err) {
     console.warn('Firestore updateBusiness error:', err);
@@ -815,15 +985,20 @@ export async function deleteBusiness(businessId: string): Promise<void> {
  * Categories CRUD
  */
 export async function getCategories(businessId: string): Promise<Category[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'categories');
-    const snap = await getDocs(colRef);
-    const list = snap.docs.map((d) => d.data() as Category);
-    return list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-  } catch (err) {
-    console.error('Error getting categories:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<Category[]>({
+    cacheKey: `categories:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_categories_${businessId}`,
+    defaultValue: [],
+    context: 'getCategories',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'categories');
+      const snap = await getDocs(query(colRef, limit(100)));
+      const list = snap.docs.map((d) => d.data() as Category);
+      return list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    },
+  });
 }
 
 export async function createCategory(businessId: string, data: Omit<Category, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>): Promise<Category> {
@@ -843,6 +1018,7 @@ export async function createCategory(businessId: string, data: Omit<Category, 'i
   try {
     const sanitized = sanitizeForFirestore(category);
     await setDoc(catDocRef, sanitized);
+    invalidateReadCache(`categories:${businessId}`);
   } catch (err) {
     console.error('Firestore createCategory error:', err);
     throw err;
@@ -858,6 +1034,7 @@ export async function updateCategory(businessId: string, catId: string, data: Pa
     });
     const docRef = doc(db, 'businesses', businessId, 'categories', catId);
     await setDoc(docRef, sanitized, { merge: true });
+    invalidateReadCache(`categories:${businessId}`);
   } catch (err) {
     console.error('Firestore updateCategory error:', err);
     throw err;
@@ -868,6 +1045,7 @@ export async function deleteCategory(businessId: string, catId: string): Promise
   try {
     const docRef = doc(db, 'businesses', businessId, 'categories', catId);
     await deleteDoc(docRef);
+    invalidateReadCache(`categories:${businessId}`);
   } catch (err) {
     console.error('Firestore deleteCategory error:', err);
     throw err;
@@ -883,6 +1061,7 @@ export async function reorderCategories(businessId: string, orderedCategoryIds: 
       });
     });
     await Promise.all(updatePromises);
+    invalidateReadCache(`categories:${businessId}`);
   } catch (err) {
     console.error('Firestore reorderCategories error:', err);
     throw err;
@@ -893,30 +1072,23 @@ export async function reorderCategories(businessId: string, orderedCategoryIds: 
  * Catalog Items CRUD (Products, Services, Rooms, Vehicles, Menu Items, etc.)
  */
 export async function getCatalogItems(businessId: string, activeOnly = false): Promise<CatalogItem[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'catalog');
-    const snap = await getDocs(colRef);
-    let list = snap.docs.map((d) => d.data() as CatalogItem);
-    
-    // Fallback if collection path query returned empty, try querying by businessId field
-    if (list.length === 0) {
-      try {
-        const q = query(collection(db, 'catalog'), where('businessId', '==', businessId));
-        const fallbackSnap = await getDocs(q);
-        list = fallbackSnap.docs.map((d) => d.data() as CatalogItem);
-      } catch (e) {
-        // ignore fallback error
-      }
-    }
+  if (!businessId) return [];
+  const allItems = await cachedFirestoreRead<CatalogItem[]>({
+    cacheKey: `catalog:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_catalog_${businessId}`,
+    defaultValue: [],
+    context: 'getCatalogItems',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'catalog');
+      const snap = await getDocs(query(colRef, limit(250)));
+      return snap.docs
+        .map((d) => d.data() as CatalogItem)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
 
-    if (activeOnly) {
-      list = list.filter((item) => item.isActive !== false);
-    }
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error getting catalog items:', err);
-    return [];
-  }
+  return activeOnly ? allItems.filter((item) => item.isActive !== false) : allItems;
 }
 
 export async function getCatalogItemById(businessId: string, itemId: string): Promise<CatalogItem | null> {
@@ -972,6 +1144,8 @@ export async function createCatalogItem(
     console.error('Firestore createCatalogItem error:', err);
     throw err;
   } finally {
+    invalidateReadCache(`catalog:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
     finishSync();
   }
   return item;
@@ -1006,6 +1180,7 @@ export async function updateCatalogItem(businessId: string, itemId: string, data
     console.error('Firestore updateCatalogItem error:', err);
     throw err;
   } finally {
+    invalidateReadCache(`catalog:${businessId}`);
     finishSync();
   }
 }
@@ -1023,6 +1198,8 @@ export async function deleteCatalogItem(businessId: string, itemId: string): Pro
     console.error('Firestore deleteCatalogItem error:', err);
     throw err;
   } finally {
+    invalidateReadCache(`catalog:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
     finishSync();
   }
 }
@@ -1144,32 +1321,32 @@ export async function createPublicOrder(
     throw err; 
   }
 
+  invalidateReadCache(`orders:${businessId}`);
+  invalidateReadCache(`customers:${businessId}`);
+  invalidateReadCache(`analytics:${businessId}`);
   return order;
 }
 
 export const createOrder = createPublicOrder;
 
 export async function getOrders(businessId: string, status?: OrderStatus): Promise<Order[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'orders');
-    let snap;
-    if (status) {
-      const q = query(
-        colRef, 
-        where('businessId', '==', businessId),
-        where('status', '==', status)
-      );
-      snap = await getDocs(q);
-    } else {
-      const q = query(colRef, where('businessId', '==', businessId));
-      snap = await getDocs(q);
-    }
-    const list = snap.docs.map((d) => d.data() as Order);
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error getting orders:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  const allOrders = await cachedFirestoreRead<Order[]>({
+    cacheKey: `orders:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_orders_${businessId}`,
+    defaultValue: [],
+    context: 'getOrders',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'orders');
+      const snap = await getDocs(query(colRef, limit(250)));
+      return snap.docs
+        .map((d) => d.data() as Order)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
+
+  return status ? allOrders.filter((o) => o.status === status) : allOrders;
 }
 
 export async function getOrder(businessId: string, orderId: string): Promise<Order | null> {
@@ -1186,21 +1363,55 @@ export async function getOrder(businessId: string, orderId: string): Promise<Ord
   }
 }
 
+export function subscribeToPendingOrdersCount(
+  businessId: string,
+  callback: (count: number) => void
+): () => void {
+  if (!businessId || !auth?.currentUser || isQuotaCooldownActive()) {
+    callback(0);
+    return () => {};
+  }
+  try {
+    const colRef = collection(db, 'businesses', businessId, 'orders');
+    const q = query(colRef, where('status', '==', 'pending'), limit(50));
+    return onSnapshot(
+      q,
+      (snap) => {
+        callback(snap.size);
+      },
+      (err) => {
+        if (isFirestoreQuotaError(err)) {
+          markQuotaExceeded('subscribeToPendingOrdersCount');
+        } else {
+          console.warn('Firestore pending orders count notice:', err?.message || err);
+        }
+        callback(0);
+      }
+    );
+  } catch {
+    return () => {};
+  }
+}
+
 export function subscribeToOrders(businessId: string, callback: (orders: Order[]) => void): () => void {
-  if (!businessId || !auth?.currentUser) {
+  if (!businessId || !auth?.currentUser || isQuotaCooldownActive()) {
     callback([]);
     return () => {};
   }
   try {
     const colRef = collection(db, 'businesses', businessId, 'orders');
-    const q = query(colRef, where('businessId', '==', businessId));
+    const q = query(colRef, limit(200));
     
     const unsubscribe = onSnapshot(q, (snap) => {
       const list = snap.docs.map((d) => d.data() as Order);
       list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       callback(list);
     }, (err) => {
-      console.warn('Firestore orders subscription notice:', err?.message || err);
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceeded('subscribeToOrders');
+      } else {
+        console.warn('Firestore orders subscription notice:', err?.message || err);
+      }
       callback([]);
     });
     
@@ -1270,6 +1481,8 @@ export async function updateOrderStatus(businessId: string, orderId: string, sta
       status,
       updatedAt: Date.now(),
     });
+    invalidateReadCache(`orders:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
   } catch (err) {
     console.error('Firestore updateOrderStatus error:', err);
     throw err;
@@ -1287,6 +1500,8 @@ export async function updateOrder(
       ...data,
       updatedAt: Date.now(),
     });
+    invalidateReadCache(`orders:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
   } catch (err) {
     console.error('Firestore updateOrder error:', err);
     throw err;
@@ -1297,6 +1512,8 @@ export async function deleteOrder(businessId: string, orderId: string): Promise<
   try {
     const docRef = doc(db, 'businesses', businessId, 'orders', orderId);
     await deleteDoc(docRef);
+    invalidateReadCache(`orders:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
   } catch (err) {
     console.error('Firestore deleteOrder error:', err);
     throw err;
@@ -1376,6 +1593,8 @@ export async function createBooking(
 
     // Automatically update/create customer
     await upsertCustomerFromBooking(businessId, booking);
+    invalidateReadCache(`bookings:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
   } catch (err: any) {
     console.error('Firestore createBooking error:', err);
     throw err;
@@ -1385,21 +1604,23 @@ export async function createBooking(
 }
 
 export async function getBookings(businessId: string, status?: BookingStatus): Promise<Booking[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'bookings');
-    let snap;
-    if (status) {
-      const q = query(colRef, where('status', '==', status));
-      snap = await getDocs(q);
-    } else {
-      snap = await getDocs(colRef);
-    }
-    const list = snap.docs.map((d) => d.data() as Booking);
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error getting bookings:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  const allBookings = await cachedFirestoreRead<Booking[]>({
+    cacheKey: `bookings:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_bookings_${businessId}`,
+    defaultValue: [],
+    context: 'getBookings',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'bookings');
+      const snap = await getDocs(query(colRef, limit(250)));
+      return snap.docs
+        .map((d) => d.data() as Booking)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
+
+  return status ? allBookings.filter((b) => b.status === status) : allBookings;
 }
 
 export async function updateBookingStatus(businessId: string, bookingId: string, status: BookingStatus): Promise<void> {
@@ -1419,6 +1640,8 @@ export async function updateBookingStatus(businessId: string, bookingId: string,
       status,
       updatedAt: Date.now(),
     });
+    invalidateReadCache(`bookings:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
   } catch (err) {
     console.error('Firestore updateBookingStatus error:', err);
     throw err;
@@ -1464,6 +1687,8 @@ export async function updateBookingDetails(
       console.warn('Slot reservation sync error:', e);
     }
   }
+  invalidateReadCache(`bookings:${businessId}`);
+  invalidateReadCache(`analytics:${businessId}`);
 }
 
 export async function deleteBooking(businessId: string, bookingId: string): Promise<void> {
@@ -1478,23 +1703,29 @@ export async function deleteBooking(businessId: string, bookingId: string): Prom
     }
   }
   await deleteDoc(docRef);
+  invalidateReadCache(`bookings:${businessId}`);
+  invalidateReadCache(`analytics:${businessId}`);
 }
 
 export function subscribeToBookings(businessId: string, callback: (bookings: Booking[]) => void): () => void {
-  if (!businessId || !auth?.currentUser) {
+  if (!businessId || !auth?.currentUser || isQuotaCooldownActive()) {
     callback([]);
     return () => {};
   }
   try {
     const colRef = collection(db, 'businesses', businessId, 'bookings');
-    const q = query(colRef, where('businessId', '==', businessId));
+    const q = query(colRef, limit(200));
     
     const unsubscribe = onSnapshot(q, (snap) => {
       const list = snap.docs.map((d) => d.data() as Booking);
       list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       callback(list);
     }, (err) => {
-      console.warn('Firestore bookings subscription notice:', err?.message || err);
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceeded('subscribeToBookings');
+      } else {
+        console.warn('Firestore bookings subscription notice:', err?.message || err);
+      }
       callback([]);
     });
     
@@ -1509,15 +1740,21 @@ export function subscribeToBookings(businessId: string, callback: (bookings: Boo
  * Customers Aggregation & CRM
  */
 export async function getCustomers(businessId: string): Promise<Customer[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'customers');
-    const snap = await getDocs(colRef);
-    const list = snap.docs.map((d) => d.data() as Customer);
-    return list.sort((a, b) => (b.lastInteractionAt || 0) - (a.lastInteractionAt || 0));
-  } catch (err) {
-    console.error('Error getting customers:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<Customer[]>({
+    cacheKey: `customers:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_customers_${businessId}`,
+    defaultValue: [],
+    context: 'getCustomers',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'customers');
+      const snap = await getDocs(query(colRef, limit(300)));
+      return snap.docs
+        .map((d) => d.data() as Customer)
+        .sort((a, b) => (b.lastInteractionAt || 0) - (a.lastInteractionAt || 0));
+    },
+  });
 }
 
 export async function createCustomerManual(businessId: string, data: Partial<Customer>): Promise<Customer> {
@@ -1543,6 +1780,8 @@ export async function createCustomerManual(businessId: string, data: Partial<Cus
     lastInteractionAt: now,
   };
   await setDoc(docRef, sanitizeForFirestore(newCustomer));
+  invalidateReadCache(`customers:${businessId}`);
+  invalidateReadCache(`analytics:${businessId}`);
   return newCustomer;
 }
 
@@ -1553,11 +1792,14 @@ export async function updateCustomer(businessId: string, customerId: string, upd
     updatedAt: Date.now(),
     lastInteractionAt: Date.now(),
   }));
+  invalidateReadCache(`customers:${businessId}`);
 }
 
 export async function deleteCustomer(businessId: string, customerId: string): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'customers', customerId);
   await deleteDoc(docRef);
+  invalidateReadCache(`customers:${businessId}`);
+  invalidateReadCache(`analytics:${businessId}`);
 }
 
 async function safeUpsertCustomer(businessId: string, customerData: {
@@ -1631,6 +1873,8 @@ async function safeUpsertCustomer(businessId: string, customerData: {
       };
       await setDoc(docRef, sanitizeForFirestore(newCust));
     }
+    invalidateReadCache(`customers:${businessId}`);
+    invalidateReadCache(`analytics:${businessId}`);
   } catch (e) {
     console.warn('Customer upsert notice:', e);
   }
@@ -1692,16 +1936,21 @@ export async function upsertCustomerFromReview(businessId: string, review: Revie
  * Reviews & Ratings
  */
 export async function getReviews(businessId: string): Promise<Review[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'reviews');
-    const q = query(colRef, where('businessId', '==', businessId));
-    const snap = await getDocs(q);
-    const list = snap.docs.map((d) => d.data() as Review);
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error getting reviews:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<Review[]>({
+    cacheKey: `reviews:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_reviews_${businessId}`,
+    defaultValue: [],
+    context: 'getReviews',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'reviews');
+      const snap = await getDocs(query(colRef, limit(200)));
+      return snap.docs
+        .map((d) => d.data() as Review)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
 }
 
 export async function createReview(
@@ -1718,6 +1967,7 @@ export async function createReview(
   };
 
   await setDoc(reviewDocRef, sanitizeForFirestore(review));
+  invalidateReadCache(`reviews:${businessId}`);
 
   // Upsert customer CRM record
   await upsertCustomerFromReview(businessId, review);
@@ -1743,6 +1993,7 @@ export async function replyToReview(businessId: string, reviewId: string, reply:
     reply,
     replyAt: Date.now(),
   }));
+  invalidateReadCache(`reviews:${businessId}`);
 }
 
 export async function updateReview(businessId: string, reviewId: string, updates: Partial<Review>): Promise<void> {
@@ -1757,6 +2008,7 @@ export async function updateReview(businessId: string, reviewId: string, updates
     updatePayload.repliedAt = null;
   }
   await updateDoc(docRef, sanitizeForFirestore(updatePayload));
+  invalidateReadCache(`reviews:${businessId}`);
 }
 
 export async function updateReviewStatus(businessId: string, reviewId: string, status: 'published' | 'hidden' | 'pending'): Promise<void> {
@@ -1765,11 +2017,13 @@ export async function updateReviewStatus(businessId: string, reviewId: string, s
     status,
     updatedAt: Date.now(),
   }));
+  invalidateReadCache(`reviews:${businessId}`);
 }
 
 export async function deleteReview(businessId: string, reviewId: string): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'reviews', reviewId);
   await deleteDoc(docRef);
+  invalidateReadCache(`reviews:${businessId}`);
 }
 
 /**
@@ -1870,13 +2124,13 @@ export function subscribeToNotifications(
   callback: (notifications: Notification[]) => void,
   profileType?: 'vendor' | 'creator'
 ): () => void {
-  if (!businessId || !auth?.currentUser) {
+  if (!businessId || !auth?.currentUser || isQuotaCooldownActive()) {
     callback([]);
     return () => {};
   }
   try {
     const colRef = collection(db, 'businesses', businessId, 'notifications');
-    const q = query(colRef, orderBy('createdAt', 'desc'), limit(50));
+    const q = query(colRef, orderBy('createdAt', 'desc'), limit(25));
     return onSnapshot(
       q,
       (snap) => {
@@ -1894,7 +2148,11 @@ export function subscribeToNotifications(
         callback(list);
       },
       (err) => {
-        console.warn('Firestore notifications subscription notice:', err?.message || err);
+        if (isFirestoreQuotaError(err)) {
+          markQuotaExceeded('subscribeToNotifications');
+        } else {
+          console.warn('Firestore notifications subscription notice:', err?.message || err);
+        }
         callback([]);
       }
     );
@@ -1937,16 +2195,21 @@ export async function deleteNotification(businessId: string, notificationId: str
  * Offers & Coupons
  */
 export async function getOffers(businessId: string): Promise<Offer[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'offers');
-    const q = query(colRef, where('businessId', '==', businessId));
-    const snap = await getDocs(q);
-    const list = snap.docs.map((d) => d.data() as Offer);
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error getting offers:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<Offer[]>({
+    cacheKey: `offers:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_offers_${businessId}`,
+    defaultValue: [],
+    context: 'getOffers',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'offers');
+      const snap = await getDocs(query(colRef, limit(100)));
+      return snap.docs
+        .map((d) => d.data() as Offer)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
 }
 
 export async function createOffer(
@@ -1963,17 +2226,20 @@ export async function createOffer(
   };
 
   await setDoc(offerDocRef, sanitizeForFirestore(offer));
+  invalidateReadCache(`offers:${businessId}`);
   return offer;
 }
 
 export async function updateOffer(businessId: string, offerId: string, data: Partial<Offer>): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'offers', offerId);
   await updateDoc(docRef, sanitizeForFirestore(data));
+  invalidateReadCache(`offers:${businessId}`);
 }
 
 export async function deleteOffer(businessId: string, offerId: string): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'offers', offerId);
   await deleteDoc(docRef);
+  invalidateReadCache(`offers:${businessId}`);
 }
 
 /**
@@ -2000,60 +2266,72 @@ export async function recordAnalyticsEvent(
 }
 
 export async function getAnalyticsSummary(businessId: string): Promise<AnalyticsSummary> {
-  try {
-    const [orders, bookings, customers, items, eventsSnap] = await Promise.all([
-      getOrders(businessId),
-      getBookings(businessId),
-      getCustomers(businessId),
-      getCatalogItems(businessId),
-      getDocs(collection(db, 'businesses', businessId, 'analyticsEvents')).catch(() => ({ docs: [] } as any)),
-    ]);
+  const fallback: AnalyticsSummary = {
+    totalOrders: 0,
+    totalRevenue: 0,
+    totalBookings: 0,
+    totalCustomers: 0,
+    totalProducts: 0,
+    storeViews: 0,
+    whatsappClicks: 0,
+    conversionRate: 0,
+    recentOrders: [],
+    recentBookings: [],
+  };
+  if (!businessId) return fallback;
 
-    const completedOrders = orders.filter((o) => 
-      o.status !== 'cancelled' && 
-      o.paymentStatus !== 'refunded' && 
-      (o.paymentStatus === 'paid' || o.status === 'delivered' || o.status === 'confirmed')
-    );
-    const totalRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+  return cachedFirestoreRead<AnalyticsSummary>({
+    cacheKey: `analytics:${businessId}:summary`,
+    ttlMs: 60_000,
+    defaultValue: fallback,
+    context: 'getAnalyticsSummary',
+    fetcher: async () => {
+      const [orders, bookings, customers, items, eventsSnap] = await Promise.all([
+        getOrders(businessId),
+        getBookings(businessId),
+        getCustomers(businessId),
+        getCatalogItems(businessId),
+        getDocs(
+          query(
+            collection(db, 'businesses', businessId, 'analyticsEvents'),
+            orderBy('timestamp', 'desc'),
+            limit(400)
+          )
+        ).catch(() => ({ docs: [] } as any)),
+      ]);
 
-    const events = eventsSnap.docs.map((d: any) => d.data());
-    const storeViews = events.filter((e: any) => e.eventType === 'store_view').length;
-    const whatsappClicks = events.filter((e: any) => e.eventType === 'whatsapp_click').length;
-    const bioLinkViews = events.filter((e: any) => e.eventType === 'biolink_view' || e.eventType === 'bio_view').length;
-    const bioLinkClicks = events.filter((e: any) => e.eventType === 'biolink_click' || e.eventType === 'bio_click').length;
+      const completedOrders = orders.filter((o) =>
+        o.status !== 'cancelled' &&
+        o.paymentStatus !== 'refunded' &&
+        (o.paymentStatus === 'paid' || o.status === 'delivered' || o.status === 'confirmed')
+      );
+      const totalRevenue = completedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
 
-    const totalConversions = completedOrders.length + bookings.filter((b) => b.status !== 'cancelled').length;
-    const conversionRate = storeViews > 0 ? (totalConversions / storeViews) * 100 : totalConversions > 0 ? 100 : 0;
+      const events = eventsSnap.docs.map((d: any) => d.data());
+      const storeViews = events.filter((e: any) => e.eventType === 'store_view').length;
+      const whatsappClicks = events.filter((e: any) => e.eventType === 'whatsapp_click').length;
+      const bioLinkViews = events.filter((e: any) => e.eventType === 'biolink_view' || e.eventType === 'bio_view').length;
+      const bioLinkClicks = events.filter((e: any) => e.eventType === 'biolink_click' || e.eventType === 'bio_click').length;
 
-    return {
-      totalOrders: orders.length,
-      totalRevenue,
-      totalBookings: bookings.length,
-      totalCustomers: customers.length,
-      totalProducts: items.length,
-      storeViews: Math.max(storeViews, orders.length + bookings.length),
-      whatsappClicks,
-      bioLinkViews,
-      bioLinkClicks,
-      conversionRate: Math.min(100, Math.round(conversionRate * 10) / 10),
-      recentOrders: orders.slice(0, 5),
-      recentBookings: bookings.slice(0, 5),
-    };
-  } catch (err) {
-    console.error('Error aggregating analytics:', err);
-    return {
-      totalOrders: 0,
-      totalRevenue: 0,
-      totalBookings: 0,
-      totalCustomers: 0,
-      totalProducts: 0,
-      storeViews: 0,
-      whatsappClicks: 0,
-      conversionRate: 0,
-      recentOrders: [],
-      recentBookings: [],
-    };
-  }
+      const totalConversions = completedOrders.length + bookings.filter((b) => b.status !== 'cancelled').length;
+      const conversionRate = storeViews > 0 ? (totalConversions / storeViews) * 100 : totalConversions > 0 ? 100 : 0;
+
+      return {
+        totalOrders: orders.length,
+        totalRevenue,
+        totalBookings: bookings.length,
+        totalCustomers: customers.length,
+        totalProducts: items.length,
+        storeViews: Math.max(storeViews, orders.length + bookings.length),
+        whatsappClicks,
+        bioLinkViews,
+        bioLinkClicks,
+        conversionRate: Math.min(100, Math.round(conversionRate * 10) / 10),
+        recentOrders: orders.slice(0, 5),
+        recentBookings: bookings.slice(0, 5),
+      };
+    },
+  });
 }
 
 export async function getCreatorAnalyticsSummary(
@@ -2087,13 +2365,19 @@ export async function getCreatorAnalyticsSummary(
       affiliatesList,
       catalogList,
     ] = await Promise.all([
-      getDocs(collection(db, 'businesses', businessId, 'analyticsEvents')).catch(() => ({ docs: [] } as any)),
+      getDocs(
+        query(
+          collection(db, 'businesses', businessId, 'analyticsEvents'),
+          orderBy('timestamp', 'desc'),
+          limit(400)
+        )
+      ).catch(() => ({ docs: [] } as any)),
       getOrders(businessId).catch(() => []),
       getBookings(businessId).catch(() => []),
       getEvents(businessId).catch(() => []),
       getEventTickets(businessId).catch(() => []),
-      getDocs(collection(db, 'businesses', businessId, 'quotes')).catch(() => ({ docs: [] } as any)),
-      getDocs(collection(db, 'businesses', businessId, 'quote_requests')).catch(() => ({ docs: [] } as any)),
+      getDocs(query(collection(db, 'businesses', businessId, 'quotes'), limit(200))).catch(() => ({ docs: [] } as any)),
+      getDocs(query(collection(db, 'businesses', businessId, 'quote_requests'), limit(200))).catch(() => ({ docs: [] } as any)),
       getReviews(businessId).catch(() => []),
       getAffiliateProducts(businessId).catch(() => []),
       getCatalogItems(businessId).catch(() => []),
@@ -2714,27 +2998,28 @@ export async function getPortfolioItems(
   businessId: string,
   activeOnly = false
 ): Promise<PortfolioItem[]> {
-  try {
-    const portfolioRef = collection(db, 'businesses', businessId, 'portfolio');
-    const snap = await getDocs(portfolioRef);
-    let items: PortfolioItem[] = [];
-    snap.forEach((docSnap) => {
-      items.push({
-        id: docSnap.id,
-        businessId,
-        ...docSnap.data(),
-      } as PortfolioItem);
-    });
-
-    if (activeOnly) {
-      items = items.filter((i) => i.isActive !== false);
-    }
-
-    return items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  } catch (err: any) {
-    console.error('Error fetching portfolio items:', err?.message || err);
-    return [];
-  }
+  if (!businessId) return [];
+  const all = await cachedFirestoreRead<PortfolioItem[]>({
+    cacheKey: `portfolio:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_portfolio_${businessId}`,
+    defaultValue: [],
+    context: 'getPortfolioItems',
+    fetcher: async () => {
+      const portfolioRef = collection(db, 'businesses', businessId, 'portfolio');
+      const snap = await getDocs(query(portfolioRef, limit(100)));
+      const items: PortfolioItem[] = [];
+      snap.forEach((docSnap) => {
+        items.push({
+          id: docSnap.id,
+          businessId,
+          ...docSnap.data(),
+        } as PortfolioItem);
+      });
+      return items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    },
+  });
+  return activeOnly ? all.filter((i) => i.isActive !== false) : all;
 }
 
 /**
@@ -2754,6 +3039,7 @@ export async function createPortfolioItem(
   });
 
   const docRef = await addDoc(portfolioRef, cleanData);
+  invalidateReadCache(`portfolio:${businessId}`);
 
   return {
     id: docRef.id,
@@ -2777,6 +3063,7 @@ export async function updatePortfolioItem(
   });
 
   await updateDoc(itemRef, cleanData);
+  invalidateReadCache(`portfolio:${businessId}`);
 }
 
 /**
@@ -2807,6 +3094,7 @@ export async function deletePortfolioItem(
 
   const itemRef = doc(db, 'businesses', businessId, 'portfolio', itemId);
   await deleteDoc(itemRef);
+  invalidateReadCache(`portfolio:${businessId}`);
 }
 
 /**
@@ -2822,6 +3110,7 @@ export async function reorderPortfolioItems(
     batch.update(itemRef, { order: item.order, updatedAt: Date.now() });
   });
   await batch.commit();
+  invalidateReadCache(`portfolio:${businessId}`);
 }
 
 /**
@@ -2831,27 +3120,28 @@ export async function getTestimonials(
   businessId: string,
   activeOnly = false
 ): Promise<Testimonial[]> {
-  try {
-    const testimonialsRef = collection(db, 'businesses', businessId, 'testimonials');
-    const snap = await getDocs(testimonialsRef);
-    let testimonials: Testimonial[] = [];
-    snap.forEach((docSnap) => {
-      testimonials.push({
-        id: docSnap.id,
-        businessId,
-        ...docSnap.data(),
-      } as Testimonial);
-    });
-
-    if (activeOnly) {
-      testimonials = testimonials.filter((t) => t.isActive !== false);
-    }
-
-    return testimonials.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  } catch (err: any) {
-    console.error('Error fetching testimonials:', err?.message || err);
-    return [];
-  }
+  if (!businessId) return [];
+  const all = await cachedFirestoreRead<Testimonial[]>({
+    cacheKey: `testimonials:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_testimonials_${businessId}`,
+    defaultValue: [],
+    context: 'getTestimonials',
+    fetcher: async () => {
+      const testimonialsRef = collection(db, 'businesses', businessId, 'testimonials');
+      const snap = await getDocs(query(testimonialsRef, limit(100)));
+      const testimonials: Testimonial[] = [];
+      snap.forEach((docSnap) => {
+        testimonials.push({
+          id: docSnap.id,
+          businessId,
+          ...docSnap.data(),
+        } as Testimonial);
+      });
+      return testimonials.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    },
+  });
+  return activeOnly ? all.filter((t) => t.isActive !== false) : all;
 }
 
 /**
@@ -2871,6 +3161,7 @@ export async function createTestimonial(
   });
 
   const docRef = await addDoc(testimonialsRef, cleanData);
+  invalidateReadCache(`testimonials:${businessId}`);
 
   return {
     id: docRef.id,
@@ -2894,6 +3185,7 @@ export async function updateTestimonial(
   });
 
   await updateDoc(testimonialRef, cleanData);
+  invalidateReadCache(`testimonials:${businessId}`);
 }
 
 /**
@@ -2909,6 +3201,7 @@ export async function deleteTestimonial(
   }
   const testimonialRef = doc(db, 'businesses', businessId, 'testimonials', testimonialId);
   await deleteDoc(testimonialRef);
+  invalidateReadCache(`testimonials:${businessId}`);
 }
 
 /**
@@ -2924,6 +3217,7 @@ export async function reorderTestimonials(
     batch.update(tRef, { order: t.order, updatedAt: Date.now() });
   });
   await batch.commit();
+  invalidateReadCache(`testimonials:${businessId}`);
 }
 
 /**
@@ -2953,18 +3247,23 @@ export async function updatePortfolioSettings(
  * Fetch all events for a business
  */
 export async function getEvents(businessId: string): Promise<EventItem[]> {
-  try {
-    const eventsRef = collection(db, 'businesses', businessId, 'events');
-    const q = query(eventsRef, orderBy('createdAt', 'desc'));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => ({
-      id: d.id,
-      ...d.data(),
-    })) as EventItem[];
-  } catch (err) {
-    console.error('Error fetching events:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<EventItem[]>({
+    cacheKey: `events:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_events_${businessId}`,
+    defaultValue: [],
+    context: 'getEvents',
+    fetcher: async () => {
+      const eventsRef = collection(db, 'businesses', businessId, 'events');
+      const q = query(eventsRef, orderBy('createdAt', 'desc'), limit(100));
+      const snapshot = await getDocs(q);
+      return snapshot.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+      })) as EventItem[];
+    },
+  });
 }
 
 /**
@@ -2974,13 +3273,13 @@ export function subscribeToEvents(
   businessId: string,
   callback: (events: EventItem[]) => void
 ): () => void {
-  if (!businessId) {
+  if (!businessId || isQuotaCooldownActive()) {
     callback([]);
     return () => {};
   }
   try {
     const eventsRef = collection(db, 'businesses', businessId, 'events');
-    const q = query(eventsRef, orderBy('createdAt', 'desc'));
+    const q = query(eventsRef, orderBy('createdAt', 'desc'), limit(100));
     return onSnapshot(
       q,
       (snapshot) => {
@@ -2991,7 +3290,11 @@ export function subscribeToEvents(
         callback(items);
       },
       (err) => {
-        console.warn('Firestore events subscription notice:', err?.message || err);
+        if (isFirestoreQuotaError(err)) {
+          markQuotaExceeded('subscribeToEvents');
+        } else {
+          console.warn('Firestore events subscription notice:', err?.message || err);
+        }
         callback([]);
       }
     );
@@ -3026,6 +3329,7 @@ export async function createEvent(
 
   const cleanData = sanitizeForFirestore(newEvent);
   await setDoc(newDocRef, cleanData);
+  invalidateReadCache(`events:${businessId}`);
   return newEvent;
 }
 
@@ -3043,6 +3347,7 @@ export async function updateEvent(
     updatedAt: Date.now(),
   });
   await updateDoc(eventRef, cleanData);
+  invalidateReadCache(`events:${businessId}`);
 }
 
 /**
@@ -3058,6 +3363,7 @@ export async function deleteEvent(
   }
   const eventRef = doc(db, 'businesses', businessId, 'events', eventId);
   await deleteDoc(eventRef);
+  invalidateReadCache(`events:${businessId}`);
 }
 
 /**
@@ -3246,6 +3552,7 @@ export async function refundSingleTicket(
         refundedAt: Date.now(),
         updatedAt: Date.now(),
       });
+      invalidateReadCache(`tickets:${businessId}`);
       return { success: true };
     } else {
       const errorMsg = data.error || 'Refund rejected by payment provider';
@@ -3269,21 +3576,30 @@ export async function getEventTickets(
   businessId: string,
   eventId?: string
 ): Promise<EventTicket[]> {
-  try {
-    const ticketsRef = collection(db, 'businesses', businessId, 'tickets');
-    let q = query(ticketsRef, orderBy('createdAt', 'desc'));
-    if (eventId && eventId !== 'all') {
-      q = query(ticketsRef, where('eventId', '==', eventId), orderBy('createdAt', 'desc'));
-    }
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => ({
-      id: d.id,
-      ...d.data(),
-    })) as EventTicket[];
-  } catch (err) {
-    console.error('Error fetching event tickets:', err?.message || err, err);
-    return [];
+  if (!businessId || !auth?.currentUser) return [];
+
+  const allTickets = await cachedFirestoreRead<EventTicket[]>({
+    cacheKey: `tickets:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_tickets_${businessId}`,
+    defaultValue: [],
+    context: 'getEventTickets',
+    fetcher: async () => {
+      const ticketsRef = collection(db, 'businesses', businessId, 'tickets');
+      const snapshot = await getDocs(query(ticketsRef, limit(250)));
+      return snapshot.docs
+        .map((d) => ({
+          id: d.id,
+          ...d.data(),
+        })) as EventTicket[];
+    },
+  });
+
+  const sorted = [...allTickets].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (eventId && eventId !== 'all') {
+    return sorted.filter((t) => t.eventId === eventId);
   }
+  return sorted;
 }
 
 /**
@@ -3297,27 +3613,31 @@ export function subscribeToEventTickets(
   const eventId = typeof eventIdOrCallback === 'string' ? eventIdOrCallback : undefined;
   const callback = typeof eventIdOrCallback === 'function' ? eventIdOrCallback : maybeCallback;
 
-  if (!businessId || !callback || !auth?.currentUser) {
+  if (!businessId || !callback || !auth?.currentUser || isQuotaCooldownActive()) {
     if (callback) callback([]);
     return () => {};
   }
   try {
     const ticketsRef = collection(db, 'businesses', businessId, 'tickets');
     const q = eventId && eventId !== 'all'
-      ? query(ticketsRef, where('eventId', '==', eventId), orderBy('createdAt', 'desc'))
-      : query(ticketsRef, orderBy('createdAt', 'desc'));
+      ? query(ticketsRef, where('eventId', '==', eventId), limit(250))
+      : query(ticketsRef, limit(250));
 
     return onSnapshot(
       q,
       (snapshot) => {
-        const items = snapshot.docs.map((d) => ({
+        const items = (snapshot.docs.map((d) => ({
           id: d.id,
           ...d.data(),
-        })) as EventTicket[];
+        })) as EventTicket[]).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         callback(items);
       },
       (err) => {
-        console.warn('Firestore tickets subscription notice:', err?.message || err);
+        if (isFirestoreQuotaError(err)) {
+          markQuotaExceeded('subscribeToEventTickets');
+        } else {
+          console.warn('Firestore tickets subscription notice:', err?.message || err);
+        }
         callback([]);
       }
     );
@@ -3627,6 +3947,7 @@ export async function checkInTicket(
     checkedInAt: checkedIn ? Date.now() : null,
     updatedAt: Date.now(),
   });
+  invalidateReadCache(`tickets:${businessId}`);
 }
 
 // ==========================================
@@ -3640,21 +3961,26 @@ export async function getCustomQuoteRequests(
   businessId: string,
   includeArchived: boolean = false
 ): Promise<CustomQuoteRequest[]> {
-  try {
-    const quotesRef = collection(db, 'businesses', businessId, 'quote_requests');
-    const q = query(quotesRef, orderBy('createdAt', 'desc'));
-    const snapshot = await getDocs(q);
-    const all = snapshot.docs.map((d) => ({
-      id: d.id,
-      ...d.data(),
-    })) as CustomQuoteRequest[];
+  if (!businessId || !auth?.currentUser) return [];
 
-    if (includeArchived) return all;
-    return all.filter((r) => !r.isArchived);
-  } catch (err) {
-    console.error('Error fetching custom quote requests:', err);
-    return [];
-  }
+  const all = await cachedFirestoreRead<CustomQuoteRequest[]>({
+    cacheKey: `quote_requests:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_quote_reqs_${businessId}`,
+    defaultValue: [],
+    context: 'getCustomQuoteRequests',
+    fetcher: async () => {
+      const quotesRef = collection(db, 'businesses', businessId, 'quote_requests');
+      const snapshot = await getDocs(query(quotesRef, limit(250)));
+      return (snapshot.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+      })) as CustomQuoteRequest[]).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
+
+  if (includeArchived) return all;
+  return all.filter((r) => !r.isArchived);
 }
 
 /**
@@ -4140,17 +4466,23 @@ export async function deleteCreatorAsset(businessId: string, assetId: string, as
  * Fetch all affiliate recommendations for a business
  */
 export async function getAffiliateProducts(businessId: string): Promise<AffiliateProductItem[]> {
-  try {
-    const q = query(
-      collection(db, 'businesses', businessId, 'affiliate_products'),
-      orderBy('createdAt', 'desc')
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as AffiliateProductItem));
-  } catch (err) {
-    console.warn('Error fetching affiliate products:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<AffiliateProductItem[]>({
+    cacheKey: `affiliate:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_affiliate_${businessId}`,
+    defaultValue: [],
+    context: 'getAffiliateProducts',
+    fetcher: async () => {
+      const q = query(
+        collection(db, 'businesses', businessId, 'affiliate_products'),
+        orderBy('createdAt', 'desc'),
+        limit(150)
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as AffiliateProductItem));
+    },
+  });
 }
 
 /**
@@ -4160,9 +4492,14 @@ export function subscribeToAffiliateProducts(
   businessId: string,
   callback: (items: AffiliateProductItem[]) => void
 ): () => void {
+  if (!businessId || isQuotaCooldownActive()) {
+    callback([]);
+    return () => {};
+  }
   const q = query(
     collection(db, 'businesses', businessId, 'affiliate_products'),
-    orderBy('createdAt', 'desc')
+    orderBy('createdAt', 'desc'),
+    limit(150)
   );
   return onSnapshot(
     q,
@@ -4171,7 +4508,11 @@ export function subscribeToAffiliateProducts(
       callback(items);
     },
     (err) => {
-      console.warn('Affiliate products subscription notice:', err);
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceeded('subscribeToAffiliateProducts');
+      } else {
+        console.warn('Affiliate products subscription notice:', err);
+      }
       callback([]);
     }
   );
@@ -4210,6 +4551,7 @@ export async function createAffiliateProduct(
 
   const clean = sanitizeForFirestore(newItem);
   await setDoc(docRef, clean);
+  invalidateReadCache(`affiliate:${businessId}`);
   return newItem;
 }
 
@@ -4227,6 +4569,7 @@ export async function updateAffiliateProduct(
     updatedAt: Date.now(),
   });
   await updateDoc(docRef, clean);
+  invalidateReadCache(`affiliate:${businessId}`);
 }
 
 /**
@@ -4234,6 +4577,7 @@ export async function updateAffiliateProduct(
  */
 export async function deleteAffiliateProduct(businessId: string, itemId: string): Promise<void> {
   await deleteCreatorAsset(businessId, itemId, 'affiliate');
+  invalidateReadCache(`affiliate:${businessId}`);
 }
 
 /**

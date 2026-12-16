@@ -193,10 +193,10 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 7. Creator Bio: /@:slug
-  const bioMatch = pathname.match(/^\/@([^/?#]+)/i);
+  // 7. Creator Bio: /@:slug (with optional trailing slash)
+  const bioMatch = pathname.match(/^\/@([^/?#]+)\/?$/i);
   if (bioMatch && bioMatch[1]) {
-    const slug = decodeURIComponent(bioMatch[1]).trim();
+    const slug = decodeURIComponent(bioMatch[1]).trim().replace(/^@/, '');
     let explicitView: CanonicalPublicView = 'bio';
     if (queryView === 'store' || queryView === 'shop' || queryView === 'catalog' || queryView === 'digital') {
       explicitView = 'store';
@@ -224,10 +224,10 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 7. Creator Portfolio: /portfolio/:slug or /p/:slug
-  const portfolioMatch = pathname.match(/^\/(?:portfolio|p)\/([^/?#]+)/i);
+  // 7b. Creator Portfolio: /portfolio/:slug or /p/:slug
+  const portfolioMatch = pathname.match(/^\/(?:portfolio|p)\/([^/?#]+)\/?$/i);
   if (portfolioMatch && portfolioMatch[1]) {
-    const slug = decodeURIComponent(portfolioMatch[1]).trim();
+    const slug = decodeURIComponent(portfolioMatch[1]).trim().replace(/^@/, '');
     return {
       isPublicRoute: true,
       slug,
@@ -241,9 +241,9 @@ export function resolvePublicRouteFromUrl(
   }
 
   // 8. Creator Digital Store alias: /digital/:slug
-  const digitalMatch = pathname.match(/^\/digital\/([^/?#]+)/i);
+  const digitalMatch = pathname.match(/^\/digital\/([^/?#]+)\/?$/i);
   if (digitalMatch && digitalMatch[1]) {
-    const slug = decodeURIComponent(digitalMatch[1]).trim();
+    const slug = decodeURIComponent(digitalMatch[1]).trim().replace(/^@/, '');
     return {
       isPublicRoute: true,
       slug,
@@ -256,12 +256,20 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 9. Vendor Storefront or Creator Digital Store: /store/:slug
-  const storeMatch = pathname.match(/^\/store\/([^/?#]+)/i);
+  // 9. Vendor Storefront or Creator Digital Store: /store/:slug (or /store/:slug/:subview)
+  const storeMatch = pathname.match(/^\/store\/([^/?#]+)(?:\/([^/?#]+))?\/?$/i);
   if (storeMatch && storeMatch[1]) {
-    const slug = decodeURIComponent(storeMatch[1]).trim();
+    const slug = decodeURIComponent(storeMatch[1]).trim().replace(/^@/, '');
+    const subView = (storeMatch[2] || '').toLowerCase();
     let explicitView: CanonicalPublicView = 'store';
-    if (queryView === 'events' || queryView === 'event') {
+    if (subView === 'offers' || subView === 'offer') explicitView = 'offers';
+    else if (subView === 'reels' || subView === 'reel') explicitView = 'reels';
+    else if (subView === 'vip') explicitView = 'vip';
+    else if (subView === 'stamp') explicitView = 'stamp';
+    else if (subView === 'hub') explicitView = 'hub';
+    else if (subView === 'reviews' || subView === 'review') explicitView = 'reviews';
+    else if (subView === 'card') explicitView = 'card';
+    else if (queryView === 'events' || queryView === 'event') {
       explicitView = 'events';
     } else if (queryView === 'consult' || queryView === 'consultations' || queryView === 'bookings') {
       explicitView = 'consultations';
@@ -277,16 +285,16 @@ export function resolvePublicRouteFromUrl(
       explicitView,
       quotePayInfo: null,
       isExplicitPreview,
-      canonicalPath: `/store/${slug}`,
+      canonicalPath: subView && explicitView !== 'store' ? `/${slug}/${explicitView}` : `/store/${slug}`,
       itemDeepLink,
       categoryDeepLink,
     };
   }
 
   // 10. Trust Card Route: /card/:slug
-  const cardMatch = pathname.match(/^\/card\/([^/?#]+)/i);
+  const cardMatch = pathname.match(/^\/card\/([^/?#]+)\/?$/i);
   if (cardMatch && cardMatch[1]) {
-    const slug = decodeURIComponent(cardMatch[1]).trim();
+    const slug = decodeURIComponent(cardMatch[1]).trim().replace(/^@/, '');
     return {
       isPublicRoute: true,
       slug,
@@ -299,122 +307,89 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 10b. Standalone Public Reviews Routes: /:slug/reviews and /:slug/review
-  const directReviewMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/reviews?\/?$/i);
-  if (directReviewMatch && directReviewMatch[1]) {
-    const candidate = directReviewMatch[1].toLowerCase();
+  // 10b. Symmetric Growth Module prefix routes: /offers/:slug, /reels/:slug, /vip/:slug, /stamp/:slug, /hub/:slug
+  const prefixGrowthMatch = pathname.match(/^\/(offers|reels|vip|stamp|hub)\/([^/?#]+)\/?$/i);
+  if (prefixGrowthMatch && prefixGrowthMatch[1] && prefixGrowthMatch[2]) {
+    const mod = prefixGrowthMatch[1].toLowerCase() as 'offers' | 'reels' | 'vip' | 'stamp' | 'hub';
+    const slug = decodeURIComponent(prefixGrowthMatch[2]).trim().replace(/^@/, '');
+    return {
+      isPublicRoute: true,
+      slug,
+      explicitView: mod,
+      quotePayInfo: null,
+      isExplicitPreview,
+      canonicalPath: `/${slug}/${mod}`,
+      itemDeepLink,
+      categoryDeepLink,
+    };
+  }
+
+  // 10c. Standalone Public Module Sub-Routes: /:slug/:module
+  const slugModuleMatch = pathname.match(
+    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|offers|reels|vip|stamp|hub|store|portfolio|bio|card|consult|consultations|events|event|quotes?|recommendations)\/?$/i
+  );
+  if (slugModuleMatch && slugModuleMatch[1] && slugModuleMatch[2]) {
+    const rawCandidate = slugModuleMatch[1].replace(/^@/, '');
+    const candidate = rawCandidate.toLowerCase();
     if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
-      const slug = decodeURIComponent(directReviewMatch[1]).trim();
+      const slug = decodeURIComponent(rawCandidate).trim();
+      const modRaw = slugModuleMatch[2].toLowerCase();
+      let explicitView: CanonicalPublicView = 'store';
+      let canonicalPath = `/${slug}/${modRaw}`;
+      if (modRaw === 'review' || modRaw === 'reviews') {
+        explicitView = 'reviews';
+        canonicalPath = `/${slug}/reviews`;
+      } else if (modRaw === 'offers') {
+        explicitView = 'offers';
+      } else if (modRaw === 'reels') {
+        explicitView = 'reels';
+      } else if (modRaw === 'vip') {
+        explicitView = 'vip';
+      } else if (modRaw === 'stamp') {
+        explicitView = 'stamp';
+      } else if (modRaw === 'hub') {
+        explicitView = 'hub';
+      } else if (modRaw === 'portfolio') {
+        explicitView = 'portfolio';
+        canonicalPath = `/portfolio/${slug}`;
+      } else if (modRaw === 'bio') {
+        explicitView = 'bio';
+        canonicalPath = `/@${slug}`;
+      } else if (modRaw === 'card') {
+        explicitView = 'card';
+        canonicalPath = `/card/${slug}`;
+      } else if (modRaw === 'consult' || modRaw === 'consultations') {
+        explicitView = 'consultations';
+        canonicalPath = `/consult/${slug}`;
+      } else if (modRaw === 'event' || modRaw === 'events') {
+        explicitView = 'events';
+        canonicalPath = `/events/${slug}`;
+      } else if (modRaw === 'quote' || modRaw === 'quotes') {
+        explicitView = 'quotes';
+        canonicalPath = `/quote/${slug}`;
+      } else if (modRaw === 'recommendations') {
+        explicitView = 'recommendations';
+        canonicalPath = `/recommendations/${slug}`;
+      } else {
+        explicitView = 'store';
+        canonicalPath = `/store/${slug}`;
+      }
+
       return {
         isPublicRoute: true,
         slug,
-        explicitView: 'reviews',
+        explicitView,
         quotePayInfo: null,
         isExplicitPreview,
-        canonicalPath: `/${slug}/reviews`,
+        canonicalPath,
         itemDeepLink,
         categoryDeepLink,
       };
     }
   }
 
-  // 10c. Standalone Public Offers & Gift Passes Route: /:slug/offers
-  const directOffersMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/offers\/?$/i);
-  if (directOffersMatch && directOffersMatch[1]) {
-    const candidate = directOffersMatch[1].toLowerCase();
-    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
-      const slug = decodeURIComponent(directOffersMatch[1]).trim();
-      return {
-        isPublicRoute: true,
-        slug,
-        explicitView: 'offers',
-        quotePayInfo: null,
-        isExplicitPreview,
-        canonicalPath: `/${slug}/offers`,
-        itemDeepLink,
-        categoryDeepLink,
-      };
-    }
-  }
-
-  // 10d. Standalone Public Reel Code Finder Route: /:slug/reels
-  const directReelsMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/reels\/?$/i);
-  if (directReelsMatch && directReelsMatch[1]) {
-    const candidate = directReelsMatch[1].toLowerCase();
-    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
-      const slug = decodeURIComponent(directReelsMatch[1]).trim();
-      return {
-        isPublicRoute: true,
-        slug,
-        explicitView: 'reels',
-        quotePayInfo: null,
-        isExplicitPreview,
-        canonicalPath: `/${slug}/reels`,
-        itemDeepLink,
-        categoryDeepLink,
-      };
-    }
-  }
-
-  // 10e. Standalone Public VIP Offer Club Route: /:slug/vip
-  const directVipMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/vip\/?$/i);
-  if (directVipMatch && directVipMatch[1]) {
-    const candidate = directVipMatch[1].toLowerCase();
-    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
-      const slug = decodeURIComponent(directVipMatch[1]).trim();
-      return {
-        isPublicRoute: true,
-        slug,
-        explicitView: 'vip',
-        quotePayInfo: null,
-        isExplicitPreview,
-        canonicalPath: `/${slug}/vip`,
-        itemDeepLink,
-        categoryDeepLink,
-      };
-    }
-  }
-
-  // 10f. Public Digital Stamp Card Route: /:slug/stamp
-  const directStampMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/stamp\/?$/i);
-  if (directStampMatch && directStampMatch[1]) {
-    const candidate = directStampMatch[1].toLowerCase();
-    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
-      const slug = decodeURIComponent(directStampMatch[1]).trim();
-      return {
-        isPublicRoute: true,
-        slug,
-        explicitView: 'stamp',
-        quotePayInfo: null,
-        isExplicitPreview,
-        canonicalPath: `/${slug}/stamp`,
-        itemDeepLink,
-        categoryDeepLink,
-      };
-    }
-  }
-
-  // 10g. Public 1-Scan Smart Counter Hub Route: /:slug/hub
-  const directHubMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/hub\/?$/i);
-  if (directHubMatch && directHubMatch[1]) {
-    const candidate = directHubMatch[1].toLowerCase();
-    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
-      const slug = decodeURIComponent(directHubMatch[1]).trim();
-      return {
-        isPublicRoute: true,
-        slug,
-        explicitView: 'hub',
-        quotePayInfo: null,
-        isExplicitPreview,
-        canonicalPath: `/${slug}/hub`,
-        itemDeepLink,
-        categoryDeepLink,
-      };
-    }
-  }
-
-  // 11. Direct Root Handle Fallback: /:slug (excluding reserved system paths)
-  const rawHandleMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)$/);
+  // 11. Direct Root Handle Fallback: /:slug or /:slug/ (excluding reserved system paths)
+  const rawHandleMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/?$/);
   if (rawHandleMatch && rawHandleMatch[1]) {
     const candidate = rawHandleMatch[1].toLowerCase();
     if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
@@ -427,6 +402,11 @@ export function resolvePublicRouteFromUrl(
       else if (queryView === 'bio') explicitView = 'bio';
       else if (queryView === 'portfolio') explicitView = 'portfolio';
       else if (queryView === 'store' || queryView === 'digital') explicitView = 'store';
+      else if (queryView === 'offers') explicitView = 'offers';
+      else if (queryView === 'reels') explicitView = 'reels';
+      else if (queryView === 'vip') explicitView = 'vip';
+      else if (queryView === 'stamp') explicitView = 'stamp';
+      else if (queryView === 'hub') explicitView = 'hub';
 
       return {
         isPublicRoute: true,

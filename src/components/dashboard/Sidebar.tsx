@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES, getRelevantModulesForVertical } from "../../services/businessConfig";
-import { subscribeToOrders, getStorefrontUrl } from "../../services/firebaseService";
+import { subscribeToPendingOrdersCount, getStorefrontUrl } from "../../services/firebaseService";
 import { auth } from "../../config/firebase";
 import { isCreatorProfile, getProfileTypeLabel } from "../../utils/profileHelper";
 import { isCreatorModuleEnabled } from "../../utils/creatorModuleManager";
@@ -114,9 +114,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setPendingOrdersCount(0);
       return;
     }
-    const unsubscribe = subscribeToOrders(business.id, (orders) => {
-      const pendingCount = orders.filter((o) => o.status === "pending").length;
-      setPendingOrdersCount(pendingCount);
+    const unsubscribe = subscribeToPendingOrdersCount(business.id, (count) => {
+      setPendingOrdersCount(count);
     });
     return () => unsubscribe();
   }, [business?.id]);

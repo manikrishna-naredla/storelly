@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Tag,
   Award,
@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { BusinessProfile, GrowthModuleKey } from '../../types';
 import { updateBusiness } from '../../services/firebaseService';
-import { getGrowthModuleAnalytics } from '../../services/growthModulesService';
 import {
   getStampCardSettings,
   saveStampCardSettings,
@@ -115,29 +114,11 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeQrModule, setActiveQrModule] = useState<ModuleCardMeta | null>(null);
-  const [counts, setCounts] = useState<Record<string, { leads: number; actions: number }>>({});
 
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'https://storelly.in';
-
-  useEffect(() => {
-    let active = true;
-    getGrowthModuleAnalytics(business)
-      .then((rows) => {
-        if (!active) return;
-        const next: Record<string, { leads: number; actions: number }> = {};
-        rows.forEach((r) => {
-          next[r.moduleKey] = { leads: r.leads, actions: r.actions };
-        });
-        setCounts(next);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [business.id, business.slug]);
 
   const isModuleEnabled = (key: GrowthModuleKey): boolean => {
     const m = business.modules;
@@ -259,7 +240,6 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
           const Icon = mod.icon;
           const enabled = isModuleEnabled(mod.key);
           const url = `${origin}/${business.slug}/${mod.routeSuffix}`;
-          const stat = counts[mod.key];
           const isToggling = togglingKey === mod.key;
 
           return (
@@ -307,16 +287,14 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
                   </button>
                 </div>
 
-                {/* Standalone URL + quick metric */}
+                {/* Standalone URL */}
                 <div className="px-3 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-mono font-semibold text-[#0F172A] truncate">
                     /{business.slug}/{mod.routeSuffix}
                   </span>
-                  {stat && (
-                    <span className="text-[10px] font-bold text-[#166534] bg-[#F6FAF7] px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
-                      {stat.leads > 0 ? `${stat.leads} leads` : `${stat.actions} actions`}
-                    </span>
-                  )}
+                  <span className="text-[10px] font-bold text-[#166534] bg-[#F6FAF7] px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
+                    Standalone
+                  </span>
                 </div>
               </div>
 

@@ -53,6 +53,7 @@ import { BusinessProfile } from './types';
 import {
   getUserBusinesses,
   getBusinessBySlug,
+  resolveBusinessBySlugWithStatus,
   getBusinessById,
   createBusiness,
   getStorefrontUrl,
@@ -61,6 +62,12 @@ import {
 } from './services/firebaseService';
 import { showMerchantNotification } from './services/fcmPushService';
 import { testFirestoreConnection, db } from './config/firebase';
+import {
+  clearQuotaCooldown,
+  FIRESTORE_UPGRADE_URL,
+  invalidateReadCache,
+  isQuotaCooldownActive,
+} from './utils/firestoreQuotaGuard';
 import { doc, getDoc } from 'firebase/firestore';
 import { BUSINESS_TYPES } from './services/businessConfig';
 import { isCreatorProfile, getPrimaryPublicDisplayPath } from './utils/profileHelper';
@@ -496,6 +503,7 @@ function MainContent() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isQuotaBannerVisible, setIsQuotaBannerVisible] = useState<boolean>(() => isQuotaCooldownActive());
   const [activeAlertNotification, setActiveAlertNotification] = useState<{
     id: string;
     title: string;
@@ -568,6 +576,7 @@ function MainContent() {
   const [publicBusiness, setPublicBusiness] = useState<BusinessProfile | null>(null);
   const [isLoadingPublicStore, setIsLoadingPublicStore] = useState<boolean>(Boolean(publicRouteInfo.slug));
   const [publicStoreNotFound, setPublicStoreNotFound] = useState(false);
+  const [publicStoreQuotaExceeded, setPublicStoreQuotaExceeded] = useState(false);
 
   const initGuard = useInitializationGuard({
     currentUser,
@@ -675,9 +684,12 @@ function MainContent() {
     };
   }, [currentUser]);
 
-  // Initialize Firestore connection test on mount
+  // Initialize Firestore connection test on mount & listen for quota events
   useEffect(() => {
     testFirestoreConnection();
+    const handleQuotaEvent = () => setIsQuotaBannerVisible(true);
+    window.addEventListener('storelly_firestore_quota_exceeded', handleQuotaEvent);
+    return () => window.removeEventListener('storelly_firestore_quota_exceeded', handleQuotaEvent);
   }, []);
 
   // Sync state with browser URL popstate navigation (Back / Forward)
@@ -699,29 +711,55 @@ function MainContent() {
   }, []);
 
   // Fetch and resolve public business whenever publicRouteInfo.slug changes
-  const resolvePublicStore = useCallback(async (slug: string) => {
+  const resolvePublicStore = useCallback(async (slug: string, forceFresh = false) => {
+    const cleanSlug = slug.trim().replace(/^@/, '').toLowerCase();
+    // Fast-path: if signed-in owner's businesses are already loaded and match, resolve instantly
+    const ownedMatch = (businesses || []).find(
+      (b) =>
+        b &&
+        b.status !== 'deleted' &&
+        (b.slug?.toLowerCase() === cleanSlug ||
+          b.username?.toLowerCase().replace(/^@/, '') === cleanSlug ||
+          b.id === slug)
+    );
+    if (ownedMatch && !forceFresh) {
+      setPublicBusiness(ownedMatch);
+      setPublicStoreNotFound(false);
+      setPublicStoreQuotaExceeded(false);
+      setIsLoadingPublicStore(false);
+      setViewMode('storefront');
+      return;
+    }
+
     try {
       setIsLoadingPublicStore(true);
       setPublicStoreNotFound(false);
-      const biz = await getBusinessBySlug(slug);
+      setPublicStoreQuotaExceeded(false);
+      if (forceFresh) {
+        clearQuotaCooldown();
+      }
+      const { business: biz, quotaExceeded } = await resolveBusinessBySlugWithStatus(slug);
       if (biz) {
         setPublicBusiness(biz);
         setPublicStoreNotFound(false);
+        setPublicStoreQuotaExceeded(false);
         setViewMode('storefront');
       } else {
         setPublicBusiness(null);
         setPublicStoreNotFound(true);
+        setPublicStoreQuotaExceeded(quotaExceeded);
         setViewMode('storefront');
       }
     } catch (err) {
       console.error('Error resolving store by slug:', err);
       setPublicBusiness(null);
       setPublicStoreNotFound(true);
+      setPublicStoreQuotaExceeded(false);
       setViewMode('storefront');
     } finally {
       setIsLoadingPublicStore(false);
     }
-  }, []);
+  }, [businesses]);
 
   useEffect(() => {
     if (publicRouteInfo.slug) {
@@ -729,6 +767,7 @@ function MainContent() {
     } else {
       setPublicBusiness(null);
       setPublicStoreNotFound(false);
+      setPublicStoreQuotaExceeded(false);
       setIsLoadingPublicStore(false);
     }
   }, [publicRouteInfo.slug, resolvePublicStore]);
@@ -1038,7 +1077,6 @@ function MainContent() {
       // Public URLs must NEVER use dashboard/auth guards or expose Dashboard/Edit/Manage/Owner controls.
       // Owner preview is strictly permitted ONLY if explicitly requested, authenticated user is verified owner, and business is not deleted.
       const isExplicitOwnerPreview =
-        !publicRouteInfo.isPublicRoute &&
         publicRouteInfo.isExplicitPreview &&
         Boolean(currentUser && targetBusiness.ownerId === currentUser.uid) &&
         targetBusiness.status !== 'deleted';
@@ -1057,7 +1095,7 @@ function MainContent() {
             isExplicitPreview={isExplicitOwnerPreview}
             onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
             onGoToHome={() => { window.location.href = '/'; }}
-            onRetry={() => resolvePublicStore(publicStoreSlug || targetBusiness.slug)}
+            onRetry={() => resolvePublicStore(publicStoreSlug || targetBusiness.slug, true)}
           />
         );
       }
@@ -1082,7 +1120,23 @@ function MainContent() {
       );
     }
 
-    // 1C. Public Handle Not Found (404) -> Clean, Safe Public Status Page
+    // 1C. Database Quota Exhausted vs Genuine Not Found (404)
+    if (publicStoreQuotaExceeded) {
+      return (
+        <PublicStatusView
+          status="UNPUBLISHED"
+          title="Database Daily Read Limit Reached"
+          message="This public Storelly page couldn't be loaded right now because the database reached its daily free-tier read limit."
+          helperNote="Free daily quotas reset at midnight Pacific time. Owners can upgrade the Firestore database quota or try refreshing."
+          requestedSlug={publicStoreSlug}
+          targetView={publicRouteInfo.explicitView}
+          isExplicitPreview={false}
+          onGoToHome={() => { window.location.href = '/'; }}
+          onRetry={publicStoreSlug ? () => resolvePublicStore(publicStoreSlug, true) : undefined}
+        />
+      );
+    }
+
     return (
       <PublicStatusView
         status="NOT_FOUND"
@@ -1093,7 +1147,7 @@ function MainContent() {
         targetView={publicRouteInfo.explicitView}
         isExplicitPreview={false}
         onGoToHome={() => { window.location.href = '/'; }}
-        onRetry={publicStoreSlug ? () => resolvePublicStore(publicStoreSlug) : undefined}
+        onRetry={publicStoreSlug ? () => resolvePublicStore(publicStoreSlug, true) : undefined}
       />
     );
   }
@@ -1281,6 +1335,39 @@ function MainContent() {
 
         {/* Tab Content Router */}
         <main className="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
+          {isQuotaBannerVisible && (
+            <div className="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <div className="font-extrabold text-amber-950">
+                  Daily Firestore Free Read Quota Reached
+                </div>
+                <p className="text-amber-900 leading-relaxed">
+                  Showing locally cached data while Firestore’s free daily read quota resets (midnight Pacific). You can review or upgrade your database in Firebase Console.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <a
+                  href={FIRESTORE_UPGRADE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-bold transition"
+                >
+                  Open Database Console
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearQuotaCooldown();
+                    invalidateReadCache();
+                    setIsQuotaBannerVisible(false);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white border border-amber-300 text-amber-950 font-bold hover:bg-amber-100 transition cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          )}
           <Suspense fallback={<DashboardTabSkeleton />}>
             {activeTab === 'overview' && (
               <DashboardOverview

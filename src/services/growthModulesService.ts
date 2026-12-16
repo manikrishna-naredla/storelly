@@ -4,6 +4,7 @@ import {
   doc,
   getDocs,
   limit,
+  orderBy,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -11,6 +12,10 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import {
+  cachedFirestoreRead,
+  invalidateReadCache,
+} from '../utils/firestoreQuotaGuard';
 import {
   BusinessProfile,
   GrowthModuleAnalyticsRow,
@@ -171,6 +176,7 @@ export async function upsertPageLead(params: {
 
   try {
     await updateDoc(leadRef, updatePayload);
+    invalidateReadCache(`page_leads:${cleanSlug}:${params.businessId}`);
     return {
       id: cleanPhone,
       businessId: params.businessId,
@@ -226,6 +232,7 @@ export async function upsertPageLead(params: {
       };
       try {
         await setDoc(leadRef, stripUndefined(freshDoc));
+        invalidateReadCache(`page_leads:${cleanSlug}:${params.businessId}`);
         return freshDoc;
       } catch (createErr) {
         console.debug('Page lead create skipped:', createErr);
@@ -246,48 +253,52 @@ export async function getPageLeads(
     .replace(/[^a-z0-9_.-]/g, '');
   if (!cleanSlug || !business.ownerId) return [];
 
-  try {
-    const colRef = collection(db, 'pages', cleanSlug, 'leads');
-    const q = query(
-      colRef,
-      where('ownerId', '==', business.ownerId),
-      where('businessId', '==', business.id),
-      limit(500)
-    );
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => {
-        const data = d.data() as any;
-        const rawSources: LeadSourceKey[] = Array.isArray(data.sources)
-          ? data.sources
-          : data.source
-          ? [data.source]
-          : ['vip_club'];
-        return {
-          id: d.id,
-          businessId: String(data.businessId || business.id),
-          ownerId: String(data.ownerId || business.ownerId),
-          pageSlug: String(data.pageSlug || cleanSlug),
-          phone: normalizeIndianPhone(data.phone || d.id),
-          name: String(data.name || 'Customer'),
-          source: (data.source as LeadSourceKey) || rawSources[0] || 'vip_club',
-          sources: rawSources,
-          tags: Array.isArray(data.tags) ? data.tags : [],
-          lastPassCode: typeof data.lastPassCode === 'string' ? data.lastPassCode : undefined,
-          stampCount: typeof data.stampCount === 'number' ? data.stampCount : undefined,
-          totalRewardsRedeemed:
-            typeof data.totalRewardsRedeemed === 'number' ? data.totalRewardsRedeemed : undefined,
-          lastReelCode: typeof data.lastReelCode === 'string' ? data.lastReelCode : undefined,
-          lastActivityAt: Number(data.lastActivityAt || data.updatedAt || data.createdAt || 0),
-          createdAt: Number(data.createdAt || 0),
-          updatedAt: Number(data.updatedAt || data.createdAt || 0),
-        } as PageLeadRecord;
-      })
-      .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
-  } catch (err) {
-    console.warn('Error loading unified page leads:', err);
-    return [];
-  }
+  return cachedFirestoreRead<PageLeadRecord[]>({
+    cacheKey: `page_leads:${cleanSlug}:${business.id}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_page_leads_${business.id}`,
+    defaultValue: [],
+    context: 'getPageLeads',
+    fetcher: async () => {
+      const colRef = collection(db, 'pages', cleanSlug, 'leads');
+      const q = query(
+        colRef,
+        where('ownerId', '==', business.ownerId),
+        where('businessId', '==', business.id),
+        limit(300)
+      );
+      const snap = await getDocs(q);
+      return snap.docs
+        .map((d) => {
+          const data = d.data() as any;
+          const rawSources: LeadSourceKey[] = Array.isArray(data.sources)
+            ? data.sources
+            : data.source
+            ? [data.source]
+            : ['vip_club'];
+          return {
+            id: d.id,
+            businessId: String(data.businessId || business.id),
+            ownerId: String(data.ownerId || business.ownerId),
+            pageSlug: String(data.pageSlug || cleanSlug),
+            phone: normalizeIndianPhone(data.phone || d.id),
+            name: String(data.name || 'Customer'),
+            source: (data.source as LeadSourceKey) || rawSources[0] || 'vip_club',
+            sources: rawSources,
+            tags: Array.isArray(data.tags) ? data.tags : [],
+            lastPassCode: typeof data.lastPassCode === 'string' ? data.lastPassCode : undefined,
+            stampCount: typeof data.stampCount === 'number' ? data.stampCount : undefined,
+            totalRewardsRedeemed:
+              typeof data.totalRewardsRedeemed === 'number' ? data.totalRewardsRedeemed : undefined,
+            lastReelCode: typeof data.lastReelCode === 'string' ? data.lastReelCode : undefined,
+            lastActivityAt: Number(data.lastActivityAt || data.updatedAt || data.createdAt || 0),
+            createdAt: Number(data.createdAt || 0),
+            updatedAt: Number(data.updatedAt || data.createdAt || 0),
+          } as PageLeadRecord;
+        })
+        .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
+    },
+  });
 }
 
 export async function deletePageLead(pageSlug: string, rawPhone: string): Promise<void> {
@@ -299,6 +310,7 @@ export async function deletePageLead(pageSlug: string, rawPhone: string): Promis
   if (!cleanSlug || !cleanPhone) return;
   const ref = doc(db, 'pages', cleanSlug, 'leads', cleanPhone);
   await deleteDoc(ref);
+  invalidateReadCache(`page_leads:${cleanSlug}`);
 }
 
 // =========================================================================
@@ -380,6 +392,7 @@ export async function claimOfferPass(params: {
   };
 
   await setDoc(passDocRef, stripUndefined(newPass));
+  invalidateReadCache(`issued_passes:${businessId}`);
 
   // Persist locally so customer can revisit their Digital Pass anytime
   saveLocalPass(businessId, newPass);
@@ -409,15 +422,21 @@ export async function claimOfferPass(params: {
 }
 
 export async function getIssuedPasses(businessId: string): Promise<IssuedOfferPass[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'issued_passes');
-    const snap = await getDocs(colRef);
-    const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as IssuedOfferPass));
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error loading issued passes:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<IssuedOfferPass[]>({
+    cacheKey: `issued_passes:${businessId}`,
+    ttlMs: 45_000,
+    localStorageKey: `storelly_cache_issued_passes_${businessId}`,
+    defaultValue: [],
+    context: 'getIssuedPasses',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'issued_passes');
+      const snap = await getDocs(query(colRef, limit(250)));
+      return snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) } as IssuedOfferPass))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
 }
 
 export async function lookupPassByCode(
@@ -471,12 +490,14 @@ export async function redeemOfferPass(
     passCode: context?.passCode,
   }).catch(() => {});
 
+  invalidateReadCache(`issued_passes:${businessId}`);
   return { redeemedAt };
 }
 
 export async function deleteIssuedPass(businessId: string, passId: string): Promise<void> {
   const passRef = doc(db, 'businesses', businessId, 'issued_passes', passId);
   await deleteDoc(passRef);
+  invalidateReadCache(`issued_passes:${businessId}`);
 }
 
 // =========================================================================
@@ -704,25 +725,32 @@ export async function joinVipClubLead(params: {
     }).catch(() => {});
   }
 
+  invalidateReadCache(`vip_leads:${params.businessId}`);
   return { lead, alreadyJoined };
 }
 
 export async function getVipLeads(businessId: string): Promise<VipLead[]> {
-  try {
-    const colRef = collection(db, 'businesses', businessId, 'leads');
-    const q = query(colRef, where('businessId', '==', businessId));
-    const snap = await getDocs(q);
-    const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as VipLead));
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  } catch (err) {
-    console.error('Error loading VIP leads:', err);
-    return [];
-  }
+  if (!businessId) return [];
+  return cachedFirestoreRead<VipLead[]>({
+    cacheKey: `vip_leads:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_vip_leads_${businessId}`,
+    defaultValue: [],
+    context: 'getVipLeads',
+    fetcher: async () => {
+      const colRef = collection(db, 'businesses', businessId, 'leads');
+      const snap = await getDocs(query(colRef, limit(300)));
+      return snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) } as VipLead))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    },
+  });
 }
 
 export async function deleteVipLead(businessId: string, leadId: string): Promise<void> {
   const ref = doc(db, 'businesses', businessId, 'leads', leadId);
   await deleteDoc(ref);
+  invalidateReadCache(`vip_leads:${businessId}`);
 }
 
 // =========================================================================
@@ -801,21 +829,31 @@ export async function getGrowthModuleAnalytics(
     },
   };
 
-  try {
-    const [eventsSnap, pageLeads, legacyLeads, passes, stampSnap, reviewsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'businesses', business.id, 'analyticsEvents'), limit(1500))).catch(
-        () => null
-      ),
-      getPageLeads(business).catch(() => [] as PageLeadRecord[]),
-      getVipLeads(business.id).catch(() => [] as VipLead[]),
-      getIssuedPasses(business.id).catch(() => [] as IssuedOfferPass[]),
-      getDocs(query(collection(db, 'businesses', business.id, 'stamp_members'), limit(300))).catch(
-        () => null
-      ),
-      getDocs(query(collection(db, 'businesses', business.id, 'reviews'), limit(300))).catch(
-        () => null
-      ),
-    ]);
+  return cachedFirestoreRead<GrowthModuleAnalyticsRow[]>({
+    cacheKey: `growth_analytics:${business.id}`,
+    ttlMs: 60_000,
+    defaultValue: GROWTH_MODULES_CATALOG.map(({ key }) => baseMap[key]),
+    context: 'getGrowthModuleAnalytics',
+    fetcher: async () => {
+      try {
+        const [eventsSnap, pageLeads, legacyLeads, passes, stampSnap, reviewsSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, 'businesses', business.id, 'analyticsEvents'),
+              orderBy('timestamp', 'desc'),
+              limit(400)
+            )
+          ).catch(() => null),
+          getPageLeads(business).catch(() => [] as PageLeadRecord[]),
+          getVipLeads(business.id).catch(() => [] as VipLead[]),
+          getIssuedPasses(business.id).catch(() => [] as IssuedOfferPass[]),
+          getDocs(query(collection(db, 'businesses', business.id, 'stamp_members'), limit(200))).catch(
+            () => null
+          ),
+          getDocs(query(collection(db, 'businesses', business.id, 'reviews'), limit(200))).catch(
+            () => null
+          ),
+        ]);
 
     // 1. Aggregate analyticsEvents per moduleKey
     if (eventsSnap) {
@@ -905,10 +943,12 @@ export async function getGrowthModuleAnalytics(
       row.conversionRate =
         row.views > 0 ? Math.min(100, Number(((row.actions / row.views) * 100).toFixed(1))) : 0;
     });
-  } catch (err) {
-    console.warn('Error aggregating growth module analytics:', err);
-  }
+      } catch (err) {
+        console.warn('Error aggregating growth module analytics:', err);
+      }
 
-  return GROWTH_MODULES_CATALOG.map(({ key }) => baseMap[key]);
+      return GROWTH_MODULES_CATALOG.map(({ key }) => baseMap[key]);
+    },
+  });
 }
 

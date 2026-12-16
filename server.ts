@@ -10,7 +10,7 @@ import Razorpay from "razorpay";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { initializeFirestore, getFirestore, doc, getDoc, collection, query, where, getDocs, limit, updateDoc, setDoc, runTransaction } from "firebase/firestore";
+import { getFirestore, doc, getDoc, collection, query, where, getDocs, limit, updateDoc, setDoc, runTransaction } from "firebase/firestore";
 import { initializeApp as initAdminApp, getApps as getAdminApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore as getAdminFirestore } from "firebase-admin/firestore";
@@ -45,16 +45,7 @@ if (!getAdminApps().length) {
 
 const adminDb = getAdminFirestore();
 
-const configWithDb = appletConfig as typeof appletConfig & { firestoreDatabaseId?: string };
-const targetDbId =
-  configWithDb.firestoreDatabaseId && configWithDb.firestoreDatabaseId.trim()
-    ? configWithDb.firestoreDatabaseId.trim()
-    : undefined;
-
-const serverDb =
-  targetDbId && targetDbId !== "(default)"
-    ? initializeFirestore(firebaseApp, {}, targetDbId)
-    : getFirestore(firebaseApp);
+const serverDb = getFirestore(firebaseApp);
 
 // Initialize Razorpay strictly from secure environment/database configuration (NO hardcoded secrets)
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || "";
@@ -3438,6 +3429,7 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
     };
 
     await adminDb.collection("businesses").doc(businessId).set(finalBusiness);
+    cacheBusinessOnServer(finalBusiness);
 
     res.json({ success: true, business: finalBusiness });
   } catch (err: any) {
@@ -3482,6 +3474,146 @@ app.get("/api/businesses/owner/:ownerId", verifyAuth, async (req: any, res: expr
 });
 
 // =========================================================================
+// Server-Side Business Slug Cache & Public Lookup (Quota-Safe Fallback)
+// =========================================================================
+const SERVER_BIZ_CACHE_TTL_MS = 5 * 60 * 1000;
+const serverBusinessCache = new Map<string, { data: any; cachedAt: number }>();
+let serverQuotaCooldownUntil = 0;
+
+function isServerQuotaErr(err: any): boolean {
+  const code = String(err?.code || "").toLowerCase();
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    code === "resource-exhausted" ||
+    msg.includes("quota limit exceeded") ||
+    msg.includes("quota exceeded") ||
+    msg.includes("free daily")
+  );
+}
+
+function cacheBusinessOnServer(biz: any) {
+  if (!biz || biz.status === "deleted") return;
+  const now = Date.now();
+  const keys = new Set<string>();
+  if (biz.id) keys.add(String(biz.id).trim().toLowerCase());
+  if (biz.slug) keys.add(String(biz.slug).trim().toLowerCase());
+  if (biz.username) keys.add(String(biz.username).trim().toLowerCase().replace(/^@/, ""));
+  for (const k of keys) {
+    if (k) serverBusinessCache.set(k, { data: biz, cachedAt: now });
+  }
+}
+
+async function resolveBusinessOnServer(rawSlug: string): Promise<{
+  business: any | null;
+  quotaExceeded: boolean;
+}> {
+  const slug = decodeURIComponent(String(rawSlug || "")).trim().replace(/^@/, "");
+  const lowerSlug = slug.toLowerCase();
+  if (!slug) return { business: null, quotaExceeded: false };
+
+  // 1. Fresh server memory cache
+  const cached = serverBusinessCache.get(lowerSlug) || serverBusinessCache.get(slug.toLowerCase());
+  if (cached && Date.now() - cached.cachedAt < SERVER_BIZ_CACHE_TTL_MS) {
+    return { business: cached.data, quotaExceeded: false };
+  }
+
+  // 2. If server Firestore quota is in cooldown, serve stale cached entry cleanly if present
+  if (Date.now() < serverQuotaCooldownUntil) {
+    return { business: cached?.data || null, quotaExceeded: !cached?.data };
+  }
+
+  let quotaExceeded = false;
+  let bizData: any = null;
+
+  try {
+    const qSlug = query(collection(serverDb, "businesses"), where("slug", "==", slug), limit(1));
+    const sSnap = await getDocs(qSlug);
+    if (!sSnap.empty) {
+      bizData = { ...sSnap.docs[0].data(), id: sSnap.docs[0].id };
+    } else if (slug !== lowerSlug) {
+      const qLower = query(collection(serverDb, "businesses"), where("slug", "==", lowerSlug), limit(1));
+      const lSnap = await getDocs(qLower);
+      if (!lSnap.empty) {
+        bizData = { ...lSnap.docs[0].data(), id: lSnap.docs[0].id };
+      }
+    }
+
+    if (!bizData) {
+      const uSnap = await getDocs(query(collection(serverDb, "businesses"), where("username", "==", lowerSlug), limit(1)));
+      if (!uSnap.empty) {
+        bizData = { ...uSnap.docs[0].data(), id: uSnap.docs[0].id };
+      }
+    }
+
+    if (!bizData) {
+      const idSnap = await getDoc(doc(serverDb, "businesses", slug));
+      if (idSnap.exists()) {
+        bizData = { ...idSnap.data(), id: idSnap.id };
+      }
+    }
+  } catch (err: any) {
+    if (isServerQuotaErr(err)) {
+      quotaExceeded = true;
+      serverQuotaCooldownUntil = Date.now() + 2 * 60 * 1000;
+    }
+  }
+
+  if (bizData) {
+    if (bizData.status === "deleted") {
+      return { business: null, quotaExceeded: false };
+    }
+    cacheBusinessOnServer(bizData);
+    return { business: bizData, quotaExceeded: false };
+  }
+
+  if (quotaExceeded && cached?.data) {
+    return { business: cached.data, quotaExceeded: false };
+  }
+
+  return { business: null, quotaExceeded };
+}
+
+// Public cached business lookup fallback for public storefront URLs
+app.get("/api/public/business/:slug", async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const result = await resolveBusinessOnServer(slug);
+    if (result.business) {
+      return res.json({ found: true, business: result.business });
+    }
+    return res.json({
+      found: false,
+      quotaExceeded: result.quotaExceeded,
+    });
+  } catch (err: any) {
+    return res.json({
+      found: false,
+      quotaExceeded: isServerQuotaErr(err),
+    });
+  }
+});
+
+// Warm server cache when owner creates/updates/loads businesses
+app.post("/api/public/business-cache", verifyAuth, (req: any, res) => {
+  try {
+    const businesses = Array.isArray(req.body?.businesses)
+      ? req.body.businesses
+      : req.body?.business
+      ? [req.body.business]
+      : [];
+    const callerUid = req.user?.uid;
+    for (const biz of businesses.slice(0, 25)) {
+      if (biz && (callerUid === "creator-active-session" || !biz.ownerId || biz.ownerId === callerUid)) {
+        cacheBusinessOnServer(biz);
+      }
+    }
+    res.json({ success: true });
+  } catch {
+    res.json({ success: false });
+  }
+});
+
+// =========================================================================
 // Dynamic Open Graph / WhatsApp Preview Meta Tags Helper
 // =========================================================================
 function escapeHtmlMeta(str: string): string {
@@ -3508,50 +3640,23 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
 
   let slug = "";
   if (cleanPath.startsWith("@")) {
-    slug = decodeURIComponent(cleanPath.slice(1));
+    slug = decodeURIComponent(cleanPath.slice(1).split("/")[0]);
   } else {
     const parts = cleanPath.split("/");
-    const prefix = parts[0];
-    if (["store", "p", "portfolio", "creator", "card", "quote", "reviews", "events", "consult"].includes(prefix) && parts[1]) {
-      slug = decodeURIComponent(parts[1]);
-    } else if (parts.length === 1 && !["login", "signup", "admin", "dashboard", "settings", "onboarding"].includes(prefix)) {
-      slug = decodeURIComponent(parts[0]);
+    const prefix = parts[0].toLowerCase();
+    if (["store", "digital", "p", "portfolio", "creator", "card", "quote", "quotes", "reviews", "testimonials", "events", "event", "consult", "consultations", "book", "recommendations", "affiliate", "offers", "reels", "vip", "stamp", "hub"].includes(prefix) && parts[1]) {
+      slug = decodeURIComponent(parts[1]).replace(/^@/, "");
+    } else if (parts.length === 2 && ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(parts[1].toLowerCase())) {
+      slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+    } else if (parts.length === 1 && !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms"].includes(prefix)) {
+      slug = decodeURIComponent(parts[0]).replace(/^@/, "");
     }
   }
 
   if (!slug) return null;
 
   try {
-    let bizData: any = null;
-    try {
-      const snap = await getDoc(doc(serverDb, "businesses", slug));
-      if (snap.exists()) {
-        bizData = snap.data();
-      } else {
-        const qSnap = await getDocs(query(collection(serverDb, "businesses"), where("slug", "==", slug), limit(1)));
-        if (!qSnap.empty) {
-          bizData = qSnap.docs[0].data();
-        } else {
-          const uSnap = await getDocs(query(collection(serverDb, "businesses"), where("username", "==", slug), limit(1)));
-          if (!uSnap.empty) {
-            bizData = uSnap.docs[0].data();
-          }
-        }
-      }
-    } catch (e1) {
-      try {
-        const docSnap = await adminDb.collection("businesses").doc(slug).get();
-        if (docSnap.exists) {
-          bizData = docSnap.data();
-        } else {
-          const qSnap = await adminDb.collection("businesses").where("slug", "==", slug).limit(1).get();
-          if (!qSnap.empty) {
-            bizData = qSnap.docs[0].data();
-          }
-        }
-      } catch (e2) {}
-    }
-
+    const { business: bizData } = await resolveBusinessOnServer(slug);
     if (!bizData || bizData.status === "deleted") return null;
 
     const name = bizData.name || "Store";

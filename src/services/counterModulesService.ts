@@ -18,6 +18,10 @@ import {
   upsertPageLead,
 } from './growthModulesService';
 import { trackEvent } from '../utils/analytics';
+import {
+  cachedFirestoreRead,
+  invalidateReadCache,
+} from '../utils/firestoreQuotaGuard';
 
 // =========================================================================
 // TYPES — MODULE A: DIGITAL STAMP CARD
@@ -286,52 +290,59 @@ export async function getStampCardSettings(businessId: string): Promise<{
   settings: StampCardSettings;
   exists: boolean;
 }> {
-  try {
-    const ref = doc(db, 'businesses', businessId, 'settings', 'stampCard');
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      return { settings: { ...DEFAULT_STAMP_CARD_SETTINGS }, exists: false };
-    }
-    const data = snap.data() as Partial<StampCardSettings>;
-    return {
-      exists: true,
-      settings: {
-        isEnabled: Boolean(data.isEnabled),
-        cardTitle: String(data.cardTitle || DEFAULT_STAMP_CARD_SETTINGS.cardTitle).slice(0, 100),
-        rewardTitle: String(data.rewardTitle || DEFAULT_STAMP_CARD_SETTINGS.rewardTitle).slice(0, 160),
-        totalStampsRequired: clampNumber(
-          data.totalStampsRequired ?? DEFAULT_STAMP_CARD_SETTINGS.totalStampsRequired,
-          2,
-          30,
-          10
-        ),
-        cooldownHours: clampNumber(
-          data.cooldownHours ?? DEFAULT_STAMP_CARD_SETTINGS.cooldownHours,
-          0,
-          720,
-          6
-        ),
-        radiusMeters: clampNumber(
-          data.radiusMeters ?? DEFAULT_STAMP_CARD_SETTINGS.radiusMeters,
-          25,
-          5000,
-          100
-        ),
-        shopLat:
-          typeof data.shopLat === 'number' && Number.isFinite(data.shopLat)
-            ? data.shopLat
-            : null,
-        shopLng:
-          typeof data.shopLng === 'number' && Number.isFinite(data.shopLng)
-            ? data.shopLng
-            : null,
-        updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : undefined,
-      },
-    };
-  } catch (err) {
-    console.error('Error loading stamp card settings:', err);
+  if (!businessId) {
     return { settings: { ...DEFAULT_STAMP_CARD_SETTINGS }, exists: false };
   }
+  return cachedFirestoreRead<{ settings: StampCardSettings; exists: boolean }>({
+    cacheKey: `stamp_settings:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_stamp_settings_${businessId}`,
+    defaultValue: { settings: { ...DEFAULT_STAMP_CARD_SETTINGS }, exists: false },
+    context: 'getStampCardSettings',
+    fetcher: async () => {
+      const ref = doc(db, 'businesses', businessId, 'settings', 'stampCard');
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return { settings: { ...DEFAULT_STAMP_CARD_SETTINGS }, exists: false };
+      }
+      const data = snap.data() as Partial<StampCardSettings>;
+      return {
+        exists: true,
+        settings: {
+          isEnabled: Boolean(data.isEnabled),
+          cardTitle: String(data.cardTitle || DEFAULT_STAMP_CARD_SETTINGS.cardTitle).slice(0, 100),
+          rewardTitle: String(data.rewardTitle || DEFAULT_STAMP_CARD_SETTINGS.rewardTitle).slice(0, 160),
+          totalStampsRequired: clampNumber(
+            data.totalStampsRequired ?? DEFAULT_STAMP_CARD_SETTINGS.totalStampsRequired,
+            2,
+            30,
+            10
+          ),
+          cooldownHours: clampNumber(
+            data.cooldownHours ?? DEFAULT_STAMP_CARD_SETTINGS.cooldownHours,
+            0,
+            720,
+            6
+          ),
+          radiusMeters: clampNumber(
+            data.radiusMeters ?? DEFAULT_STAMP_CARD_SETTINGS.radiusMeters,
+            25,
+            5000,
+            100
+          ),
+          shopLat:
+            typeof data.shopLat === 'number' && Number.isFinite(data.shopLat)
+              ? data.shopLat
+              : null,
+          shopLng:
+            typeof data.shopLng === 'number' && Number.isFinite(data.shopLng)
+              ? data.shopLng
+              : null,
+          updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : undefined,
+        },
+      };
+    },
+  });
 }
 
 export async function saveStampCardSettings(
@@ -371,6 +382,7 @@ export async function saveStampCardSettings(
 
   const ref = doc(db, 'businesses', businessId, 'settings', 'stampCard');
   await setDoc(ref, sanitized, { merge: false });
+  invalidateReadCache(`stamp_settings:${businessId}`);
   return sanitized;
 }
 
@@ -383,6 +395,7 @@ export async function resetStampCardSettings(
   };
   const ref = doc(db, 'businesses', businessId, 'settings', 'stampCard');
   await setDoc(ref, fresh, { merge: false });
+  invalidateReadCache(`stamp_settings:${businessId}`);
   return fresh;
 }
 
@@ -662,66 +675,72 @@ export async function getCounterHubSettings(
   business?: Pick<BusinessProfile, 'name' | 'whatsapp' | 'phone'>
 ): Promise<{ settings: CounterHubSettings; exists: boolean }> {
   const fallback = buildDefaultCounterHubSettings(business);
-  try {
-    const ref = doc(db, 'businesses', businessId, 'settings', 'counterHub');
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      return { settings: fallback, exists: false };
-    }
-    const d = snap.data() as Partial<CounterHubSettings>;
-    const rawLinks = Array.isArray(d.extraLinks) ? d.extraLinks : [];
-    const safeLinks: CounterHubExtraLink[] = rawLinks
-      .slice(0, 12)
-      .map((item: any, idx: number) => ({
-        id: String(item?.id || `link_${idx}`),
-        label: String(item?.label || '').slice(0, 80),
-        url: String(item?.url || '').slice(0, 500),
-        enabled: Boolean(item?.enabled),
-      }))
-      .filter((item) => item.label || item.url);
+  if (!businessId) return { settings: fallback, exists: false };
 
-    return {
-      exists: true,
-      settings: {
-        isEnabled: Boolean(d.isEnabled),
-        headline: String(d.headline || fallback.headline).slice(0, 140),
-        showOffersGrid: d.showOffersGrid !== undefined ? Boolean(d.showOffersGrid) : true,
-        showStampCard: d.showStampCard !== undefined ? Boolean(d.showStampCard) : true,
-        whatsappGroup: {
-          enabled: Boolean(d.whatsappGroup?.enabled),
-          label: String(d.whatsappGroup?.label || fallback.whatsappGroup.label).slice(0, 80),
-          url: String(d.whatsappGroup?.url || '').slice(0, 500),
+  return cachedFirestoreRead<{ settings: CounterHubSettings; exists: boolean }>({
+    cacheKey: `counter_hub_settings:${businessId}`,
+    ttlMs: 60_000,
+    localStorageKey: `storelly_cache_counter_hub_${businessId}`,
+    defaultValue: { settings: fallback, exists: false },
+    context: 'getCounterHubSettings',
+    fetcher: async () => {
+      const ref = doc(db, 'businesses', businessId, 'settings', 'counterHub');
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return { settings: fallback, exists: false };
+      }
+      const d = snap.data() as Partial<CounterHubSettings>;
+      const rawLinks = Array.isArray(d.extraLinks) ? d.extraLinks : [];
+      const safeLinks: CounterHubExtraLink[] = rawLinks
+        .slice(0, 12)
+        .map((item: any, idx: number) => ({
+          id: String(item?.id || `link_${idx}`),
+          label: String(item?.label || '').slice(0, 80),
+          url: String(item?.url || '').slice(0, 500),
+          enabled: Boolean(item?.enabled),
+        }))
+        .filter((item) => item.label || item.url);
+
+      return {
+        exists: true,
+        settings: {
+          isEnabled: Boolean(d.isEnabled),
+          headline: String(d.headline || fallback.headline).slice(0, 140),
+          showOffersGrid: d.showOffersGrid !== undefined ? Boolean(d.showOffersGrid) : true,
+          showStampCard: d.showStampCard !== undefined ? Boolean(d.showStampCard) : true,
+          whatsappGroup: {
+            enabled: Boolean(d.whatsappGroup?.enabled),
+            label: String(d.whatsappGroup?.label || fallback.whatsappGroup.label).slice(0, 80),
+            url: String(d.whatsappGroup?.url || '').slice(0, 500),
+          },
+          whatsappChat: {
+            enabled: d.whatsappChat?.enabled !== undefined ? Boolean(d.whatsappChat?.enabled) : fallback.whatsappChat.enabled,
+            label: String(d.whatsappChat?.label || fallback.whatsappChat.label).slice(0, 80),
+            phone: normalizeIndianPhone(d.whatsappChat?.phone || fallback.whatsappChat.phone),
+            defaultMessage: String(
+              d.whatsappChat?.defaultMessage || fallback.whatsappChat.defaultMessage
+            ).slice(0, 240),
+          },
+          instagram: {
+            enabled: Boolean(d.instagram?.enabled),
+            label: String(d.instagram?.label || fallback.instagram.label).slice(0, 80),
+            url: String(d.instagram?.url || '').slice(0, 500),
+          },
+          googleReview: {
+            enabled: Boolean(d.googleReview?.enabled),
+            label: String(d.googleReview?.label || fallback.googleReview.label).slice(0, 80),
+            url: String(d.googleReview?.url || '').slice(0, 500),
+          },
+          voiceReview: {
+            enabled: d.voiceReview?.enabled !== undefined ? Boolean(d.voiceReview?.enabled) : true,
+            label: String(d.voiceReview?.label || fallback.voiceReview.label).slice(0, 80),
+          },
+          extraLinks: safeLinks,
+          updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : undefined,
         },
-        whatsappChat: {
-          enabled: d.whatsappChat?.enabled !== undefined ? Boolean(d.whatsappChat.enabled) : fallback.whatsappChat.enabled,
-          label: String(d.whatsappChat?.label || fallback.whatsappChat.label).slice(0, 80),
-          phone: normalizeIndianPhone(d.whatsappChat?.phone || fallback.whatsappChat.phone),
-          defaultMessage: String(
-            d.whatsappChat?.defaultMessage || fallback.whatsappChat.defaultMessage
-          ).slice(0, 240),
-        },
-        instagram: {
-          enabled: Boolean(d.instagram?.enabled),
-          label: String(d.instagram?.label || fallback.instagram.label).slice(0, 80),
-          url: String(d.instagram?.url || '').slice(0, 500),
-        },
-        googleReview: {
-          enabled: Boolean(d.googleReview?.enabled),
-          label: String(d.googleReview?.label || fallback.googleReview.label).slice(0, 80),
-          url: String(d.googleReview?.url || '').slice(0, 500),
-        },
-        voiceReview: {
-          enabled: d.voiceReview?.enabled !== undefined ? Boolean(d.voiceReview.enabled) : true,
-          label: String(d.voiceReview?.label || fallback.voiceReview.label).slice(0, 80),
-        },
-        extraLinks: safeLinks,
-        updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : undefined,
-      },
-    };
-  } catch (err) {
-    console.error('Error loading counter hub settings:', err);
-    return { settings: fallback, exists: false };
-  }
+      };
+    },
+  });
 }
 
 export async function saveCounterHubSettings(
@@ -820,10 +839,12 @@ export async function saveCounterHubSettings(
 
   const ref = doc(db, 'businesses', businessId, 'settings', 'counterHub');
   await setDoc(ref, sanitized, { merge: false });
+  invalidateReadCache(`counter_hub_settings:${businessId}`);
   return sanitized;
 }
 
 export async function deleteCounterHubSettings(businessId: string): Promise<void> {
   const ref = doc(db, 'businesses', businessId, 'settings', 'counterHub');
   await deleteDoc(ref);
+  invalidateReadCache(`counter_hub_settings:${businessId}`);
 }

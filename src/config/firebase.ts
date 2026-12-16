@@ -13,6 +13,11 @@ import {
   getDocFromServer,
 } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
+import {
+  isFirestoreQuotaError,
+  isQuotaCooldownActive,
+  markQuotaExceeded,
+} from '../utils/firestoreQuotaGuard';
 
 export const firebaseConfig = {
   apiKey: appletConfig.apiKey,
@@ -37,42 +42,31 @@ try {
   // Ignored in non-browser
 }
 
-// Target the provisioned Firestore database with auto-detect long polling enabled for proxies / iframes
+// Connect strictly to the (default) Firestore database with auto-detect long polling enabled for proxies / iframes
 let firestoreInstance: Firestore;
-const configWithDb = appletConfig as typeof appletConfig & { firestoreDatabaseId?: string };
-const targetDbId = configWithDb.firestoreDatabaseId && configWithDb.firestoreDatabaseId.trim()
-  ? configWithDb.firestoreDatabaseId.trim()
-  : undefined;
 
 try {
-  if (targetDbId && targetDbId !== '(default)') {
-    firestoreInstance = initializeFirestore(
-      app,
-      {
-        experimentalAutoDetectLongPolling: true,
-      },
-      targetDbId
-    );
-  } else {
-    firestoreInstance = initializeFirestore(app, {
-      experimentalAutoDetectLongPolling: true,
-    });
-  }
-} catch (e) {
-  // If already initialized, retrieve existing instance
-  firestoreInstance = targetDbId && targetDbId !== '(default)'
-    ? getFirestore(app, targetDbId)
-    : getFirestore(app);
+  firestoreInstance = initializeFirestore(app, {
+    experimentalAutoDetectLongPolling: true,
+  });
+} catch {
+  // If already initialized, retrieve existing (default) instance
+  firestoreInstance = getFirestore(app);
 }
 
 export const db = firestoreInstance;
 
 // Validate connection per Firebase guidelines
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (isQuotaCooldownActive()) return false;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error: any) {
+    if (isFirestoreQuotaError(error)) {
+      markQuotaExceeded('testFirestoreConnection');
+      return false;
+    }
     const errMsg = error?.message || '';
     if (errMsg.includes('the client is offline') || errMsg.includes('closing') || errMsg.includes('hidden')) {
       console.warn('Firestore connection lifecycle notice:', errMsg);
