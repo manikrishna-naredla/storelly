@@ -251,7 +251,7 @@ export async function getPageLeads(
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_.-]/g, '');
-  if (!cleanSlug || !business.ownerId || !auth?.currentUser) return [];
+  if (!cleanSlug || !business.id || !auth?.currentUser) return [];
 
   return cachedFirestoreRead<PageLeadRecord[]>({
     cacheKey: `page_leads:${cleanSlug}:${business.id}`,
@@ -263,7 +263,6 @@ export async function getPageLeads(
       const colRef = collection(db, 'pages', cleanSlug, 'leads');
       const q = query(
         colRef,
-        where('ownerId', '==', business.ownerId),
         where('businessId', '==', business.id),
         limit(300)
       );
@@ -279,7 +278,7 @@ export async function getPageLeads(
           return {
             id: d.id,
             businessId: String(data.businessId || business.id),
-            ownerId: String(data.ownerId || business.ownerId),
+            ownerId: String(data.ownerId || business.ownerId || ''),
             pageSlug: String(data.pageSlug || cleanSlug),
             phone: normalizeIndianPhone(data.phone || d.id),
             name: String(data.name || 'Customer'),

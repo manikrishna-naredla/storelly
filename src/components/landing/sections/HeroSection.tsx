@@ -61,11 +61,11 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth }) => {
           {/* Left Text Content */}
           <div className="lg:col-span-7 space-y-7">
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-heading font-black text-[var(--t1)] leading-[1.12] tracking-tight">
-              {heroConfig.headline && heroConfig.headline.includes('Storelly') ? (
+              {heroConfig.headline && (heroConfig.headline.includes('PageBee') || heroConfig.headline.includes('Storelly')) ? (
                 <>
-                  {heroConfig.headline.split('Storelly')[0]}
-                  <span className="text-[var(--g600)]">Storelly</span>
-                  {heroConfig.headline.split('Storelly')[1] || ''}
+                  {heroConfig.headline.replace(/Storelly/g, 'PageBee.in').split('PageBee.in')[0]}
+                  <span className="text-[var(--g600)]">PageBee.in</span>
+                  {heroConfig.headline.replace(/Storelly/g, 'PageBee.in').split('PageBee.in')[1] || ''}
                 </>
               ) : (
                 heroConfig.headline
@@ -169,7 +169,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth }) => {
             <div className="relative w-full rounded-[var(--r20)] bg-[var(--card)] shadow-[var(--shadow-xl)] border border-white/40 p-2 sm:p-3 overflow-hidden flex items-center justify-center z-10">
               <img 
                 src={heroConfig.heroImageUrl || "/landingpage.jpeg"} 
-                alt="Storelly Business Showcase" 
+                alt="PageBee.in Business Showcase" 
                 className="w-full h-auto max-h-[580px] lg:max-h-[640px] object-cover rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-sm)] mx-auto"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = '/landingpage.jpeg';

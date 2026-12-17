@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BusinessProfile, GrowthModuleAnalyticsRow } from '../../types';
 import { getGrowthModuleAnalytics } from '../../services/growthModulesService';
+import { getGrowthModuleUrl } from '../../services/firebaseService';
 
 interface GrowthModulesAnalyticsCardProps {
   business: BusinessProfile;
@@ -54,10 +55,7 @@ export const GrowthModulesAnalyticsCard: React.FC<GrowthModulesAnalyticsCardProp
       ? Math.min(100, Number(((totals.actions / totals.views) * 100).toFixed(1)))
       : 0;
 
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://storelly.in';
+  const getLiveUrl = (suffix: string) => getGrowthModuleUrl(business, `/${suffix}`);
 
   return (
     <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-white border border-emerald-200/80 shadow-[var(--shadow-xs)] space-y-5">
@@ -165,7 +163,7 @@ export const GrowthModulesAnalyticsCard: React.FC<GrowthModulesAnalyticsCardProp
               ))
             ) : (
               rows.map((row) => {
-                const liveUrl = `${origin}/${business.slug}/${row.routeSuffix}`;
+                const liveUrl = getLiveUrl(row.routeSuffix);
                 return (
                   <tr key={row.moduleKey} className="hover:bg-[#F6FAF7]/70 transition">
                     <td className="py-3 px-4">

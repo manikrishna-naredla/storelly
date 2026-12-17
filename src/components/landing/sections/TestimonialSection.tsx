@@ -6,7 +6,7 @@ export const TestimonialSection: React.FC = () => {
     {
       name: "Sneha Kapoor",
       business: "Fashion Boutique",
-      text: "Storelly helped me take my local business online in just 10 minutes! The digital card feature is amazing for sharing on WhatsApp.",
+      text: "PageBee.in helped me take my local business online in just 10 minutes! The digital card feature is amazing for sharing on WhatsApp.",
       rating: 5
     },
     {

@@ -133,7 +133,7 @@ export const PortfolioProjectPageView: React.FC<PortfolioProjectPageViewProps> =
   const handleWhatsAppEnquire = () => {
     const phone = business.whatsapp || business.phone;
     const cleanPhone = phone ? phone.replace(/[^0-9]/g, '') : '';
-    const defaultMsg = `Hi ${business.name}, I was viewing your portfolio on Storelly and loved your work on "${item.title}". I would love to enquire about a similar project!`;
+    const defaultMsg = `Hi ${business.name}, I was viewing your portfolio on PageBee.in and loved your work on "${item.title}". I would love to enquire about a similar project!`;
     window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(defaultMsg)}`, '_blank');
   };
 

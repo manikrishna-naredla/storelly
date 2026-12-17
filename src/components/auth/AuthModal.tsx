@@ -145,7 +145,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {mode === 'login'
               ? 'Vendor Sign In'
               : mode === 'signup'
-              ? 'Create Storelly Account'
+              ? 'Create PageBee.in Account'
               : 'Reset Password'}
           </h2>
           <p className="text-xs text-slate-500 mt-1">

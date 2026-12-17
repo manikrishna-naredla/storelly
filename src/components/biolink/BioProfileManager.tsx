@@ -611,7 +611,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           type: 'website',
           title: 'Visit My Website',
           subtitle: 'Check my portfolio & services',
-          url: business.website || 'https://storelly.com',
+          url: business.website || 'https://pagebee.in',
           order: 1,
           enabled: true,
         },
@@ -2521,7 +2521,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                 {/* Phone Mockup Footer */}
                 <div className="mt-auto pt-4 pb-2 text-[10px] opacity-60 flex items-center gap-1 font-semibold">
                   <Store className="w-3 h-3 text-emerald-400" />
-                  <span>Made with ❤️ by Storelly</span>
+                  <span>Made with ❤️ by PageBee.in</span>
                 </div>
               </div>
             </div>
@@ -2610,11 +2610,11 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         </div>
       </div>
 
-      {/* SECTION 5: "Why Use Storelly Bio Link?" (From reference image) */}
+      {/* SECTION 5: "Why Use PageBee.in Bio Link?" */}
       <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-10 space-y-8 relative overflow-hidden">
         <div className="text-center max-w-xl mx-auto space-y-2">
           <h3 className="text-xl sm:text-2xl font-black font-heading">
-            Why Use Storelly Bio Link?
+            Why Use PageBee.in Bio Link?
           </h3>
           <p className="text-slate-400 text-xs sm:text-sm">
             Everything you need to share, connect, convert, and monetize from one link.
@@ -2628,7 +2628,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
             </div>
             <h4 className="font-bold text-sm text-white">Share Anywhere</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Put your Storelly bio link in your Instagram bio, WhatsApp status, YouTube channel, and X bio.
+              Put your PageBee.in bio link in your Instagram bio, WhatsApp status, YouTube channel, and X bio.
             </p>
           </div>
 

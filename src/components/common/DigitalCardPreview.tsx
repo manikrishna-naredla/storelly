@@ -198,7 +198,7 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
       `🌟 *${business.name}* - ${name}\n\n` +
       `Check out directly here:\n` +
       `👉 ${url}\n\n` +
-      `Powered by Storelly`
+      `Powered by PageBee.in`
     );
     window.open(`https://wa.me/?text=${text}`, '_blank');
   };
@@ -277,7 +277,7 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
   };
 
   const previewImage = business.banner || business.coverImage || business.logo || business.profileImage || '';
-  const domainName = typeof window !== 'undefined' ? window.location.host : 'storelly.app';
+  const domainName = typeof window !== 'undefined' ? window.location.host : 'pagebee.in';
 
   return (
     <div className="space-y-8">

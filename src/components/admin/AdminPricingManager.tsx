@@ -342,13 +342,13 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
         plan,
         business: {
           id: 'test_biz_admin',
-          name: 'Storelly Super Admin Test Store',
-          email: 'admin@storelly.com',
+          name: 'PageBee.in Super Admin Test Store',
+          email: 'admin@pagebee.in',
           phone: '+91 98765 43210',
         },
         customer: {
           name: 'Super Admin Tester',
-          email: 'admin@storelly.com',
+          email: 'admin@pagebee.in',
           phone: '9876543210',
         },
         onSuccess: (tx) => {
@@ -806,7 +806,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
                   onChange={(e) =>
                     setRazorpayConfig({ ...razorpayConfig, merchantName: e.target.value })
                   }
-                  placeholder="e.g. Storelly Business OS"
+                  placeholder="e.g. PageBee.in Business OS"
                   className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -906,7 +906,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
                 Landing Page Pricing Section Content (CMS)
               </h4>
               <p className="text-xs text-slate-500">
-                Edit the public badge, headline, subtitle, and footer guarantee displayed on the Storelly landing page.
+                Edit the public badge, headline, subtitle, and footer guarantee displayed on the PageBee.in landing page.
               </p>
             </div>
           </div>
@@ -1478,7 +1478,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
       <ConfirmActionModal
         isOpen={showResetConfirm}
         title="Reset Pricing Tiers?"
-        message="Reset all pricing tiers and landing page CMS copy to the official Storelly defaults (FREE ₹0 & PRO ₹199)?"
+        message="Reset all pricing tiers and landing page CMS copy to the official PageBee.in defaults (FREE ₹0 & PRO ₹199)?"
         confirmText="Reset Defaults"
         isDestructive={false}
         isLoading={isConfirmLoading}

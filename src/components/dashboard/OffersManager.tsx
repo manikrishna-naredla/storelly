@@ -31,6 +31,8 @@ import {
   createOffer,
   updateOffer,
   deleteOffer,
+  getCanonicalPageBeeUrl,
+  getGrowthModuleUrl,
 } from '../../services/firebaseService';
 import {
   getIssuedPasses,
@@ -144,11 +146,8 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
   const [passToDelete, setPassToDelete] = useState<IssuedOfferPass | null>(null);
   const [isDeletingPass, setIsDeletingPass] = useState(false);
 
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://storelly.in';
-  const standaloneOffersUrl = `${origin}/${business.slug}/offers`;
+  const standaloneOffersUrl = getGrowthModuleUrl(business, '/offers');
+  const canonicalOffersUrl = getCanonicalPageBeeUrl(business, '/offers');
   const offersQrEncodedUrl = `${standaloneOffersUrl}?src=qr`;
 
   const loadData = async () => {
@@ -1155,7 +1154,7 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
                   </div>
                 )}
                 <div className="text-xs font-mono font-black text-[#14532D] bg-[#F6FAF7] px-3 py-1.5 rounded-lg break-all border border-[#14532D]/15">
-                  {standaloneOffersUrl.replace(/^https?:\/\//, '')}
+                  {canonicalOffersUrl.replace(/^https?:\/\//, '')}
                 </div>
               </div>
 
@@ -1178,8 +1177,9 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-white/15 text-xs text-emerald-200 font-semibold">
-                1. Scan QR • 2. Claim Your Pass • 3. Show Pass Code at Billing Counter
+              <div className="pt-3 border-t border-white/15 text-xs text-emerald-200 font-semibold space-y-1">
+                <div>1. Scan QR • 2. Claim Your Pass • 3. Show Pass Code at Billing Counter</div>
+                <div className="text-[11px] text-emerald-300/80">Powered by PageBee.in</div>
               </div>
             </div>
           </div>

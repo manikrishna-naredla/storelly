@@ -1349,7 +1349,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {/* Platform Feature Tips */}
             <div className="space-y-2 pt-2 border-t border-[var(--border)] text-xs text-[var(--t2)]">
               <p className="font-bold text-[var(--t1)]">
-                {isCreator ? 'Creator Advantage:' : 'The Storelly Advantage:'}
+                {isCreator ? 'Creator Advantage:' : 'The PageBee.in Advantage:'}
               </p>
               <ul className="space-y-1.5 text-[11px] text-[var(--t2)]">
                 <li className="flex items-start gap-1.5">

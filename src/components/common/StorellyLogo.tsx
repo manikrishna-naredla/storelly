@@ -33,8 +33,12 @@ export const StorellyLogo: React.FC<StorellyLogoProps> = ({
 
   const activeLogoUrl = logoUrl || getAppLogo();
 
-  // Custom Image rendering if provided and not errored
-  const showCustomImg = activeLogoUrl && !imgError && activeLogoUrl.trim().length > 0;
+  // Only render a custom image if an explicit non-legacy URL is supplied
+  const showCustomImg =
+    Boolean(activeLogoUrl) &&
+    !imgError &&
+    activeLogoUrl.trim().length > 0 &&
+    !activeLogoUrl.includes('main logo.jpg');
 
   return (
     <div
@@ -43,40 +47,87 @@ export const StorellyLogo: React.FC<StorellyLogoProps> = ({
     >
       {variant !== 'text-only' && (
         <div
-          className={`${dims.icon} rounded-xl bg-slate-900 border border-emerald-500/30 overflow-hidden shrink-0 flex items-center justify-center shadow-sm shadow-emerald-950/20 transition-transform ${
+          className={`${dims.icon} rounded-xl bg-[#14532D] border border-emerald-500/30 overflow-hidden shrink-0 flex items-center justify-center shadow-sm shadow-emerald-950/20 transition-transform ${
             onClick ? 'group-hover:scale-105' : ''
           }`}
         >
           {showCustomImg ? (
             <img
               src={activeLogoUrl}
-              alt="Storelly Logo"
+              alt="PageBee.in Logo"
               onError={() => setImgError(true)}
               className="w-full h-full object-cover"
             />
           ) : (
             <svg
-              viewBox="0 0 512 512"
-              className="w-full h-full p-1"
+              viewBox="0 0 64 64"
+              className="w-full h-full"
               xmlns="http://www.w3.org/2000/svg"
-              aria-label="Storelly Icon Mark"
+              aria-label="PageBee.in Icon Mark"
             >
               <defs>
-                <linearGradient id="st_grad_m" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#059669" />
+                <linearGradient id="pb_logo_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#14532D" />
+                  <stop offset="100%" stopColor="#166534" />
+                </linearGradient>
+                <linearGradient id="pb_logo_link" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#34D399" />
+                  <stop offset="100%" stopColor="#10B981" />
                 </linearGradient>
               </defs>
-              <rect width="512" height="512" rx="112" fill="#0f172a" />
-              <rect x="12" y="12" width="488" height="488" rx="100" fill="none" stroke="#10b981" strokeWidth="8" strokeOpacity="0.3" />
-              <g transform="translate(106, 116)">
-                <path d="M150 18 L278 84 C286 88 288 98 284 106 L270 134 C266 142 256 146 248 142 L150 92 L52 142 C44 146 34 142 30 134 L16 106 C12 98 14 88 22 84 Z" fill="url(#st_grad_m)" />
-                <path d="M44 150 L84 150 L84 250 L44 250 Z" fill="#ffffff" fillOpacity="0.95" rx="6" />
-                <path d="M130 150 L170 150 L170 250 L130 250 Z" fill="#ffffff" fillOpacity="0.95" rx="6" />
-                <path d="M216 150 L256 150 L256 250 L216 250 Z" fill="#ffffff" fillOpacity="0.95" rx="6" />
-                <rect x="24" y="254" width="252" height="24" rx="8" fill="url(#st_grad_m)" />
-                <path d="M250 20 L256 36 L272 42 L256 48 L250 64 L244 48 L228 42 L244 36 Z" fill="#34d399" />
-              </g>
+              <rect width="64" height="64" rx="16" fill="url(#pb_logo_bg)" />
+              {/* Bee Wings flanking the chain-link */}
+              <path
+                d="M27 24 C23 14 12 13 10 20 C8 26 16 30 25 30 Z"
+                fill="#FFFFFF"
+                fillOpacity="0.92"
+              />
+              <path
+                d="M37 24 C41 14 52 13 54 20 C56 26 48 30 39 30 Z"
+                fill="#FFFFFF"
+                fillOpacity="0.92"
+              />
+              <path
+                d="M26 32 C18 31 13 35 15 40 C17 44 23 42 27 38 Z"
+                fill="#A7F3D0"
+                fillOpacity="0.72"
+              />
+              <path
+                d="M38 32 C46 31 51 35 49 40 C47 44 41 42 37 38 Z"
+                fill="#A7F3D0"
+                fillOpacity="0.72"
+              />
+              {/* Rounded vertical chain-link body */}
+              <rect
+                x="24.5"
+                y="16"
+                width="15"
+                height="22"
+                rx="7.5"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3.8"
+              />
+              <rect
+                x="24.5"
+                y="27"
+                width="15"
+                height="22"
+                rx="7.5"
+                fill="none"
+                stroke="url(#pb_logo_link)"
+                strokeWidth="3.8"
+              />
+              <path
+                d="M24.5 30 V23.5 A7.5 7.5 0 0 1 39.5 23.5 V26.5"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3.8"
+                strokeLinecap="round"
+              />
+              {/* Subtle bee antennae */}
+              <path d="M29.5 14 L27 10" stroke="#A7F3D0" strokeWidth="2" strokeLinecap="round" />
+              <path d="M34.5 14 L37 10" stroke="#A7F3D0" strokeWidth="2" strokeLinecap="round" />
             </svg>
           )}
         </div>
@@ -84,11 +135,13 @@ export const StorellyLogo: React.FC<StorellyLogoProps> = ({
 
       {variant !== 'mark-only' && (
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className={`font-heading font-black tracking-tight text-[var(--t1)] ${dims.text}`}>
-            Storelly<span className="text-emerald-500">.</span>
+          <span className={`font-heading font-black tracking-tight text-[#0F172A] ${dims.text}`}>
+            PageBee<span className="text-[#166534]">.in</span>
           </span>
           {badge && (
-            <span className={`font-bold uppercase tracking-wider rounded-md border bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80 ${dims.badge}`}>
+            <span
+              className={`font-bold uppercase tracking-wider rounded-md border bg-[#F6FAF7] text-[#14532D] border-emerald-200 ${dims.badge}`}
+            >
               {badge}
             </span>
           )}
@@ -97,5 +150,7 @@ export const StorellyLogo: React.FC<StorellyLogoProps> = ({
     </div>
   );
 };
+
+export const PageBeeLogo = StorellyLogo;
 
 export default StorellyLogo;

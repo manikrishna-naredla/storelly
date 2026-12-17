@@ -21,7 +21,7 @@ import { evaluatePublicAvailability } from '../../utils/publicAvailability';
 import { CanonicalPublicView } from '../../utils/publicRouteResolver';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { useAuth } from '../../context/AuthContext';
-import { getAppLogo } from '../../utils/branding';
+import { StorellyLogo } from './StorellyLogo';
 import { Loader2 } from 'lucide-react';
 
 interface ViewRouterProps {
@@ -47,6 +47,7 @@ interface ViewRouterProps {
   targetBusiness?: BusinessProfile | null;
   isOwner?: boolean;
   isExplicitPreview?: boolean;
+  initialCategory?: string;
   onBackToDashboard?: () => void;
   onOpenStorefront?: (slug: string, path: string) => void;
   onOpenDigitalCard?: () => void;
@@ -65,9 +66,7 @@ export const StrictBusinessVerificationGuard: React.FC<{
     return (
       <div className="min-h-screen bg-white flex items-center justify-center p-6 overflow-hidden">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-32 h-32 sm:w-48 sm:h-48 flex items-center justify-center">
-            <img src={getAppLogo()} alt="Storelly" className="w-full h-full object-contain" />
-          </div>
+          <StorellyLogo size="xl" badge="OS" />
           <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
         </div>
       </div>
@@ -82,6 +81,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   targetBusiness,
   isOwner = false,
   isExplicitPreview = false,
+  initialCategory,
   onBackToDashboard,
   onOpenStorefront,
   onOpenDigitalCard,
@@ -94,9 +94,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (authLoading || (currentUser && businessLoading) || (currentUser && !businessesLoaded) || !resolved) {
       return (
         <div className="min-h-screen bg-white flex items-center justify-center p-6 overflow-hidden">
-          <div className="w-48 h-48 sm:w-64 sm:h-64 flex items-center justify-center">
-            <img src={getAppLogo()} alt="Storelly" className="w-full h-full object-contain" />
-          </div>
+          <StorellyLogo size="xl" badge="HUB" />
         </div>
       );
     }
@@ -106,9 +104,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   if (!targetBusiness) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center p-6 overflow-hidden">
-        <div className="w-48 h-48 sm:w-64 sm:h-64 flex items-center justify-center">
-          <img src={getAppLogo()} alt="Storelly" className="w-full h-full object-contain" />
-        </div>
+        <StorellyLogo size="xl" />
       </div>
     );
   }
@@ -482,7 +478,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       );
     }
 
-    return <StampCardView business={targetBusiness} />;
+    return (
+      <StampCardView
+        business={targetBusiness}
+        isExplicitPreview={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
   }
 
   // 8f. 1-Scan Smart Counter Hub View (/{slug}/hub)
@@ -501,7 +503,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       );
     }
 
-    return <CounterHubView business={targetBusiness} />;
+    return (
+      <CounterHubView
+        business={targetBusiness}
+        isExplicitPreview={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
   }
 
   // 9. Digital Store View (For Creators) OR Commerce Storefront View (For Vendors)
@@ -539,6 +547,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     <StorefrontView
       business={targetBusiness}
       initialView="store"
+      initialCategory={initialCategory}
       onBackToDashboard={activePreview ? onBackToDashboard : undefined}
       onOpenDigitalCard={onOpenDigitalCard}
     />

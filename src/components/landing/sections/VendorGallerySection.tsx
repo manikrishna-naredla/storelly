@@ -40,7 +40,7 @@ export const VendorGallerySection: React.FC = () => {
       <div className="max-w-[1280px] mx-auto px-6">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold uppercase tracking-wider text-[#2f9e5c]">Success Stories</span>
-          <h2 className="text-[32px] font-extrabold text-[#14201a]">Real Stores & Creators Thriving with Storelly</h2>
+          <h2 className="text-[32px] font-extrabold text-[#14201a]">Real Stores & Creators Thriving with PageBee.in</h2>
           <p className="text-[#5c6b63] text-sm">Explore live vendor stores and creator hubs powered by our all-in-one digital commerce platform.</p>
         </div>
 

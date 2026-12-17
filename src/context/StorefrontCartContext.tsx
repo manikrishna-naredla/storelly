@@ -160,11 +160,8 @@ export const StorefrontCartProvider: React.FC<{ children: React.ReactNode }> = (
   const subtotal = items
     .filter((item) => resolveItemAction(item.catalogItem).isCartable)
     .reduce((sum, item) => {
-      const pricing = resolveProductPricing(item.catalogItem);
-      const basePrice =
-        typeof item.selectedVariant?.price === 'number'
-          ? item.selectedVariant.price
-          : pricing.sellingPrice;
+      const pricing = resolveProductPricing(item.catalogItem, item.selectedVariant);
+      const basePrice = pricing.sellingPrice;
       const addonsPrice = item.selectedAddons?.reduce((aSum, a) => aSum + (Number(a.price) || 0), 0) || 0;
       const unitPrice = basePrice + addonsPrice;
       return sum + unitPrice * item.quantity;

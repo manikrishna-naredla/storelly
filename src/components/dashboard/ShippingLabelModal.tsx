@@ -134,7 +134,7 @@ export const ShippingLabelModal: React.FC<ShippingLabelModalProps> = ({
   // Safe tracking/verification URL for QR Code (public customer storefront order reference)
   const publicTrackingUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/store/${business.slug}?ref=${encodeURIComponent(order.orderNumber)}`
-    : `https://storelly.com/store/${business.slug}`;
+    : `https://${business.slug}.pagebee.in/?ref=${encodeURIComponent(order.orderNumber)}`;
 
   // Robust validation check for required shipping label fields
   const validateShippingDetails = (): boolean => {

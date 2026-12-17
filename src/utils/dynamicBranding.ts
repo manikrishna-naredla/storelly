@@ -6,8 +6,8 @@ import { getBusinessLogo } from './branding';
 /**
  * Generate a dynamic SVG data URL favicon with the store/creator's initial and brand color
  */
-export function generateSvgFavicon(letter: string, bgColor = '#059669', textColor = '#ffffff'): string {
-  const char = (letter || 'S').slice(0, 1).toUpperCase();
+export function generateSvgFavicon(letter: string, bgColor = '#14532D', textColor = '#ffffff'): string {
+  const char = (letter || 'P').slice(0, 1).toUpperCase();
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
       <defs>
@@ -26,7 +26,7 @@ export function generateSvgFavicon(letter: string, bgColor = '#059669', textColo
 }
 
 /**
- * Updates document title, meta tags, and dynamic favicon for strict white-labeling (Zero-Storelly Policy)
+ * Updates document title, meta tags, and dynamic favicon for strict white-labeling on PageBee.in
  */
 export function setDynamicBranding(
   business: BusinessProfile | null,
@@ -58,10 +58,10 @@ export function setDynamicBranding(
   let faviconUrl = getBusinessLogo(business);
 
   if (!faviconUrl && (business?.name || fallbackHandle)) {
-    const name = business?.name || fallbackHandle || 'S';
+    const name = business?.name || fallbackHandle || 'P';
     const themeBg = isCreator
-      ? business?.accentColor || '#4f46e5'
-      : business?.themeColor || '#059669';
+      ? business?.accentColor || '#166534'
+      : business?.themeColor || '#14532D';
     faviconUrl = generateSvgFavicon(name, themeBg);
   }
 

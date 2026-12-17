@@ -17,6 +17,8 @@ import {
   Trash2, Plus, Share2,
   FileEdit,
   RotateCcw,
+  ShoppingBag,
+  Zap,
 } from 'lucide-react';
 import { BusinessProfile, BusinessType } from '../../types';
 import { updateBusinessProfile, permanentlyDeleteStoreAccount } from '../../services/firebaseService';
@@ -116,6 +118,9 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     business.enableOnlinePayment ?? false
   );
   const [upiId, setUpiId] = useState(business.upiId || '');
+  const [checkoutMode, setCheckoutMode] = useState<'cart' | 'direct_buy' | 'walkin_hold'>(
+    business.checkoutMode || 'cart'
+  );
   const [socialLinks, setSocialLinks] = useState<{ platform: string; url: string }[]>(() =>
     normalizeSocialLinksToArray(business.socialLinks)
   );
@@ -169,6 +174,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
           if (draft.enableCod !== undefined) setEnableCod(draft.enableCod);
           if (draft.enableOnlinePayment !== undefined) setEnableOnlinePayment(draft.enableOnlinePayment);
           if (draft.upiId !== undefined) setUpiId(draft.upiId);
+          if (draft.checkoutMode !== undefined) setCheckoutMode(draft.checkoutMode);
           if (draft.socialLinks !== undefined) setSocialLinks(normalizeSocialLinksToArray(draft.socialLinks));
           if (draft.seoMetaTitle !== undefined) setSeoMetaTitle(draft.seoMetaTitle);
           if (draft.seoMetaDescription !== undefined) setSeoMetaDescription(draft.seoMetaDescription);
@@ -200,6 +206,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       enableCod: business.enableCod ?? true,
       enableOnlinePayment: business.enableOnlinePayment ?? false,
       upiId: business.upiId || '',
+      checkoutMode: business.checkoutMode || 'cart',
       socialLinks: formatSocialLinksForStorage(normalizeSocialLinksToArray(business.socialLinks)),
       seoMetaTitle: business.seoMetaTitle || '',
       seoMetaDescription: business.seoMetaDescription || '',
@@ -238,6 +245,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       enableCod,
       enableOnlinePayment,
       upiId: upiId.trim() || undefined,
+      checkoutMode,
       socialLinks: formatSocialLinksForStorage(socialLinks),
       seoMetaTitle: seoMetaTitle.trim() || undefined,
       seoMetaDescription: seoMetaDescription.trim() || undefined,
@@ -297,7 +305,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
   }, [
     name, tagline, type, description, logo, coverImage, phone, whatsapp,
     email, address, city, currencySymbol, deliveryFee, minOrderValue,
-    taxRate, enableCod, enableOnlinePayment, upiId, socialLinks,
+    taxRate, enableCod, enableOnlinePayment, upiId, checkoutMode, socialLinks,
     seoMetaTitle, seoMetaDescription, seoMetaImage, status,
     maintenanceMessage, maintenanceImage, business, onBusinessUpdated, DRAFT_KEY
   ]);
@@ -326,6 +334,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     setEnableCod(business.enableCod ?? true);
     setEnableOnlinePayment(business.enableOnlinePayment ?? false);
     setUpiId(business.upiId || '');
+    setCheckoutMode(business.checkoutMode || 'cart');
     setSocialLinks(normalizeSocialLinksToArray(business.socialLinks));
     setSeoMetaTitle(business.seoMetaTitle || '');
     setSeoMetaDescription(business.seoMetaDescription || '');
@@ -397,6 +406,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
         enableCod,
         enableOnlinePayment,
         upiId: upiId.trim() || undefined,
+        checkoutMode,
         socialLinks: formatSocialLinksForStorage(socialLinks),
         seoMetaTitle: seoMetaTitle.trim() || undefined,
         seoMetaDescription: seoMetaDescription.trim() || undefined,
@@ -905,6 +915,68 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
                 placeholder="storename@upi"
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               />
+            </div>
+          </div>
+
+          {/* Primary Customer Checkout Action Mode */}
+          <div className="pt-4 border-t border-slate-100 space-y-2.5">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider">
+                Customer Checkout Action Mode
+              </label>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Pick 1 primary action button shown on your public storefront product cards and item detail view.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {[
+                {
+                  id: 'cart' as const,
+                  title: 'Multi-Item Cart Drawer',
+                  desc: 'Customers add multiple items & check out via itemized WhatsApp / UPI.',
+                  icon: ShoppingBag,
+                },
+                {
+                  id: 'direct_buy' as const,
+                  title: 'Instant Direct Buy',
+                  desc: 'Single-tap "Buy Now / Order on WhatsApp" skipping the cart drawer.',
+                  icon: Zap,
+                },
+                {
+                  id: 'walkin_hold' as const,
+                  title: 'Walk-in Store Hold',
+                  desc: '"Hold at Store / Ask on WhatsApp" — no shipping address required.',
+                  icon: Store,
+                },
+              ].map((opt) => {
+                const Icon = opt.icon;
+                const active = checkoutMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCheckoutMode(opt.id)}
+                    className={`p-3.5 rounded-2xl border-2 text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
+                      active
+                        ? 'bg-emerald-50 border-emerald-600 shadow-xs'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                        {active ? 'Selected' : 'Choose'}
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-900">{opt.title}</div>
+                      <div className="text-[11px] text-slate-500 leading-snug mt-0.5">{opt.desc}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

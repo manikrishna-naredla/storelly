@@ -343,7 +343,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       Address: c.address || '',
       LastInteraction: c.lastInteractionAt ? new Date(c.lastInteractionAt).toISOString() : '',
     }));
-    exportToCSV(`Storelly_CRM_${business.slug || business.id}`, dataToExport);
+    exportToCSV(`PageBee_CRM_${business.slug || business.id}`, dataToExport);
   };
 
   // Unified, deduplicated module-tagged leads across pages/{slug}/leads + legacy collections
@@ -522,7 +522,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       LastActivityAt: l.lastActivityAt ? new Date(l.lastActivityAt).toISOString() : '',
     }));
     const suffix = leadSourceFilter === 'all' ? 'all' : leadSourceFilter;
-    exportToCSV(`Storelly_CRM_Leads_${business.slug || business.id}_${suffix}`, rows);
+    exportToCSV(`PageBee_CRM_Leads_${business.slug || business.id}_${suffix}`, rows);
   };
 
   const handleDeleteLeadConfirm = async () => {

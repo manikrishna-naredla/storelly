@@ -681,7 +681,7 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
               {displayUrl}
             </span>
             <span className="text-slate-700 font-bold flex items-center gap-1 shrink-0">
-              Powered by Storelly 🛍️
+              Powered by PageBee.in
             </span>
           </div>
         </div>

@@ -73,7 +73,7 @@ export const PortfolioDetailModal: React.FC<PortfolioDetailModalProps> = ({
     }
     const phone = business.whatsapp || business.phone;
     const cleanPhone = phone ? phone.replace(/[^0-9]/g, '') : '';
-    const msg = `Hi ${business.name}, I was viewing your portfolio on Storelly and loved your work on "${item.title}". I would love to discuss a similar project!`;
+    const msg = `Hi ${business.name}, I was viewing your portfolio on PageBee.in and loved your work on "${item.title}". I would love to discuss a similar project!`;
     window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 

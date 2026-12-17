@@ -275,10 +275,10 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
         </main>
       </div>
 
-      {/* Powered by Storelly Footer */}
+      {/* Powered by PageBee.in Footer */}
       <footer className="py-4 text-center text-xs text-[var(--t3)]">
         <span>Powered by </span>
-        <span className="font-bold text-[var(--t1)]">Storelly</span>
+        <span className="font-bold text-[var(--t1)]">PageBee.in</span>
       </footer>
     </div>
   );

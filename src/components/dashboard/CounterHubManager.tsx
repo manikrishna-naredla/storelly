@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BusinessProfile } from '../../types';
-import { updateBusinessProfile } from '../../services/firebaseService';
+import { updateBusinessProfile, getCanonicalPageBeeUrl, getGrowthModuleUrl } from '../../services/firebaseService';
 import {
   buildDefaultCounterHubSettings,
   CounterHubExtraLink,
@@ -65,13 +65,14 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
     setTimeout(() => setToast(null), 4000);
   };
 
-  const publicHubUrl = useMemo(() => {
-    const origin =
-      typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
-        : 'https://storelly.in';
-    return `${origin}/${business.slug}/hub`;
-  }, [business.slug]);
+  const publicHubUrl = useMemo(
+    () => getGrowthModuleUrl(business, '/hub'),
+    [business]
+  );
+  const canonicalHubUrl = useMemo(
+    () => getCanonicalPageBeeUrl(business, '/hub'),
+    [business]
+  );
 
   useEffect(() => {
     let active = true;
@@ -83,7 +84,7 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
         const resolved =
           business.modules?.counter_hub === false
             ? { ...res.settings, isEnabled: false }
-            : !res.exists
+            : business.modules?.counter_hub === true || !res.exists
               ? { ...res.settings, isEnabled: true }
               : res.settings;
         setSettings(resolved);
@@ -771,8 +772,8 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
           <style>{`
             @media print {
               body * { visibility: hidden !important; }
-              #storelly-hub-a4-poster, #storelly-hub-a4-poster * { visibility: visible !important; }
-              #storelly-hub-a4-poster {
+              #pagebee-hub-a4-poster, #pagebee-hub-a4-poster * { visibility: visible !important; }
+              #pagebee-hub-a4-poster {
                 position: fixed !important;
                 inset: 0 !important;
                 width: 100% !important;
@@ -808,7 +809,7 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
             </div>
 
             <div
-              id="storelly-hub-a4-poster"
+              id="pagebee-hub-a4-poster"
               className="p-8 sm:p-10 bg-white text-center space-y-6"
             >
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] text-xs font-extrabold uppercase tracking-wider">
@@ -862,7 +863,12 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
                 )}
               </div>
 
-              <p className="text-xs font-mono text-slate-500 break-all">{publicHubUrl}</p>
+              <div className="space-y-1">
+                <p className="text-xs font-mono text-slate-500 break-all">{canonicalHubUrl.replace(/^https?:\/\//, '')}</p>
+                <p className="text-[11px] font-semibold text-slate-400">
+                  Powered by <span className="font-extrabold text-[#14532D]">PageBee.in</span>
+                </p>
+              </div>
             </div>
           </div>
         </div>

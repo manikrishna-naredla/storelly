@@ -156,7 +156,7 @@ export const PublicStatusView: React.FC<PublicStatusViewProps> = ({
         </main>
       </div>
 
-      {/* Powered by Storelly Footer */}
+      {/* Powered by PageBee.in Footer */}
       <footer className="py-4 text-center text-xs text-slate-400">
         <span>Powered by </span>
         <a
@@ -167,7 +167,7 @@ export const PublicStatusView: React.FC<PublicStatusViewProps> = ({
           }}
           className="font-bold text-slate-700 hover:text-emerald-600 transition"
         >
-          Storelly
+          PageBee.in
         </a>
       </footer>
     </div>

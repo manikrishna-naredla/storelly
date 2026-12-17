@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { BusinessProfile, Offer, Order } from '../../types';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
-import { createOrder, getOffers, updateOrderStatus } from '../../services/firebaseService';
+import { createOrder, getOffers, updateOrderStatus, getCanonicalPageBeeUrl } from '../../services/firebaseService';
 import { initiateRazorpayCheckout } from '../../services/razorpayService';
 import { sanitizePhoneNumberInput, getWhatsAppCleanNumber } from '../../utils/phoneHelper';
 import { resolveProductPricing } from '../../utils/pricingHelper';
@@ -106,10 +106,12 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
         if (savedTable && business.modules.table_delivery) {
           setTableNumber(savedTable);
           setOrderType('dine_in');
+        } else if (business.checkoutMode === 'walkin_hold') {
+          setOrderType('pickup');
         }
       } catch (e) {}
     }
-  }, [isOpen, business.id, business.modules.table_delivery]);
+  }, [isOpen, business.id, business.modules.table_delivery, business.checkoutMode]);
 
   // Fetch available offers
   useEffect(() => {
@@ -250,11 +252,8 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
         orderType,
         tableNumber: tableNumber.trim() || undefined,
         items: items.map((cartItem) => {
-          const itemPricing = resolveProductPricing(cartItem.catalogItem);
-          const basePrice =
-            typeof cartItem.selectedVariant?.price === 'number'
-              ? cartItem.selectedVariant.price
-              : itemPricing.sellingPrice;
+          const itemPricing = resolveProductPricing(cartItem.catalogItem, cartItem.selectedVariant);
+          const basePrice = itemPricing.sellingPrice;
           const addons = cartItem.selectedAddons?.map((a) => ({
             name: a.name,
             price: Number(a.price) || 0,
@@ -385,8 +384,8 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
   const sendWhatsAppReceipt = (order: Order) => {
     const itemsListText = items
       .map((it, idx) => {
-        const itemPricing = resolveProductPricing(it.catalogItem);
-        const unitPrice = it.selectedVariant?.price ?? itemPricing.sellingPrice;
+        const itemPricing = resolveProductPricing(it.catalogItem, it.selectedVariant);
+        const unitPrice = itemPricing.sellingPrice;
         const addons = it.selectedAddons || [];
         const addonsPrice = addons.reduce((sum, a) => sum + (Number(a.price) || 0), 0);
         const itemTotal = (unitPrice + addonsPrice) * it.quantity;
@@ -441,7 +440,8 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
       billBreakdown + `\n` +
       `*GRAND TOTAL:* *${business.currencySymbol}${total}*\n` +
       `💳 *Payment Method:* ${order.paymentMethod.toUpperCase()} (${order.paymentStatus.toUpperCase()})\n\n` +
-      `Please confirm and prepare my order. Thank you!`
+      `Please confirm and prepare my order. Thank you!\n\n` +
+      `— Powered by PageBee.in • ${getCanonicalPageBeeUrl(business)}`
     );
 
     const merchantPhone = getWhatsAppCleanNumber(business.whatsapp || business.phone || '');
@@ -664,11 +664,8 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
 
                     <div className="space-y-3">
                       {items.map((item) => {
-                        const itemPricing = resolveProductPricing(item.catalogItem);
-                        const unitPrice =
-                          typeof item.selectedVariant?.price === 'number'
-                            ? item.selectedVariant.price
-                            : itemPricing.sellingPrice;
+                        const itemPricing = resolveProductPricing(item.catalogItem, item.selectedVariant);
+                        const unitPrice = itemPricing.sellingPrice;
                         const addonsPrice = (item.selectedAddons || []).reduce(
                           (sum, a) => sum + (Number(a.price) || 0),
                           0

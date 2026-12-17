@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Wrench, Shield, LogIn } from 'lucide-react';
+import { Shield, Wrench, LogIn } from 'lucide-react';
 import { getAppLogo, getAppName } from '../../utils/branding';
+import { StorellyLogo } from './StorellyLogo';
 import { MasterAdminLogin } from '../admin/MasterAdminLogin';
 
 interface PlatformMaintenanceViewProps {
@@ -10,7 +11,7 @@ interface PlatformMaintenanceViewProps {
 }
 
 export const PlatformMaintenanceView: React.FC<PlatformMaintenanceViewProps> = ({
-  supportEmail = 'support@storelly.com',
+  supportEmail = 'support@pagebee.in',
   supportPhone = '+91 98765 43210',
   onAdminLoginSuccess,
 }) => {
@@ -21,9 +22,7 @@ export const PlatformMaintenanceView: React.FC<PlatformMaintenanceViewProps> = (
       {/* Top Header */}
       <header className="px-6 py-5 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/40 backdrop-blur-md">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-700 bg-white p-0.5 flex items-center justify-center">
-            <img src={getAppLogo()} alt={getAppName()} className="w-full h-full object-contain" />
-          </div>
+          <StorellyLogo size="sm" variant="mark-only" logoUrl={getAppLogo()} />
           <span className="font-heading font-extrabold text-base tracking-tight text-white">{getAppName()}</span>
         </div>
 

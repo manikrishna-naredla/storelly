@@ -142,7 +142,7 @@ export async function exportEventToGoogleCalendar(
     (event.venueAddress ? `📍 Venue: ${event.venueAddress}${event.venueCity ? `, ${event.venueCity}` : ''}\n` : '') +
     `🎟 Total Tickets Sold: ${event.ticketsSold || activeAttendees.length} / ${event.capacity || 'Unlimited'}\n` +
     attendeeSummaryText +
-    `\n\nSynchronized via Storelly Creator Events Platform`;
+    `\n\nSynchronized via PageBee.in Creator Events Platform`;
 
   const calendarPayload: any = {
     summary: event.title,

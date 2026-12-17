@@ -101,6 +101,7 @@ import {
   uploadDigitalFileToCloudinary,
 } from '../../services/cloudinary';
 import { CATEGORY_COLOR_PALETTE, getCategoryColorConfig, CategoryColorOption } from '../../utils/categoryColors';
+import { resolveProductPricing, inferCatalogPricingMode, cleanSizeLabel } from '../../utils/pricingHelper';
 export type { CategoryColorOption };
 export { CATEGORY_COLOR_PALETTE, getCategoryColorConfig };
 
@@ -110,9 +111,13 @@ export const productZodSchema = z.object({
   categoryId: z.string().trim().min(1, 'Please select or create a Category'),
   type: z.string().min(1, 'Please select an Item Type'),
   productType: z.enum(['physical', 'digital_file', 'consultation_slot']),
+  pricingMode: z.enum(['single', 'sizes', 'weights']).optional(),
   price: z.number().min(0, 'Price cannot be negative'),
   isFree: z.boolean(),
+  mrpPrice: z.number().optional(),
   salePrice: z.number().optional(),
+  sizesCount: z.number().optional(),
+  variantsCount: z.number().optional(),
   shortDescription: z.string().optional(),
   digitalFileType: z.string().optional(),
   digitalAssetMode: z.enum(['upload', 'link']).optional(),
@@ -122,22 +127,42 @@ export const productZodSchema = z.object({
   consultationDaysCount: z.number().optional(),
   consultationTimeSlotsCount: z.number().optional(),
 }).superRefine((data, ctx) => {
-  // Free vs Paid validation
-  if (!data.isFree && (data.price === undefined || data.price <= 0)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: 'Selling price must be greater than 0 unless marked as Free Product',
-      path: ['price'],
-    });
-  }
+  const mode = data.productType === 'physical' ? (data.pricingMode || 'single') : 'single';
 
-  // Original Price validation
-  if (data.salePrice && data.price !== undefined && data.salePrice > 0 && data.salePrice <= data.price && !data.isFree) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: 'Original / Strike price should be higher than the discounted selling price',
-      path: ['salePrice'],
-    });
+  if (mode === 'weights') {
+    if (!data.variantsCount || data.variantsCount === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Please add at least one pack / weight variant with price',
+        path: ['weightVariants'],
+      });
+    }
+  } else {
+    // Free vs Paid validation for single / sizes
+    if (!data.isFree && (data.price === undefined || data.price <= 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Selling price must be greater than 0 unless marked as Free Product',
+        path: ['price'],
+      });
+    }
+
+    // Optional MRP / Strike Price validation
+    if (data.mrpPrice && data.price !== undefined && data.mrpPrice > 0 && data.mrpPrice <= data.price && !data.isFree) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'MRP / Strike price should be higher than the selling price',
+        path: ['mrpPrice'],
+      });
+    }
+
+    if (mode === 'sizes' && (!data.sizesCount || data.sizesCount === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Please select at least one size option (e.g. S, M, L)',
+        path: ['sizeOptions'],
+      });
+    }
   }
 
   // Digital download validation
@@ -419,7 +444,14 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
   const [shortDescription, setShortDescription] = useState('');
   const [detailedDescription, setDetailedDescription] = useState('');
   const [price, setPrice] = useState<number>(0);
+  const [mrpPrice, setMrpPrice] = useState<number | undefined>(undefined);
   const [salePrice, setSalePrice] = useState<number | undefined>(undefined);
+  const [pricingMode, setPricingMode] = useState<'single' | 'sizes' | 'weights'>('single');
+  const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
+  const [customSizeInput, setCustomSizeInput] = useState('');
+  const [weightVariants, setWeightVariants] = useState<{ id: string; label: string; price: number }[]>([]);
+  const [newWeightLabel, setNewWeightLabel] = useState('');
+  const [newWeightPrice, setNewWeightPrice] = useState<string>('');
   const [unit, setUnit] = useState('pcs');
   const [sku, setSku] = useState('');
   const [reelCode, setReelCode] = useState('');
@@ -445,8 +477,6 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
 
   // Variants & Addons
   const [variants, setVariants] = useState<CatalogItemVariant[]>([]);
-  const [newVarName, setNewVarName] = useState('');
-  const [newVarPrice, setNewVarPrice] = useState<number>(0);
 
   const [addons, setAddons] = useState<CatalogItemAddon[]>([]);
   const [newAddonName, setNewAddonName] = useState('');
@@ -504,7 +534,11 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
             shortDescription,
             detailedDescription,
             price,
+            mrpPrice,
             salePrice,
+            pricingMode,
+            selectedSizes,
+            weightVariants,
             unit,
             sku,
             imageUrls,
@@ -550,8 +584,8 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
     }
   }, [
     isModalOpen, editingItem, name, type, categoryId, shortDescription,
-    detailedDescription, price, salePrice, unit, sku, imageUrls,
-    inStock, stockQuantity, isFeatured, isOffer, offerText,
+    detailedDescription, price, mrpPrice, salePrice, pricingMode, selectedSizes, weightVariants,
+    unit, sku, imageUrls, inStock, stockQuantity, isFeatured, isOffer, offerText,
     productType, isFree, digitalFileType, digitalFileUrl, digitalFileName,
     digitalFileSize, digitalAssetMode, meetingPlatform, meetingInstructions,
     durationMinutes, prepTimeMinutes, isVeg,
@@ -577,7 +611,14 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
     setShortDescription('');
     setDetailedDescription('');
     setPrice(0);
+    setMrpPrice(undefined);
     setSalePrice(undefined);
+    setPricingMode('single');
+    setSelectedSizes([]);
+    setCustomSizeInput('');
+    setWeightVariants([]);
+    setNewWeightLabel('');
+    setNewWeightPrice('');
     setUnit(business.type === 'grocery' ? 'kg' : business.type === 'hotel' ? 'night' : business.type === 'rental' ? 'day' : 'pcs');
     setSku('');
     setReelCode('');
@@ -863,7 +904,14 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
           setShortDescription(d.shortDescription || '');
           setDetailedDescription(d.detailedDescription || '');
           setPrice(d.price ?? 0);
+          setMrpPrice(d.mrpPrice);
           setSalePrice(d.salePrice);
+          setPricingMode(d.pricingMode || 'single');
+          setSelectedSizes(Array.isArray(d.selectedSizes) ? d.selectedSizes : []);
+          setWeightVariants(Array.isArray(d.weightVariants) ? d.weightVariants : []);
+          setCustomSizeInput('');
+          setNewWeightLabel('');
+          setNewWeightPrice('');
           setUnit(d.unit || (business.type === 'grocery' ? 'kg' : business.type === 'hotel' ? 'night' : business.type === 'rental' ? 'day' : 'pcs'));
           setSku(d.sku || '');
           setReelCode(d.reelCode || '');
@@ -951,10 +999,41 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
       setCategoryId(rawCat);
     }
 
+    const resolvedProductType = item.productType || (isDigitalCreator ? 'digital_file' : 'physical');
+    const inferredMode = resolvedProductType === 'physical' ? inferCatalogPricingMode(item) : 'single';
+    const resolvedPricing = resolveProductPricing(item);
+
     setShortDescription(item.shortDescription || '');
     setDetailedDescription(item.detailedDescription || '');
-    setPrice(item.price);
-    setSalePrice(item.salePrice);
+    setPricingMode(inferredMode);
+    setPrice(resolvedPricing.sellingPrice);
+    setMrpPrice(resolvedPricing.originalPrice ?? undefined);
+    setSalePrice(undefined);
+
+    if (inferredMode === 'sizes') {
+      const extractedSizes =
+        item.sizeOptions && item.sizeOptions.length > 0
+          ? item.sizeOptions.map((sz) => cleanSizeLabel(sz)).filter(Boolean)
+          : (item.variants || []).map((v) => cleanSizeLabel(v.name)).filter(Boolean);
+      setSelectedSizes(Array.from(new Set(extractedSizes)));
+      setWeightVariants([]);
+    } else if (inferredMode === 'weights') {
+      setSelectedSizes([]);
+      setWeightVariants(
+        (item.variants || []).map((v, idx) => ({
+          id: v.id || `var_${Date.now()}_${idx}`,
+          label: cleanSizeLabel(v.name),
+          price: Number(v.price ?? resolvedPricing.sellingPrice) || 0,
+        }))
+      );
+    } else {
+      setSelectedSizes([]);
+      setWeightVariants([]);
+    }
+    setCustomSizeInput('');
+    setNewWeightLabel('');
+    setNewWeightPrice('');
+
     setUnit(item.unit || 'pcs');
     setSku(item.sku || '');
     setReelCode(item.reelCode || '');
@@ -975,8 +1054,8 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
     setFuelType(item.fuelType || 'petrol');
     setTransmission(item.transmission || 'manual');
     setSeatingCapacity(item.seatingCapacity);
-    setProductType(item.productType || (isDigitalCreator ? 'digital_file' : 'physical'));
-    setIsFree(item.isFree || item.price === 0);
+    setProductType(resolvedProductType);
+    setIsFree(resolvedPricing.isFree);
     setCloudinaryPublicId(item.digitalFileId || '');
     setDigitalFileType(item.digitalFileType || 'pdf');
     setDigitalFileUrl(item.digitalFileUrl || '');
@@ -999,15 +1078,34 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const effectivePricingMode: 'single' | 'sizes' | 'weights' =
+      productType === 'physical' ? pricingMode : 'single';
+    const cleanWeights = weightVariants.filter((w) => w.label.trim().length > 0);
+    const hasInvalidWeightPrice =
+      effectivePricingMode === 'weights' &&
+      cleanWeights.some((w) => isNaN(Number(w.price)) || Number(w.price) <= 0);
+
+    if (hasInvalidWeightPrice) {
+      setFieldErrors({ weightVariants: 'Every pack / weight variant must have a price greater than 0.' });
+      setFormError('Every pack / weight variant must have a price greater than 0.');
+      return;
+    }
+
     // Run comprehensive Zod validation schema
     const validationResult = productZodSchema.safeParse({
       name,
       categoryId,
       type: productType === 'consultation_slot' ? 'service' : type,
       productType,
+      pricingMode: effectivePricingMode,
       price: isFree ? 0 : Number(price),
       isFree,
-      salePrice: salePrice !== undefined && salePrice > 0 && !isFree ? Number(salePrice) : undefined,
+      mrpPrice:
+        effectivePricingMode !== 'weights' && mrpPrice !== undefined && mrpPrice > 0 && !isFree
+          ? Number(mrpPrice)
+          : undefined,
+      sizesCount: selectedSizes.length,
+      variantsCount: cleanWeights.length,
       shortDescription,
       digitalFileType,
       digitalAssetMode,
@@ -1059,16 +1157,44 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
         ? amenitiesInput.split(',').map((s) => s.trim()).filter(Boolean)
         : undefined;
 
+      let computedPrice = isFree ? 0 : Number(price);
+      let computedMrpPrice: number | undefined =
+        !isFree && mrpPrice !== undefined && mrpPrice > computedPrice ? Number(mrpPrice) : undefined;
+      let computedSizeOptions: string[] | undefined = undefined;
+      let computedVariants: CatalogItemVariant[] = [];
+
+      if (effectivePricingMode === 'sizes') {
+        computedSizeOptions = selectedSizes.map((s) => cleanSizeLabel(s)).filter(Boolean);
+        computedVariants = computedSizeOptions.map((sz) => ({
+          id: `size_${sz.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+          name: sz,
+          price: computedPrice,
+        }));
+      } else if (effectivePricingMode === 'weights') {
+        computedVariants = cleanWeights.map((w) => ({
+          id: w.id || `var_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: w.label.trim(),
+          price: Number(w.price) || 0,
+        }));
+        const prices = computedVariants.map((v) => v.price).filter((p) => p >= 0);
+        computedPrice = prices.length > 0 ? Math.min(...prices) : 0;
+        computedMrpPrice = undefined;
+        computedSizeOptions = undefined;
+      }
+
       // Multi-format field mapping: cleanly map only the fields needed for the chosen product type
-      const itemPayload: Omit<CatalogItem, 'id' | 'businessId' | 'createdAt' | 'updatedAt'> = {
+      const itemPayload: any = {
         name: name.trim(),
         slug: editingItem?.slug || generateSlug(name),
         categoryId: categoryId || (categories.length > 0 ? categories[0].id : 'general'),
         type: productType === 'consultation_slot' ? 'service' : type,
         shortDescription: shortDescription.trim() || undefined,
         detailedDescription: detailedDescription.trim() || undefined,
-        price: isFree ? 0 : Number(price),
-        salePrice: salePrice !== undefined && salePrice > 0 && !isFree ? Number(salePrice) : undefined,
+        pricingMode: effectivePricingMode,
+        price: computedPrice,
+        mrpPrice: computedMrpPrice !== undefined ? computedMrpPrice : (editingItem?.mrpPrice !== undefined ? null : undefined),
+        salePrice: editingItem?.salePrice !== undefined ? null : undefined,
+        sizeOptions: computedSizeOptions !== undefined ? computedSizeOptions : (editingItem?.sizeOptions !== undefined ? null : undefined),
         unit: productType === 'physical' ? (unit.trim() || undefined) : undefined,
         sku: productType === 'physical' ? (sku.trim() || undefined) : undefined,
         reelCode: cleanReelCode || undefined,
@@ -1096,11 +1222,11 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
         fileName: productType === 'digital_file' ? (digitalFileName.trim() || undefined) : undefined,
         fileSize: productType === 'digital_file' ? (digitalFileSize.trim() || undefined) : undefined,
         digitalFiles: productType === 'digital_file' && digitalFileType === 'course' ? digitalFiles : undefined,
-        isFree,
+        isFree: effectivePricingMode === 'weights' ? false : isFree,
         consultationDuration: productType === 'consultation_slot' ? Number(consultationDuration) : undefined,
         consultationDays: productType === 'consultation_slot' ? consultationDays : undefined,
         consultationTimeSlots: productType === 'consultation_slot' ? consultationTimeSlots : undefined,
-        variants,
+        variants: computedVariants,
         addons,
         isActive: editingItem ? editingItem.isActive : true,
       };
@@ -1754,7 +1880,6 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
       ) : filteredItems.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((item, index) => {
-            const isItemFree = item.isFree || item.price === 0;
             const categoryObj = categories.find(c => c.id === item.categoryId);
             return (
               <motion.div
@@ -1805,20 +1930,40 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
                       </div>
                       <div className="space-y-1 min-w-0">
                         <h3 className="text-xs font-bold text-[var(--t1)] truncate font-heading" title={item.name}>{item.name}</h3>
-                        <div className="text-sm font-extrabold text-[var(--g700)] flex items-center gap-1.5">
-                          {isItemFree ? (
-                            <span className="text-[var(--g600)] font-extrabold text-xs px-2 py-0.5 bg-[var(--g100)] border border-[var(--g200)] rounded-[var(--r4)]">FREE</span>
-                          ) : (
+                        {(() => {
+                          const cardPricing = resolveProductPricing(item);
+                          const itemMode = inferCatalogPricingMode(item);
+                          return (
                             <>
-                              <span>{business.currencySymbol || '₹'}{item.price}</span>
-                              {item.salePrice && item.salePrice > item.price && (
-                                <span className="text-[11px] text-[var(--t3)] line-through font-normal">
-                                  {business.currencySymbol || '₹'}{item.salePrice}
-                                </span>
-                              )}
+                              <div className="text-sm font-extrabold text-[var(--g700)] flex items-center gap-1.5 flex-wrap">
+                                {cardPricing.isFree ? (
+                                  <span className="text-[var(--g600)] font-extrabold text-xs px-2 py-0.5 bg-[var(--g100)] border border-[var(--g200)] rounded-[var(--r4)]">FREE</span>
+                                ) : (
+                                  <>
+                                    <span>
+                                      {itemMode === 'weights' && item.variants && item.variants.length > 1 ? 'From ' : ''}
+                                      {business.currencySymbol || '₹'}{cardPricing.sellingPrice}
+                                    </span>
+                                    {cardPricing.hasDiscount && cardPricing.originalPrice && (
+                                      <span className="text-[11px] text-[var(--t3)] line-through font-normal">
+                                        {business.currencySymbol || '₹'}{cardPricing.originalPrice}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                              {itemMode === 'sizes' && (item.sizeOptions?.length || item.variants?.length) ? (
+                                <p className="text-[10px] font-semibold text-slate-500 truncate">
+                                  Sizes: {(item.sizeOptions?.length ? item.sizeOptions : (item.variants || []).map(v => cleanSizeLabel(v.name))).join(' · ')}
+                                </p>
+                              ) : itemMode === 'weights' && item.variants && item.variants.length > 0 ? (
+                                <p className="text-[10px] font-semibold text-slate-500 truncate">
+                                  Packs: {item.variants.map(v => `${cleanSizeLabel(v.name)} (${business.currencySymbol || '₹'}${v.price})`).join(' · ')}
+                                </p>
+                              ) : null}
                             </>
-                          )}
-                        </div>
+                          );
+                        })()}
                         {categoryObj && (
                           <div className="flex items-center gap-1.5 mt-0.5">
                             {(() => {
@@ -2249,87 +2394,366 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
                 />
               </div>
 
-              {/* Pricing & Free Toggle */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Pricing</span>
-                  <label className="flex items-center gap-2 cursor-pointer bg-white px-2.5 py-1 rounded-xl border border-slate-200 shadow-xs hover:border-emerald-300 transition">
-                    <input
-                      type="checkbox"
-                      checked={isFree}
-                      onChange={e => {
-                        setIsFree(e.target.checked);
-                        if (e.target.checked) {
-                          setPrice(0);
-                          setSalePrice(undefined);
-                        }
-                        if (fieldErrors.price) setFieldErrors(prev => ({ ...prev, price: '' }));
-                      }}
-                      className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
-                    />
-                    <span className="text-xs font-bold text-emerald-700">Free Product</span>
-                  </label>
-                </div>
-
-                {isFree ? (
-                  <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-2.5">
-                    <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <div>
-                      <span className="font-bold">100% Free Product / Lead Magnet</span>
-                      <p className="text-[11px] text-emerald-700 mt-0.5">
-                        Customers can claim and download this offering at ₹0 without making a payment.
-                      </p>
-                    </div>
+              {/* Smart 3-Mode Variant & Pricing Builder */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
+                      Pricing &amp; Variants
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      {productType === 'physical'
+                        ? 'Choose single price, clothing sizes, or weight/pack pricing.'
+                        : 'Set item price or mark as free.'}
+                    </span>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                        Price ({business.currencySymbol || '₹'}) <span className="text-red-500">*</span>
-                      </label>
+                  {(productType !== 'physical' || pricingMode !== 'weights') && (
+                    <label className="flex items-center gap-2 cursor-pointer bg-white px-2.5 py-1 rounded-xl border border-slate-200 shadow-xs hover:border-emerald-300 transition">
                       <input
-                        type="number"
-                        min="0"
-                        value={price}
+                        type="checkbox"
+                        checked={isFree}
                         onChange={e => {
-                          setPrice(Number(e.target.value));
+                          setIsFree(e.target.checked);
+                          if (e.target.checked) {
+                            setPrice(0);
+                            setMrpPrice(undefined);
+                          }
                           if (fieldErrors.price) setFieldErrors(prev => ({ ...prev, price: '' }));
                         }}
-                        className={`w-full px-3 py-2 text-xs border rounded-xl bg-white font-semibold transition ${
-                          fieldErrors.price ? 'border-red-400 bg-red-50/20 focus:ring-2 focus:ring-red-200' : 'border-slate-200'
-                        }`}
-                        required
+                        className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
                       />
-                      {fieldErrors.price && (
-                        <p className="text-[11px] text-red-600 font-semibold mt-1">{fieldErrors.price}</p>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                        Original / Strike Price (Optional)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={salePrice !== undefined ? salePrice : ''}
-                        onChange={e => {
-                          setSalePrice(e.target.value ? Number(e.target.value) : undefined);
-                          if (fieldErrors.salePrice) setFieldErrors(prev => ({ ...prev, salePrice: '' }));
+                      <span className="text-xs font-bold text-emerald-700">Free Product</span>
+                    </label>
+                  )}
+                </div>
+
+                {/* 3-Mode Segmented Picker (for physical items) */}
+                {productType === 'physical' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {[
+                      { id: 'single' as const, label: 'Single Price', desc: 'Standard MRP & price' },
+                      { id: 'sizes' as const, label: 'Clothing / Sizes', desc: 'XS–XXL sharing 1 price' },
+                      { id: 'weights' as const, label: 'Weight / Packs', desc: '250g, 500g, 1 Kg prices' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPricingMode(opt.id);
+                          if (opt.id === 'weights') setIsFree(false);
+                          setFormError(null);
+                          setFieldErrors(prev => ({ ...prev, sizeOptions: '', weightVariants: '', price: '', mrpPrice: '' }));
                         }}
-                        placeholder="999"
-                        className={`w-full px-3 py-2 text-xs border rounded-xl bg-white transition ${
-                          fieldErrors.salePrice ? 'border-red-400 bg-red-50/20 focus:ring-2 focus:ring-red-200' : 'border-slate-200'
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          pricingMode === opt.id
+                            ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                         }`}
-                      />
-                      {fieldErrors.salePrice && (
-                        <p className="text-[11px] text-red-600 font-semibold mt-1">{fieldErrors.salePrice}</p>
-                      )}
-                      {salePrice && salePrice > price && price > 0 ? (
-                        <div className="text-[10px] text-emerald-600 font-bold mt-1">
-                          ⚡ Save {Math.round(((salePrice - price) / salePrice) * 100)}% ({business.currencySymbol || '₹'}{salePrice - price} OFF)
+                      >
+                        <div className="text-xs font-bold leading-tight">{opt.label}</div>
+                        <div className={`text-[10px] mt-0.5 ${pricingMode === opt.id ? 'text-emerald-100' : 'text-slate-400'}`}>
+                          {opt.desc}
                         </div>
-                      ) : null}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Mode A & Mode B: Standard Selling Price + Optional MRP */}
+                {(productType !== 'physical' || pricingMode !== 'weights') && (
+                  isFree ? (
+                    <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-2.5">
+                      <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <span className="font-bold">100% Free Product / Lead Magnet</span>
+                        <p className="text-[11px] text-emerald-700 mt-0.5">
+                          Customers can claim and order this offering at ₹0.
+                        </p>
+                      </div>
                     </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                          Selling Price ({business.currencySymbol || '₹'}) <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={price || ''}
+                          onChange={e => {
+                            setPrice(Number(e.target.value));
+                            if (fieldErrors.price) setFieldErrors(prev => ({ ...prev, price: '' }));
+                          }}
+                          placeholder="499"
+                          className={`w-full px-3 py-2 text-xs border rounded-xl bg-white font-semibold transition ${
+                            fieldErrors.price ? 'border-red-400 bg-red-50/20 focus:ring-2 focus:ring-red-200' : 'border-slate-200'
+                          }`}
+                          required
+                        />
+                        {fieldErrors.price && (
+                          <p className="text-[11px] text-red-600 font-semibold mt-1">{fieldErrors.price}</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                          MRP / Strike Price (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={mrpPrice !== undefined ? mrpPrice : ''}
+                          onChange={e => {
+                            setMrpPrice(e.target.value ? Number(e.target.value) : undefined);
+                            if (fieldErrors.mrpPrice) setFieldErrors(prev => ({ ...prev, mrpPrice: '' }));
+                          }}
+                          placeholder="799"
+                          className={`w-full px-3 py-2 text-xs border rounded-xl bg-white transition ${
+                            fieldErrors.mrpPrice ? 'border-red-400 bg-red-50/20 focus:ring-2 focus:ring-red-200' : 'border-slate-200'
+                          }`}
+                        />
+                        {fieldErrors.mrpPrice && (
+                          <p className="text-[11px] text-red-600 font-semibold mt-1">{fieldErrors.mrpPrice}</p>
+                        )}
+                        {mrpPrice && mrpPrice > price && price > 0 ? (
+                          <div className="text-[10px] text-emerald-600 font-bold mt-1">
+                            Save {Math.round(((mrpPrice - price) / mrpPrice) * 100)}% ({business.currencySymbol || '₹'}{mrpPrice - price} OFF)
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  )
+                )}
+
+                {/* Mode B: Clothing / Footwear Sizes Builder */}
+                {productType === 'physical' && pricingMode === 'sizes' && (
+                  <div className="pt-3 border-t border-slate-200/80 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                        Available Sizes ({selectedSizes.length} selected)
+                      </span>
+                      <span className="text-[10px] text-slate-500">Customer must choose a size before ordering</span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size'].map((sz) => {
+                        const isPicked = selectedSizes.some((s) => s.toLowerCase() === sz.toLowerCase());
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => {
+                              setFieldErrors(prev => ({ ...prev, sizeOptions: '' }));
+                              if (isPicked) {
+                                setSelectedSizes(prev => prev.filter((s) => s.toLowerCase() !== sz.toLowerCase()));
+                              } else {
+                                setSelectedSizes(prev => [...prev, sz]);
+                              }
+                            }}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition cursor-pointer ${
+                              isPicked
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {isPicked ? `✓ ${sz}` : sz}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={customSizeInput}
+                        onChange={(e) => setCustomSizeInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const clean = customSizeInput.trim();
+                            if (clean && !selectedSizes.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+                              setSelectedSizes(prev => [...prev, clean]);
+                              setCustomSizeInput('');
+                              setFieldErrors(prev => ({ ...prev, sizeOptions: '' }));
+                            }
+                          }
+                        }}
+                        placeholder="Add custom size (e.g. UK 8, 32, 34, Kids 4-5Y)"
+                        className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = customSizeInput.trim();
+                          if (clean && !selectedSizes.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+                            setSelectedSizes(prev => [...prev, clean]);
+                            setCustomSizeInput('');
+                            setFieldErrors(prev => ({ ...prev, sizeOptions: '' }));
+                          }
+                        }}
+                        className="px-3.5 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        + Add Size
+                      </button>
+                    </div>
+
+                    {selectedSizes.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {selectedSizes.map((sz) => (
+                          <span
+                            key={sz}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800"
+                          >
+                            <span>{sz}</span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSizes(prev => prev.filter(s => s !== sz))}
+                              className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {fieldErrors.sizeOptions && (
+                      <p className="text-[11px] text-red-600 font-semibold">{fieldErrors.sizeOptions}</p>
+                    )}
+                  </div>
+                )}
+
+                {/* Mode C: Weight / Pack Variants (Per-Option Pricing) */}
+                {productType === 'physical' && pricingMode === 'weights' && (
+                  <div className="pt-3 border-t border-slate-200/80 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                        Weight / Pack Pricing ({weightVariants.length} options)
+                      </span>
+                      <span className="text-[10px] text-slate-500">Each option updates card &amp; cart price live</span>
+                    </div>
+
+                    {/* Quick pack suggestions */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-500 mr-1">Quick Add:</span>
+                      {['100g', '250g', '500g', '1 Kg', '2 Kg', 'Pack of 2'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            if (!weightVariants.some((w) => w.label.toLowerCase() === preset.toLowerCase())) {
+                              setWeightVariants(prev => [
+                                ...prev,
+                                {
+                                  id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                                  label: preset,
+                                  price: 0,
+                                },
+                              ]);
+                              setFieldErrors(prev => ({ ...prev, weightVariants: '' }));
+                            }
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition cursor-pointer"
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Existing Weight / Pack Rows (directly editable) */}
+                    {weightVariants.length > 0 && (
+                      <div className="space-y-2">
+                        {weightVariants.map((wv, idx) => (
+                          <div key={wv.id || idx} className="flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200">
+                            <input
+                              type="text"
+                              value={wv.label}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setWeightVariants(prev => prev.map((row, i) => i === idx ? { ...row, label: val } : row));
+                              }}
+                              placeholder="250g / 1 Kg"
+                              className="flex-1 px-2.5 py-1.5 text-xs font-bold border border-slate-200 rounded-lg"
+                            />
+                            <div className="relative w-28">
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                                {business.currencySymbol || '₹'}
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                value={wv.price || ''}
+                                onChange={(e) => {
+                                  const num = Number(e.target.value);
+                                  setWeightVariants(prev => prev.map((row, i) => i === idx ? { ...row, price: num } : row));
+                                  setFieldErrors(prev => ({ ...prev, weightVariants: '' }));
+                                }}
+                                placeholder="Price"
+                                className="w-full pl-6 pr-2 py-1.5 text-xs font-bold border border-slate-200 rounded-lg"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setWeightVariants(prev => prev.filter((_, i) => i !== idx))}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                              title="Remove option"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Add New Pack Row */}
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={newWeightLabel}
+                        onChange={(e) => setNewWeightLabel(e.target.value)}
+                        placeholder="Pack label (e.g. 500g, 1 Litre, Family Pack)"
+                        className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                      />
+                      <div className="relative w-28">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                          {business.currencySymbol || '₹'}
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          value={newWeightPrice}
+                          onChange={(e) => setNewWeightPrice(e.target.value)}
+                          placeholder="Price"
+                          className="w-full pl-6 pr-2 py-2 text-xs border border-slate-200 rounded-xl bg-white font-semibold"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = newWeightLabel.trim();
+                          const p = Number(newWeightPrice);
+                          if (!clean) return;
+                          setWeightVariants(prev => [
+                            ...prev,
+                            {
+                              id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                              label: clean,
+                              price: !isNaN(p) && p > 0 ? p : 0,
+                            },
+                          ]);
+                          setNewWeightLabel('');
+                          setNewWeightPrice('');
+                          setFieldErrors(prev => ({ ...prev, weightVariants: '' }));
+                        }}
+                        className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        + Add Pack
+                      </button>
+                    </div>
+
+                    {fieldErrors.weightVariants && (
+                      <p className="text-[11px] text-red-600 font-semibold">{fieldErrors.weightVariants}</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -2694,146 +3118,6 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  {/* Sizes & Variants Section */}
-                  <div className="pt-3 border-t border-slate-200/80 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-xs font-bold text-slate-800 uppercase flex items-center gap-1.5">
-                        <Tag className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>Product Sizes &amp; Variants ({variants.length})</span>
-                      </label>
-                      <span className="text-[10px] text-slate-400">e.g. M, L, XL or 500g, 1kg</span>
-                    </div>
-
-                    {/* Quick Size / Weight Presets */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-semibold text-slate-500">Quick Size Presets:</span>
-                        <div className="flex flex-wrap gap-1">
-                          {['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Free Size'].map((sz) => (
-                            <button
-                              key={sz}
-                              type="button"
-                              onClick={() => {
-                                if (!variants.some(v => v.name === `Size: ${sz}`)) {
-                                  setVariants(prev => [
-                                    ...prev,
-                                    {
-                                      id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-                                      name: `Size: ${sz}`,
-                                      price: price > 0 ? price : 0,
-                                    }
-                                  ]);
-                                }
-                              }}
-                              className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 transition cursor-pointer"
-                            >
-                              + {sz}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-semibold text-slate-500">Quick Weight Presets:</span>
-                        <div className="flex flex-wrap gap-1">
-                          {['100g', '250g', '500g', '1kg', '2kg', '5kg'].map((wt) => (
-                            <button
-                              key={wt}
-                              type="button"
-                              onClick={() => {
-                                if (!variants.some(v => v.name === wt)) {
-                                  setVariants(prev => [
-                                    ...prev,
-                                    {
-                                      id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-                                      name: wt,
-                                      price: price > 0 ? price : 0,
-                                    }
-                                  ]);
-                                }
-                              }}
-                              className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition cursor-pointer"
-                            >
-                              + {wt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Add Custom Variant Row */}
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={newVarName}
-                        onChange={(e) => setNewVarName(e.target.value)}
-                        placeholder="Variant name (e.g. Size XL or 1 Litre)"
-                        className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
-                      />
-                      <div className="relative w-28">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                          {business.currencySymbol || '₹'}
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          value={newVarPrice || ''}
-                          onChange={(e) => setNewVarPrice(Number(e.target.value))}
-                          placeholder="Price"
-                          className="w-full pl-6 pr-2 py-2 text-xs border border-slate-200 rounded-xl bg-white font-semibold"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (newVarName.trim()) {
-                            setVariants(prev => [
-                              ...prev,
-                              {
-                                id: `var_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-                                name: newVarName.trim(),
-                                price: newVarPrice > 0 ? newVarPrice : (price || 0),
-                              }
-                            ]);
-                            setNewVarName('');
-                            setNewVarPrice(0);
-                          }
-                        }}
-                        className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add</span>
-                      </button>
-                    </div>
-
-                    {/* Active Variants List */}
-                    {variants.length > 0 && (
-                      <div className="space-y-1.5 mt-2">
-                        {variants.map((v, idx) => (
-                          <div
-                            key={v.id || idx}
-                            className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 text-xs shadow-2xs"
-                          >
-                            <span className="font-bold text-slate-800">{v.name}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="font-black text-indigo-700">
-                                {business.currencySymbol || '₹'}{v.price}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setVariants(prev => prev.filter((_, i) => i !== idx))}
-                                className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                                title="Remove Variant"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               )}

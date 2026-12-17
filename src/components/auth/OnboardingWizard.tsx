@@ -46,8 +46,20 @@ import {
   LogOut,
   Sliders,
   HelpCircle,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  Award,
+  Film,
+  Crown,
 } from 'lucide-react';
-import { BusinessProfile, BusinessType, BusinessModuleConfig, ProfileType } from '../../types';
+import {
+  BusinessProfile,
+  BusinessType,
+  BusinessModuleConfig,
+  ProfileType,
+  EnabledSectionsConfig,
+} from '../../types';
 import {
   BUSINESS_TYPES,
   MODULE_DEFINITIONS,
@@ -56,8 +68,53 @@ import {
 } from '../../services/businessConfig';
 import { generateSlug, createCategory, createCatalogItem, createBioLink } from '../../services/firebaseService';
 import { ImageUploadInput } from '../common/ImageUploadInput';
-import { getAppLogo } from '../../utils/branding';
 import { sanitizePhoneNumberInput, isValidPhoneNumber } from '../../utils/phoneHelper';
+
+type StarterPathId = 'creator_coach' | 'shop_brand' | 'freelancer_pro';
+
+const SHOP_STARTER_MODULE_KEYS: (keyof BusinessModuleConfig)[] = [
+  'products',
+  'menu',
+  'services',
+  'rooms',
+  'vehicles',
+  'cart_ordering',
+  'offers',
+  'reviews',
+  'inquiries',
+];
+
+const EXTRA_GROWTH_TOOL_DEFS: {
+  key: keyof BusinessModuleConfig;
+  title: string;
+  description: string;
+}[] = [
+  {
+    key: 'offers',
+    title: 'Offers & Counter Passes',
+    description: 'Publish discount coupons and claimable billing-counter gift passes.',
+  },
+  {
+    key: 'stamp_card',
+    title: 'Digital Loyalty Stamp Card',
+    description: 'Reward repeat visitors with stamps and counter reward codes.',
+  },
+  {
+    key: 'counter_hub',
+    title: '1-Scan Counter Hub',
+    description: 'Single counter QR linking offers, WhatsApp chat, and Google reviews.',
+  },
+  {
+    key: 'reel_finder',
+    title: 'Reel #Code Finder',
+    description: 'Let followers type #12 from reels to jump straight to items or links.',
+  },
+  {
+    key: 'vip_club',
+    title: 'VIP WhatsApp Offer Club',
+    description: 'Capture repeat buyers on WhatsApp for festival drops and VIP passes.',
+  },
+];
 
 interface OnboardingWizardProps {
   onComplete: (business: BusinessProfile) => void;
@@ -177,11 +234,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   currentUserName,
   onSignOut,
 }) => {
-  // Step 0: Profile Type ('vendor' vs 'creator'). Default to vendor
+  // Step 0: 3 Clear Starter Paths ('creator_coach' | 'shop_brand' | 'freelancer_pro')
+  const [starterPath, setStarterPath] = useState<StarterPathId>('shop_brand');
   const [selectedProfileType, setSelectedProfileType] = useState<ProfileType>('vendor');
   const [step, setStep] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showMoreTools, setShowMoreTools] = useState<boolean>(false);
 
   // Common Identity States
   const [name, setName] = useState('');
@@ -189,7 +248,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [slug, setSlug] = useState('');
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
-  const [professionTitle, setProfessionTitle] = useState('Designer / Creator');
+  const [professionTitle, setProfessionTitle] = useState('Creator / Coach');
 
   // Contact States
   const [phone, setPhone] = useState('');
@@ -204,17 +263,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [logo, setLogo] = useState('');
   const [banner, setBanner] = useState('');
 
-  // Vendor-Specific States
+  // Vendor-Specific States (Shop / Brand starter path defaults to 5 clean starter modules)
   const [vendorType, setVendorType] = useState<BusinessType>('retail');
-  // Initialize vendorModules strictly from retail's relevant modules
-  const [vendorModules, setVendorModules] = useState<BusinessModuleConfig>(() => {
-    const meta = BUSINESS_TYPES.retail;
-    const relevant = VERTICAL_RELEVANT_MODULES.retail;
-    const initialConfig: BusinessModuleConfig = {};
-    for (const key of relevant) {
-      initialConfig[key] = meta.defaultModules[key] !== undefined ? meta.defaultModules[key] : true;
-    }
-    return initialConfig;
+  const [vendorModules, setVendorModules] = useState<BusinessModuleConfig>({
+    products: true,
+    cart_ordering: true,
+    offers: true,
+    reviews: true,
+    inquiries: true,
+    inventory_tracking: false,
+    digital_card: false,
   });
 
   const [initialCategoryName, setInitialCategoryName] = useState('Featured');
@@ -234,20 +292,34 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [initialItemStock, setInitialItemStock] = useState<number>(50);
   const [initialItemUnit, setInitialItemUnit] = useState<string>('pcs');
 
-  // Creator-Specific Module Toggles (all start unselected so creator chooses only what they need)
+  // Creator & Freelancer Module Toggles (pre-configured per selected starter path)
   const [creatorModules, setCreatorModules] = useState<BusinessModuleConfig>({
-    universal_links: false,
+    universal_links: true,
     work_portfolio: false,
     portfolio: false,
-    digital_products: false,
-    booking_appointments: false,
+    digital_products: true,
+    booking_appointments: true,
     custom_quotes: false,
-    events_tickets: false,
-    reviews: false,
+    events_tickets: true,
+    reviews: true,
     affiliate_products: false,
     products: false,
     cart_ordering: false,
     table_delivery: false,
+    offers: true,
+    stamp_card: false,
+    counter_hub: false,
+    reel_finder: false,
+    vip_club: true,
+  });
+
+  // Growth / QR Add-ons (optional under + Enable More Tools)
+  const [growthAddons, setGrowthAddons] = useState<Record<string, boolean>>({
+    offers: true,
+    stamp_card: false,
+    counter_hub: false,
+    reel_finder: false,
+    vip_club: false,
   });
 
   // Creator Social Links
@@ -268,15 +340,107 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
+  const handleSelectStarterPath = (path: StarterPathId, advanceStep = false) => {
+    setStarterPath(path);
+    setShowMoreTools(false);
+
+    if (path === 'creator_coach') {
+      setSelectedProfileType('creator');
+      setProfessionTitle('Creator / Coach');
+      setCreatorModules({
+        universal_links: true,
+        digital_products: true,
+        booking_appointments: true,
+        events_tickets: true,
+        reviews: true,
+        work_portfolio: false,
+        portfolio: false,
+        custom_quotes: false,
+        affiliate_products: false,
+        products: false,
+        cart_ordering: false,
+        table_delivery: false,
+      });
+      setGrowthAddons({
+        offers: true,
+        stamp_card: false,
+        counter_hub: false,
+        reel_finder: false,
+        vip_club: true,
+      });
+    } else if (path === 'freelancer_pro') {
+      setSelectedProfileType('creator');
+      setProfessionTitle('Freelancer / Personal Pro');
+      setCreatorModules({
+        work_portfolio: true,
+        portfolio: true,
+        booking_appointments: true,
+        custom_quotes: true,
+        universal_links: true,
+        reviews: true,
+        digital_products: false,
+        events_tickets: false,
+        affiliate_products: false,
+        products: false,
+        cart_ordering: false,
+        table_delivery: false,
+      });
+      setGrowthAddons({
+        offers: false,
+        stamp_card: false,
+        counter_hub: false,
+        reel_finder: false,
+        vip_club: false,
+      });
+    } else {
+      // shop_brand
+      setSelectedProfileType('vendor');
+      const relevantKeys = getRelevantModulesForVertical(vendorType);
+      const primaryCatalogKey =
+        relevantKeys.find((k) =>
+          ['products', 'menu', 'services', 'rooms', 'vehicles'].includes(String(k))
+        ) || 'products';
+      const nextVendorMods: BusinessModuleConfig = {};
+      for (const k of relevantKeys) {
+        nextVendorMods[k] =
+          k === primaryCatalogKey ||
+          k === 'cart_ordering' ||
+          k === 'offers' ||
+          k === 'reviews' ||
+          k === 'inquiries';
+      }
+      setVendorModules(nextVendorMods);
+      setGrowthAddons({
+        offers: true,
+        stamp_card: false,
+        counter_hub: false,
+        reel_finder: false,
+        vip_club: false,
+      });
+    }
+
+    if (advanceStep) {
+      setStep(1);
+    }
+  };
+
   const handleVendorTypeSelect = (selectedType: BusinessType) => {
     setVendorType(selectedType);
     const meta = BUSINESS_TYPES[selectedType];
     const relevantKeys = getRelevantModulesForVertical(selectedType);
+    const primaryCatalogKey = relevantKeys.find((k) =>
+      ['products', 'menu', 'services', 'rooms', 'vehicles'].includes(String(k))
+    );
 
-    // Build module config containing ONLY the relevant modules for this vertical
+    // Pre-enable only the 4-5 Shop / Brand starter tools for this vertical
     const newConfig: BusinessModuleConfig = {};
     for (const key of relevantKeys) {
-      newConfig[key] = meta.defaultModules[key] !== undefined ? meta.defaultModules[key] : true;
+      newConfig[key] =
+        key === primaryCatalogKey ||
+        key === 'cart_ordering' ||
+        key === 'offers' ||
+        key === 'reviews' ||
+        key === 'inquiries';
     }
     setVendorModules(newConfig);
 
@@ -287,6 +451,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const handleVendorModuleToggle = (key: keyof BusinessModuleConfig) => {
     setVendorModules((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
+  const handleGrowthAddonToggle = (key: string) => {
+    setGrowthAddons((prev) => ({
       ...prev,
       [key]: !prev[key],
     }));
@@ -364,6 +535,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       let finalModules: BusinessModuleConfig;
       let creatorModulesConfig: Record<string, any> | undefined = undefined;
+      let starterEnabledSections: EnabledSectionsConfig;
 
       if (isCreator) {
         const isBio = Boolean(creatorModules.universal_links);
@@ -386,10 +558,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           reviews: isReviews,
           affiliate_products: isAffiliate,
           recommendations: isAffiliate,
+          offers: Boolean(growthAddons.offers),
+          stamp_card: Boolean(growthAddons.stamp_card),
+          counter_hub: Boolean(growthAddons.counter_hub),
+          reel_finder: Boolean(growthAddons.reel_finder),
+          vip_club: Boolean(growthAddons.vip_club),
           products: false,
           cart_ordering: false,
           table_delivery: false,
           analytics: true,
+        };
+
+        starterEnabledSections = {
+          showCatalog: false,
+          showOffers: Boolean(growthAddons.offers),
+          showBioLinks: isBio,
+          showAffiliate: isAffiliate,
+          showDigitalProducts: isDigital,
+          showPortfolio: isPort,
+          showConsultations: isConsult,
+          showEvents: isEvents,
+          showReviews: isReviews,
+          showVipClub: Boolean(growthAddons.vip_club),
         };
 
         // Enabling a module in onboarding MUST NOT automatically publish it.
@@ -431,6 +621,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           portfolio: false,
           custom_quotes: false,
           events_tickets: false,
+          stamp_card: Boolean(growthAddons.stamp_card),
+          counter_hub: Boolean(growthAddons.counter_hub),
+          reel_finder: Boolean(growthAddons.reel_finder),
+          vip_club: Boolean(growthAddons.vip_club),
           analytics: true,
         };
 
@@ -440,6 +634,25 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             finalModules[key] = true;
           }
         }
+
+        starterEnabledSections = {
+          showCatalog: Boolean(
+            finalModules.products ||
+              finalModules.menu ||
+              finalModules.services ||
+              finalModules.rooms ||
+              finalModules.vehicles
+          ),
+          showOffers: Boolean(finalModules.offers),
+          showBioLinks: true,
+          showAffiliate: false,
+          showDigitalProducts: Boolean(finalModules.digital_products),
+          showPortfolio: false,
+          showConsultations: Boolean(finalModules.booking_appointments),
+          showEvents: false,
+          showReviews: Boolean(finalModules.reviews),
+          showVipClub: Boolean(finalModules.vip_club),
+        };
       }
 
       const rawInsta = instagramHandle.trim();
@@ -503,6 +716,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         currencySymbol: currencySymbol || '₹',
         deliveryAvailable: isCreator ? false : Boolean(finalModules.table_delivery || finalModules.cart_ordering),
         modules: finalModules,
+        enabledSections: starterEnabledSections,
         creatorModulesConfig,
         moduleStates: creatorModulesConfig,
         primaryDestination: isCreator
@@ -705,20 +919,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-2xs">
         {/* Left: Brand Identity */}
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl overflow-hidden border border-slate-200 shadow-xs flex items-center justify-center bg-white p-1">
-            <img src={getAppLogo()} alt="Storelly" className="w-full h-full object-contain" />
+          <div className="flex items-center gap-2">
+            <span className="font-black text-lg tracking-tight text-slate-900 font-heading">PageBee<span className="text-[#14532D]">.in</span></span>
+            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase tracking-wider border border-emerald-200/60">
+              Setup Wizard
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-black text-lg tracking-tight text-slate-900 font-heading">Storelly</span>
-              <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase tracking-wider border border-emerald-200/60">
-                Setup Wizard
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-medium hidden sm:block">
-              {selectedProfileType === 'creator' ? 'Creator Studio Setup' : 'Vendor Merchant Store Setup'}
-            </p>
-          </div>
+          <p className="text-[11px] text-slate-500 font-medium hidden md:block border-l border-slate-200 pl-3">
+            {selectedProfileType === 'creator' ? 'Creator Studio Setup' : 'Vendor Merchant Store Setup'}
+          </p>
         </div>
 
         {/* Center: Desktop / Tablet Step Stepper */}
@@ -848,89 +1057,69 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
         <div className="w-full bg-white rounded-3xl shadow-sm border border-slate-200/90 p-5 sm:p-8 md:p-10 space-y-8">
           {/* =========================================================================
-              STEP 0: PROFILE TYPE SELECTION (VENDOR VS CREATOR)
+              STEP 0: 3 CLEAR STARTER PATHS
              ========================================================================= */}
           {step === 0 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="text-center max-w-2xl mx-auto space-y-2">
-                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold uppercase tracking-wider">
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold uppercase tracking-wider">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  Workspace Setup • Choose Profile Type
+                  3-Path Quick Start
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900 font-heading">
-                  What kind of business are you launching?
+                  Pick your starter setup
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
-                  Select your profile type to configure the right modules, checkout flow, and catalog structure.
+                  We pre-enable only the 4–5 essentials you need right now. You can add or switch tools anytime under + Enable More Tools.
                 </p>
               </div>
 
-              {/* Two Decision Cards */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch w-full pt-2">
-                {/* VENDOR CARD */}
+              {/* 3 Starter Path Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch w-full pt-2">
+                {/* PATH 1: CREATOR / COACH */}
                 <div
-                  onClick={() => setSelectedProfileType('vendor')}
-                  className={`p-6 sm:p-7 rounded-3xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between h-full relative bg-white group ${
-                    selectedProfileType === 'vendor'
-                      ? 'border-emerald-600 ring-4 ring-emerald-500/15 shadow-xl shadow-emerald-600/10'
-                      : 'border-slate-200 hover:border-emerald-300 hover:shadow-md'
+                  onClick={() => handleSelectStarterPath('creator_coach', false)}
+                  className={`p-5 sm:p-6 rounded-3xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between h-full relative bg-white group ${
+                    starterPath === 'creator_coach'
+                      ? 'border-indigo-600 ring-4 ring-indigo-500/15 shadow-lg'
+                      : 'border-slate-200 hover:border-indigo-300 hover:shadow-md'
                   }`}
                 >
-                  {selectedProfileType === 'vendor' && (
-                    <div className="absolute top-4 right-4 z-20 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-md animate-in zoom-in">
+                  {starterPath === 'creator_coach' && (
+                    <div className="absolute top-4 right-4 z-20 w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-md">
                       <Check className="w-4 h-4 stroke-[3]" />
                     </div>
                   )}
 
                   <div className="space-y-4">
+                    <div className="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
                     <div>
-                      <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                        Physical Commerce &amp; Local Business
+                      <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        5 Starter Tools
                       </span>
-                      <h2 className="text-2xl font-black text-slate-900 font-heading tracking-tight mt-2">
-                        Vendor / Merchant Store
+                      <h2 className="text-xl font-black text-slate-900 font-heading tracking-tight mt-2">
+                        Creator / Coach
                       </h2>
-                      <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-                        For physical stores, retail shops, restaurants, salons, hotels, clinics, and service providers. Receive orders directly on WhatsApp.
+                      <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                        For educators, influencers, fitness &amp; life coaches selling digital guides and sessions.
                       </p>
                     </div>
 
-                    <div className="w-full aspect-[16/9] rounded-2xl bg-slate-50 border border-slate-200/90 overflow-hidden flex items-center justify-center relative p-2 shadow-2xs">
-                      <img
-                        src="/storelly6.jpg"
-                        alt="Vendor Store"
-                        className="w-full h-full object-contain object-center transition-transform duration-500 group-hover:scale-[1.02]"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = '/storelly6.jpg.jpeg';
-                        }}
-                      />
-                    </div>
-
-                    <div className="space-y-2 pt-1">
-                      <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
-                        <span>Includes tailored modules for:</span>
-                        <span className="text-emerald-700 text-[10px] font-bold bg-emerald-100 px-2 py-0.5 rounded-md">
-                          17 Verticals
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">Retail, Food &amp; Grocery</span>
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                      {[
+                        'Bio Link Hub (@username)',
+                        'Digital Products & PDFs',
+                        '1:1 Paid Consultations',
+                        'Workshops & Event Tickets',
+                        'Client Reviews',
+                      ].map((feat) => (
+                        <div key={feat} className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                          <span className="truncate">{feat}</span>
                         </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">Salons, Spas &amp; Clinics</span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">Hotels, Stays &amp; Rentals</span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate">WhatsApp Ordering &amp; QR</span>
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   </div>
 
@@ -939,78 +1128,60 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedProfileType('vendor');
-                        setStep(1);
+                        handleSelectStarterPath('creator_coach', true);
                       }}
-                      className="w-full py-3.5 px-4 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <span>Continue as Vendor Merchant</span>
+                      <span>Start Creator / Coach</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                {/* CREATOR CARD */}
+                {/* PATH 2: SHOP / BRAND */}
                 <div
-                  onClick={() => setSelectedProfileType('creator')}
-                  className={`p-6 sm:p-7 rounded-3xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between h-full relative bg-white group ${
-                    selectedProfileType === 'creator'
-                      ? 'border-indigo-600 ring-4 ring-indigo-500/15 shadow-xl shadow-indigo-600/10'
-                      : 'border-slate-200 hover:border-indigo-300 hover:shadow-md'
+                  onClick={() => handleSelectStarterPath('shop_brand', false)}
+                  className={`p-5 sm:p-6 rounded-3xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between h-full relative bg-white group ${
+                    starterPath === 'shop_brand'
+                      ? 'border-emerald-600 ring-4 ring-emerald-500/15 shadow-lg'
+                      : 'border-slate-200 hover:border-emerald-300 hover:shadow-md'
                   }`}
                 >
-                  {selectedProfileType === 'creator' && (
-                    <div className="absolute top-4 right-4 z-20 w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-md animate-in zoom-in">
+                  {starterPath === 'shop_brand' && (
+                    <div className="absolute top-4 right-4 z-20 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-md">
                       <Check className="w-4 h-4 stroke-[3]" />
                     </div>
                   )}
 
                   <div className="space-y-4">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                      <Store className="w-5 h-5" />
+                    </div>
                     <div>
-                      <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800">
-                        Digital Portfolio &amp; Downloads
+                      <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        5 Starter Tools
                       </span>
-                      <h2 className="text-2xl font-black text-slate-900 font-heading tracking-tight mt-2">
-                        Creator &amp; Portfolio Studio
+                      <h2 className="text-xl font-black text-slate-900 font-heading tracking-tight mt-2">
+                        Shop / Brand
                       </h2>
-                      <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-                        For designers, consultants, agencies, developers, and educators. Showcase case studies, share bio links, and sell digital files.
+                      <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                        For boutiques, stores, cafes, salons &amp; local businesses taking WhatsApp or UPI orders.
                       </p>
                     </div>
 
-                    <div className="w-full aspect-[16/9] rounded-2xl bg-slate-50 border border-slate-200/90 overflow-hidden flex items-center justify-center relative p-2 shadow-2xs">
-                      <img
-                        src="/cteatorlink.jpeg"
-                        alt="Creator Studio"
-                        className="w-full h-full object-contain object-center transition-transform duration-500 group-hover:scale-[1.02]"
-                      />
-                    </div>
-
-                    <div className="space-y-2 pt-1">
-                      <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
-                        <span>Includes creator capabilities:</span>
-                        <span className="text-indigo-700 text-[10px] font-bold bg-indigo-100 px-2 py-0.5 rounded-md">
-                          Studio Suite
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="truncate">Portfolio Showcase</span>
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                      {[
+                        'Product Catalog & Variants',
+                        'Cart / Direct WhatsApp Buy',
+                        'Counter Offers & Passes',
+                        'Customer Star Reviews',
+                        'WhatsApp Order Inquiries',
+                      ].map((feat) => (
+                        <div key={feat} className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span className="truncate">{feat}</span>
                         </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="truncate">Universal Bio Link Hub</span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="truncate">Digital Products / PDFs</span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2">
-                          <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="truncate">1:1 Paid Consultations</span>
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   </div>
 
@@ -1019,12 +1190,73 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedProfileType('creator');
-                        setStep(1);
+                        handleSelectStarterPath('shop_brand', true);
                       }}
-                      className="w-full py-3.5 px-4 rounded-2xl font-bold text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <span>Continue as Creator Studio</span>
+                      <span>Start Shop / Brand</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* PATH 3: FREELANCER / PERSONAL PRO */}
+                <div
+                  onClick={() => handleSelectStarterPath('freelancer_pro', false)}
+                  className={`p-5 sm:p-6 rounded-3xl border-2 transition-all duration-200 cursor-pointer flex flex-col justify-between h-full relative bg-white group ${
+                    starterPath === 'freelancer_pro'
+                      ? 'border-sky-600 ring-4 ring-sky-500/15 shadow-lg'
+                      : 'border-slate-200 hover:border-sky-300 hover:shadow-md'
+                  }`}
+                >
+                  {starterPath === 'freelancer_pro' && (
+                    <div className="absolute top-4 right-4 z-20 w-7 h-7 rounded-full bg-sky-600 text-white flex items-center justify-center shadow-md">
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
+                    <div className="w-11 h-11 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center">
+                      <Briefcase className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
+                        5 Starter Tools
+                      </span>
+                      <h2 className="text-xl font-black text-slate-900 font-heading tracking-tight mt-2">
+                        Freelancer / Personal Pro
+                      </h2>
+                      <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                        For designers, developers, photographers &amp; consultants winning clients fast.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                      {[
+                        'Work Portfolio Showcase',
+                        '1:1 Discovery Call Bookings',
+                        'Custom Project Quotes',
+                        'Bio Link & Social Hub',
+                        'Client Testimonials & Reviews',
+                      ].map((feat) => (
+                        <div key={feat} className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                          <span className="truncate">{feat}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-5 mt-4 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSelectStarterPath('freelancer_pro', true);
+                      }}
+                      className="w-full min-h-[44px] py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm bg-sky-600 hover:bg-sky-700 text-white shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>Start Freelancer Pro</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -1074,15 +1306,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         </label>
                         <div className="flex items-center text-xs border border-slate-200 rounded-xl bg-slate-50 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500 transition">
                           <span className="pl-3.5 text-slate-400 font-mono select-none">
-                            {typeof window !== 'undefined' ? `${window.location.host}/store/` : 'storelly.app/store/'}
+                            https://
                           </span>
                           <input
                             type="text"
                             value={slug}
                             onChange={(e) => setSlug(generateSlug(e.target.value))}
                             placeholder="store-slug"
-                            className="w-full py-3 pr-3 text-xs bg-transparent focus:outline-hidden font-mono text-emerald-800 font-bold"
+                            className="w-full py-3 text-xs bg-transparent focus:outline-hidden font-mono text-emerald-800 font-bold"
                           />
+                          <span className="pr-3.5 text-slate-500 font-mono select-none shrink-0">
+                            .pagebee.in
+                          </span>
                         </div>
                       </div>
 
@@ -1448,63 +1683,169 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
 
                   <div className="space-y-6">
-                    {/* ONLY RELEVANT MODULES DISPLAYED */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2.5">
-                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                          Active Store Modules ({relevantModuleKeys.length} Relevant for {currentVerticalMeta.label})
-                        </label>
-                        <span className="text-[10px] text-slate-400">Toggle any module on/off</span>
-                      </div>
+                    {/* STARTER MODULES (4-5 focused tools) + EXPANDABLE MORE TOOLS */}
+                    {(() => {
+                      const starterKeys = relevantModuleKeys.filter((k) =>
+                        SHOP_STARTER_MODULE_KEYS.includes(k)
+                      );
+                      const extraVerticalKeys = relevantModuleKeys.filter(
+                        (k) => !SHOP_STARTER_MODULE_KEYS.includes(k)
+                      );
+                      const extraGrowthKeys = EXTRA_GROWTH_TOOL_DEFS.filter(
+                        (g) => g.key !== 'offers'
+                      );
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                        {relevantModuleKeys.map((modKey) => {
-                          const modDef = MODULE_DEFINITIONS.find((m) => m.key === modKey);
-                          const isEnabled = Boolean(vendorModules[modKey]);
-                          const IconComp = getModuleIcon(modKey);
+                      return (
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                              Starter Modules ({starterKeys.filter((k) => vendorModules[k]).length} of {starterKeys.length} Active)
+                            </label>
+                            <span className="text-[10px] text-slate-400">Tap any card to toggle</span>
+                          </div>
 
-                          return (
-                            <button
-                              key={modKey}
-                              type="button"
-                              onClick={() => handleVendorModuleToggle(modKey)}
-                              className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer group ${
-                                isEnabled
-                                  ? 'bg-emerald-50/70 border-emerald-300 ring-1 ring-emerald-500/20 text-emerald-950 shadow-xs'
-                                  : 'bg-slate-50/80 border-slate-200 text-slate-500 hover:bg-slate-100'
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2 mb-2">
-                                <div
-                                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                            {starterKeys.map((modKey) => {
+                              const modDef = MODULE_DEFINITIONS.find((m) => m.key === modKey);
+                              const isEnabled = Boolean(vendorModules[modKey]);
+                              const IconComp = getModuleIcon(modKey);
+
+                              return (
+                                <button
+                                  key={modKey}
+                                  type="button"
+                                  onClick={() => handleVendorModuleToggle(modKey)}
+                                  className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer group ${
                                     isEnabled
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-slate-200 text-slate-600 group-hover:bg-slate-300'
+                                      ? 'bg-emerald-50/70 border-emerald-300 ring-1 ring-emerald-500/20 text-emerald-950 shadow-xs'
+                                      : 'bg-slate-50/80 border-slate-200 text-slate-500 hover:bg-slate-100'
                                   }`}
                                 >
-                                  <IconComp className="w-4 h-4" />
-                                </div>
-                                <span
-                                  className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                                    isEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'
-                                  }`}
-                                >
-                                  {isEnabled && <Check className="w-3 h-3 stroke-[3]" />}
-                                </span>
-                              </div>
-                              <div>
-                                <h3 className="font-bold text-xs truncate">
-                                  {modDef?.label || String(modKey).replace(/_/g, ' ')}
-                                </h3>
-                                <p className="text-[10px] text-slate-500 line-clamp-2 mt-1 leading-tight">
-                                  {modDef?.description}
-                                </p>
-                              </div>
+                                  <div className="flex items-start justify-between gap-2 mb-2">
+                                    <div
+                                      className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                                        isEnabled
+                                          ? 'bg-emerald-600 text-white'
+                                          : 'bg-slate-200 text-slate-600 group-hover:bg-slate-300'
+                                      }`}
+                                    >
+                                      <IconComp className="w-4 h-4" />
+                                    </div>
+                                    <span
+                                      className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                                        isEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'
+                                      }`}
+                                    >
+                                      {isEnabled && <Check className="w-3 h-3 stroke-[3]" />}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <h3 className="font-bold text-xs truncate">
+                                      {modDef?.label || String(modKey).replace(/_/g, ' ')}
+                                    </h3>
+                                    <p className="text-[10px] text-slate-500 line-clamp-2 mt-1 leading-tight">
+                                      {modDef?.description}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* + Enable More Tools Accordion */}
+                          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                            <button
+                              type="button"
+                              aria-expanded={showMoreTools}
+                              onClick={() => setShowMoreTools((prev) => !prev)}
+                              className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-800 hover:bg-slate-100/80 transition cursor-pointer"
+                            >
+                              <span className="flex items-center gap-2">
+                                <Plus className="w-4 h-4 text-emerald-600" />
+                                <span>+ Enable More Tools ({extraVerticalKeys.length + extraGrowthKeys.length} Optional)</span>
+                              </span>
+                              {showMoreTools ? (
+                                <ChevronUp className="w-4 h-4 text-slate-400" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 text-slate-400" />
+                              )}
                             </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+
+                            {showMoreTools && (
+                              <div className="p-4 pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                {extraVerticalKeys.map((modKey) => {
+                                  const modDef = MODULE_DEFINITIONS.find((m) => m.key === modKey);
+                                  const isEnabled = Boolean(vendorModules[modKey]);
+                                  const IconComp = getModuleIcon(modKey);
+
+                                  return (
+                                    <button
+                                      key={modKey}
+                                      type="button"
+                                      onClick={() => handleVendorModuleToggle(modKey)}
+                                      className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
+                                        isEnabled
+                                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                                      }`}
+                                    >
+                                      <div className="flex items-start gap-2.5 min-w-0">
+                                        <IconComp className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-bold truncate">
+                                            {modDef?.label || String(modKey).replace(/_/g, ' ')}
+                                          </div>
+                                          <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">
+                                            {modDef?.description}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <span
+                                        className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                          isEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'
+                                        }`}
+                                      >
+                                        {isEnabled && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+
+                                {extraGrowthKeys.map((tool) => {
+                                  const isEnabled = Boolean(growthAddons[tool.key]);
+                                  return (
+                                    <button
+                                      key={String(tool.key)}
+                                      type="button"
+                                      onClick={() => handleGrowthAddonToggle(String(tool.key))}
+                                      className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
+                                        isEnabled
+                                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="text-xs font-bold truncate">{tool.title}</div>
+                                        <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">
+                                          {tool.description}
+                                        </p>
+                                      </div>
+                                      <span
+                                        className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                          isEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'
+                                        }`}
+                                      >
+                                        {isEnabled && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* First Offering / Item Tailored to Vertical */}
                     <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-4">
@@ -1738,29 +2079,127 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               )}
 
               {/* CREATOR STEP 2 */}
-              {step === 2 && (
+              {step === 2 && (() => {
+                const CREATOR_STARTER_DEFS: {
+                  key: keyof BusinessModuleConfig;
+                  title: string;
+                  subLabel: string;
+                  description: string;
+                  iconBg: string;
+                  subColor: string;
+                  icon: React.ReactNode;
+                }[] = [
+                  {
+                    key: 'work_portfolio',
+                    title: 'Portfolio Website',
+                    subLabel: `/portfolio/${slug || 'username'}`,
+                    description: 'Showcase case studies, project galleries, skills, client testimonials, and services.',
+                    iconBg: 'bg-indigo-100 text-indigo-700',
+                    subColor: 'text-indigo-700',
+                    icon: <Briefcase className="w-5 h-5" />,
+                  },
+                  {
+                    key: 'universal_links',
+                    title: 'Universal Bio Link',
+                    subLabel: `/@${slug || 'username'}`,
+                    description: 'All your social channels, resources, communities, and links in one link-in-bio hub.',
+                    iconBg: 'bg-purple-100 text-purple-700',
+                    subColor: 'text-purple-700',
+                    icon: <LinkIcon className="w-5 h-5" />,
+                  },
+                  {
+                    key: 'digital_products',
+                    title: 'Digital Products',
+                    subLabel: 'PDFs & Files',
+                    description: 'Sell downloadable templates, design kits, codes, e-books, and guides.',
+                    iconBg: 'bg-teal-100 text-teal-700',
+                    subColor: 'text-teal-700',
+                    icon: <ShoppingBag className="w-5 h-5" />,
+                  },
+                  {
+                    key: 'booking_appointments',
+                    title: '1:1 Consultations',
+                    subLabel: `/consult/${slug || 'username'}`,
+                    description: 'Offer 1-on-1 mentorship, strategy audits, and consultation appointments.',
+                    iconBg: 'bg-blue-100 text-blue-700',
+                    subColor: 'text-blue-700',
+                    icon: <CalendarCheck className="w-5 h-5" />,
+                  },
+                  {
+                    key: 'events_tickets',
+                    title: 'Events & Workshops',
+                    subLabel: `/events/${slug || 'username'}`,
+                    description: 'Sell tickets for live masterclasses, webinars, cohorts, and meetups.',
+                    iconBg: 'bg-rose-100 text-rose-700',
+                    subColor: 'text-rose-700',
+                    icon: <Ticket className="w-5 h-5" />,
+                  },
+                  {
+                    key: 'custom_quotes',
+                    title: 'Custom Project Quotes',
+                    subLabel: `/quote/${slug || 'username'}`,
+                    description: 'Receive client project briefs, send custom estimates, and accept proposals.',
+                    iconBg: 'bg-amber-100 text-amber-800',
+                    subColor: 'text-amber-700',
+                    icon: <FileText className="w-5 h-5" />,
+                  },
+                  {
+                    key: 'reviews',
+                    title: 'Client Reviews & Ratings',
+                    subLabel: `/reviews/${slug || 'username'}`,
+                    description: 'Collect and display verified client feedback, star ratings, and social proof.',
+                    iconBg: 'bg-amber-100 text-amber-700',
+                    subColor: 'text-amber-700',
+                    icon: <Star className="w-5 h-5 fill-amber-500 text-amber-500" />,
+                  },
+                  {
+                    key: 'affiliate_products',
+                    title: 'Affiliate & Recommendations',
+                    subLabel: `/recommendations/${slug || 'username'}`,
+                    description: 'Curate recommended gear, books, tools, discounts, and monetized affiliate links.',
+                    iconBg: 'bg-teal-100 text-teal-700',
+                    subColor: 'text-teal-700',
+                    icon: <Tag className="w-5 h-5" />,
+                  },
+                ];
+
+                const starterOrder: (keyof BusinessModuleConfig)[] =
+                  starterPath === 'freelancer_pro'
+                    ? ['work_portfolio', 'booking_appointments', 'custom_quotes', 'universal_links', 'reviews']
+                    : ['universal_links', 'digital_products', 'booking_appointments', 'events_tickets', 'reviews'];
+
+                const starterCards = starterOrder
+                  .map((k) => CREATOR_STARTER_DEFS.find((d) => d.key === k))
+                  .filter(Boolean) as typeof CREATOR_STARTER_DEFS;
+                const extraCreatorCards = CREATOR_STARTER_DEFS.filter(
+                  (d) => !starterOrder.includes(d.key)
+                );
+
+                const isCardActive = (key: keyof BusinessModuleConfig) =>
+                  key === 'work_portfolio'
+                    ? Boolean(creatorModules.work_portfolio || creatorModules.portfolio)
+                    : Boolean(creatorModules[key]);
+
+                const starterActiveCount = starterCards.filter((d) => isCardActive(d.key)).length;
+                const extraCreatorActiveCount = extraCreatorCards.filter((d) => isCardActive(d.key)).length;
+                const extraGrowthActiveCount = EXTRA_GROWTH_TOOL_DEFS.filter((t) => Boolean(growthAddons[t.key])).length;
+
+                return (
                 <div className="space-y-5 animate-in fade-in duration-200">
                   <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h2 className="text-xl sm:text-2xl font-black text-slate-900 font-heading">
-                        Select Your Creator Modules
+                        {starterPath === 'freelancer_pro'
+                          ? 'Your 5 Freelancer Starter Tools'
+                          : 'Your 5 Creator Starter Tools'}
                       </h2>
                       <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                        Click any card to select, or unclick to deselect. You choose only what you want active.
+                        Pre-picked for your path so your dashboard stays clutter-free. Toggle anytime.
                       </p>
                     </div>
                     <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                       <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 border border-indigo-200 text-indigo-700">
-                        {[
-                          creatorModules.work_portfolio || creatorModules.portfolio,
-                          creatorModules.universal_links,
-                          creatorModules.digital_products,
-                          creatorModules.booking_appointments,
-                          creatorModules.events_tickets,
-                          creatorModules.custom_quotes,
-                          creatorModules.reviews,
-                          creatorModules.affiliate_products,
-                        ].filter(Boolean).length} of 8 Selected
+                        {starterActiveCount + extraCreatorActiveCount + extraGrowthActiveCount} Active
                       </span>
                       <button
                         type="button"
@@ -1780,279 +2219,128 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Portfolio */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('work_portfolio')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.work_portfolio || creatorModules.portfolio
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
-                            <Briefcase className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Portfolio Website</h3>
-                            <span className="text-[10px] text-indigo-700 font-bold uppercase">
-                              /portfolio/{slug || 'username'}
+                    {starterCards.map((mod) => {
+                      const active = isCardActive(mod.key);
+                      return (
+                        <div
+                          key={String(mod.key)}
+                          onClick={() => handleCreatorModuleToggle(mod.key)}
+                          className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
+                            active
+                              ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${mod.iconBg}`}>
+                                {mod.icon}
+                              </div>
+                              <div>
+                                <h3 className="font-bold text-sm text-slate-900">{mod.title}</h3>
+                                <span className={`text-[10px] font-bold uppercase ${mod.subColor}`}>
+                                  {mod.subLabel}
+                                </span>
+                              </div>
+                            </div>
+                            <span
+                              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                                active ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'
+                              }`}
+                            >
+                              {active && <Check className="w-3 h-3 stroke-[3]" />}
                             </span>
                           </div>
+                          <p className="text-xs text-slate-500 mt-3">{mod.description}</p>
                         </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.work_portfolio || creatorModules.portfolio
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {(creatorModules.work_portfolio || creatorModules.portfolio) && (
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          )}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Showcase case studies, project galleries, skills, client testimonials, and services.
-                      </p>
-                    </div>
+                      );
+                    })}
+                  </div>
 
-                    {/* Bio Link */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('universal_links')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.universal_links
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
+                  {/* + Enable More Tools Accordion (Remaining Creator Modules + QR Growth & Loyalty) */}
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                    <button
+                      type="button"
+                      aria-expanded={showMoreTools}
+                      onClick={() => setShowMoreTools((prev) => !prev)}
+                      className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-800 hover:bg-slate-100/80 transition cursor-pointer"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center">
-                            <LinkIcon className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Universal Bio Link</h3>
-                            <span className="text-[10px] text-purple-700 font-bold uppercase">
-                              /@{slug || 'username'}
-                            </span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.universal_links ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.universal_links && <Check className="w-3 h-3 stroke-[3]" />}
+                      <span className="flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-indigo-600" />
+                        <span>
+                          + Enable More Tools ({extraCreatorCards.length + EXTRA_GROWTH_TOOL_DEFS.length} Optional Tools)
                         </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        All your social channels, resources, communities, and links in one link-in-bio hub.
-                      </p>
-                    </div>
+                      </span>
+                      {showMoreTools ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                      )}
+                    </button>
 
-                    {/* Digital Products */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('digital_products')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.digital_products
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center">
-                            <ShoppingBag className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Digital Products</h3>
-                            <span className="text-[10px] text-teal-700 font-bold uppercase">PDFs &amp; Files</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.digital_products ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.digital_products && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Sell downloadable templates, design kits, codes, e-books, and guides.
-                      </p>
-                    </div>
+                    {showMoreTools && (
+                      <div className="p-4 pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {extraCreatorCards.map((mod) => {
+                          const active = isCardActive(mod.key);
+                          return (
+                            <button
+                              key={String(mod.key)}
+                              type="button"
+                              onClick={() => handleCreatorModuleToggle(mod.key)}
+                              className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
+                                active
+                                  ? 'bg-indigo-50 border-indigo-300 text-indigo-950'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">{mod.title}</div>
+                                <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">
+                                  {mod.description}
+                                </p>
+                              </div>
+                              <span
+                                className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                  active ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'
+                                }`}
+                              >
+                                {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                              </span>
+                            </button>
+                          );
+                        })}
 
-                    {/* Consultations */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('booking_appointments')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.booking_appointments
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
-                            <CalendarCheck className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">1:1 Consultations</h3>
-                            <span className="text-[10px] text-blue-700 font-bold uppercase">/consult/{slug || 'username'}</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.booking_appointments
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.booking_appointments && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
+                        {EXTRA_GROWTH_TOOL_DEFS.map((tool) => {
+                          const isEnabled = Boolean(growthAddons[tool.key]);
+                          return (
+                            <button
+                              key={String(tool.key)}
+                              type="button"
+                              onClick={() => handleGrowthAddonToggle(String(tool.key))}
+                              className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start justify-between gap-2 ${
+                                isEnabled
+                                  ? 'bg-indigo-50 border-indigo-300 text-indigo-950'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">{tool.title}</div>
+                                <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">
+                                  {tool.description}
+                                </p>
+                              </div>
+                              <span
+                                className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                  isEnabled ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'
+                                }`}
+                              >
+                                {isEnabled && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Offer 1-on-1 mentorship, strategy audits, and consultation appointments.
-                      </p>
-                    </div>
-
-                    {/* Events & Workshops */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('events_tickets')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.events_tickets
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                            <Ticket className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Events &amp; Workshops</h3>
-                            <span className="text-[10px] text-rose-700 font-bold uppercase">/events/{slug || 'username'}</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.events_tickets
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.events_tickets && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Sell tickets for live masterclasses, webinars, cohorts, and meetups.
-                      </p>
-                    </div>
-
-                    {/* Custom Project Quotes */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('custom_quotes')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.custom_quotes
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
-                            <FileText className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Custom Project Quotes</h3>
-                            <span className="text-[10px] text-amber-700 font-bold uppercase">/quote/{slug || 'username'}</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.custom_quotes
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.custom_quotes && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Receive client project briefs, send custom estimates, and accept proposals.
-                      </p>
-                    </div>
-
-                    {/* Client Reviews */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('reviews')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.reviews
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
-                            <Star className="w-5 h-5 fill-amber-500 text-amber-500" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Client Reviews &amp; Ratings</h3>
-                            <span className="text-[10px] text-amber-700 font-bold uppercase">/reviews/{slug || 'username'}</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.reviews
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.reviews && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Collect and display verified client feedback, star ratings, and social proof.
-                      </p>
-                    </div>
-
-                    {/* Affiliate & Recommendations */}
-                    <div
-                      onClick={() => handleCreatorModuleToggle('affiliate_products')}
-                      className={`p-4 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
-                        creatorModules.affiliate_products
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center">
-                            <Tag className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-slate-900">Affiliate &amp; Recommendations</h3>
-                            <span className="text-[10px] text-teal-700 font-bold uppercase">/recommendations/{slug || 'username'}</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                            creatorModules.affiliate_products
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {creatorModules.affiliate_products && <Check className="w-3 h-3 stroke-[3]" />}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-3">
-                        Curate recommended gear, books, tools, discounts, and monetized affiliate links.
-                      </p>
-                    </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-5 border-t border-slate-100">
@@ -2074,7 +2362,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* CREATOR STEP 3 */}
               {step === 3 && (

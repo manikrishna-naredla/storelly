@@ -185,7 +185,7 @@ export const OrderManager: React.FC<any> = ({ business }) => {
       CreatedAt: o.createdAt,
       Items: o.items.map(i => `${i.name} x${i.quantity}`).join('; ')
     }));
-    exportToCSV(`Storelly_Orders_${business.slug}`, dataToExport);
+    exportToCSV(`PageBee_Orders_${business.slug}`, dataToExport);
   };
 
   const handleShareOrderToMerchant = (order: Order) => {

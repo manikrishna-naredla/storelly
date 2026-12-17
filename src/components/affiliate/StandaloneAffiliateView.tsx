@@ -427,7 +427,7 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
           <span>Transparency Notice: Some links on this page may be affiliate links. Purchasing through them directly supports {business.name} at no extra cost to you.</span>
         </p>
         <p className="text-[11px] text-[var(--t3)]">
-          Powered by Storelly Creator Platform
+          Powered by PageBee.in Creator Platform
         </p>
       </footer>
     </div>

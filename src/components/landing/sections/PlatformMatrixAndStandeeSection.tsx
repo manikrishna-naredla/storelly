@@ -80,7 +80,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     group: 'leads_reviews',
     title: 'Reel Code (#12) Search',
     routeHint: 'Instagram & YouTube Ready',
-    highlights: 'Followers type #12 on your Storelly page to jump straight to any product or PDF.',
+    highlights: 'Followers type #12 on your PageBee.in page to jump straight to any product or PDF.',
     image: growthReelSearchImg,
     moduleKey: 'affiliate',
   },
@@ -295,7 +295,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                 </span>
               </h2>
               <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                Beyond your store and creator page, Storelly includes 6 built-in retention tools — Smart Counter Hub, Anti-Cheat Digital Stamp Cards, Counter Gift Passes, Reel Code Search, VIP Leads, and External Website Review Embeds.
+                Beyond your store and creator page, PageBee.in includes 6 built-in retention tools — Smart Counter Hub, Anti-Cheat Digital Stamp Cards, Counter Gift Passes, Reel Code Search, VIP Leads, and External Website Review Embeds.
               </p>
             </div>
 
@@ -577,7 +577,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                 <div className="rounded-2xl overflow-hidden border border-[#E2ECE5] bg-[#F6FAF7] p-2.5">
                   <img
                     src={standeeCounterImg}
-                    alt="Storelly Printable A4 Shop Counter QR Standee"
+                    alt="PageBee.in Printable A4 Shop Counter QR Standee"
                     referrerPolicy="no-referrer"
                     className="w-full h-auto max-h-[420px] object-cover rounded-xl"
                   />
@@ -656,7 +656,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                   </button>
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
                     <ShieldCheck className="w-4 h-4 text-[#166534]" />
-                    <span>Included free with every Storelly account</span>
+                    <span>Included free with every PageBee.in account</span>
                   </span>
                 </div>
               </div>

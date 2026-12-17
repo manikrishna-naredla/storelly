@@ -81,7 +81,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'vendor',
     tabLabel: 'WhatsApp Storefront',
-    routeSlug: 'storelly.in/ananya-silks',
+    routeSlug: 'ananya-silks.pagebee.in',
     headlinePrimary: 'Your real storefront.',
     headlineAccent: 'Direct WhatsApp checkout.',
     subtitle:
@@ -109,11 +109,11 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'biolink',
     tabLabel: 'Bio Link Hub',
-    routeSlug: 'storelly.in/@arjunfilms',
+    routeSlug: 'arjunfilms.pagebee.in',
     headlinePrimary: 'One link.',
     headlineAccent: 'Your whole world.',
     subtitle:
-      'Exact BioProfileView output — centered verified avatar, profession tagline, circular brand social icons, #12 Reel Code finder, stacked link cards, and Storelly footer.',
+      'Exact BioProfileView output — centered verified avatar, profession tagline, circular brand social icons, #12 Reel Code finder, stacked link cards, and PageBee.in footer.',
     themeDotColor: '#065F46',
     steps: [
       {
@@ -137,7 +137,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'growth',
     tabLabel: '1-Scan Counter Hub',
-    routeSlug: 'storelly.in/roast-crumb/hub',
+    routeSlug: 'roast-crumb.pagebee.in/hub',
     headlinePrimary: 'One billing-desk scan.',
     headlineAccent: 'Every growth tool in one hub.',
     subtitle:
@@ -146,7 +146,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
     steps: [
       {
         title: '1 printable A4 standee at billing',
-        desc: 'Replaces 4 cluttered QR standees with one clean forest-green Storelly Counter Hub.',
+        desc: 'Replaces 4 cluttered QR standees with one clean forest-green PageBee.in Counter Hub.',
         icon: <QrCode className="w-4 h-4" />,
       },
       {
@@ -165,7 +165,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'stamp',
     tabLabel: 'Digital Stamp Card',
-    routeSlug: 'storelly.in/roast-crumb/stamp',
+    routeSlug: 'roast-crumb.pagebee.in/stamp',
     headlinePrimary: 'Anti-cheat loyalty.',
     headlineAccent: 'Built for repeat walk-ins.',
     subtitle:
@@ -193,7 +193,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'portfolio',
     tabLabel: 'Work Portfolio',
-    routeSlug: 'storelly.in/portfolio/kiran-ui',
+    routeSlug: 'kiran-ui.pagebee.in/portfolio',
     headlinePrimary: 'Your best projects.',
     headlineAccent: 'Direct WhatsApp inquiries.',
     subtitle:
@@ -221,7 +221,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'digital',
     tabLabel: 'Digital Products',
-    routeSlug: 'storelly.in/rahul-notes',
+    routeSlug: 'rahul-notes.pagebee.in',
     headlinePrimary: 'Sell PDFs & presets.',
     headlineAccent: 'Keep 100% of every rupee.',
     subtitle:
@@ -249,7 +249,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'bookings',
     tabLabel: '1:1 Consultations',
-    routeSlug: 'storelly.in/dr-meera?view=book',
+    routeSlug: 'dr-meera.pagebee.in/consult',
     headlinePrimary: 'Live time slots.',
     headlineAccent: 'Paid upfront via UPI.',
     subtitle:
@@ -277,7 +277,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'affiliate',
     tabLabel: 'Reel #12 & Deals',
-    routeSlug: 'storelly.in/kavya-style',
+    routeSlug: 'kavya-style.pagebee.in',
     headlinePrimary: 'Type #12 in bio.',
     headlineAccent: 'Jump straight to the link.',
     subtitle:
@@ -305,7 +305,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'events',
     tabLabel: 'Events & Workshops',
-    routeSlug: 'storelly.in/store/cohorts?event=live',
+    routeSlug: 'cohorts.pagebee.in/events',
     headlinePrimary: 'Host live workshops.',
     headlineAccent: 'Track seats & issue QR tickets.',
     subtitle:
@@ -515,7 +515,7 @@ const RealStorellyPhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) =>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[9.5px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-emerald-100">
-                  storelly.in/@arjunfilms
+                  arjunfilms.pagebee.in
                 </span>
                 <span className="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center">
                   <QrCode className="w-3.5 h-3.5 text-white" />
@@ -614,7 +614,7 @@ const RealStorellyPhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) =>
 
             <div className="pt-2 text-center">
               <span className="text-[9.5px] font-bold text-emerald-200/80">
-                Powered by Storelly
+                Powered by PageBee.in
               </span>
             </div>
           </div>
@@ -1331,7 +1331,7 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
         {/* Clean Module Switcher Strip */}
         <div className="flex items-center justify-between gap-4 flex-wrap mb-10">
           <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
-            Interactive 3D Module Stage · Real Storelly Output ({activeIdx + 1} / {count})
+            Interactive 3D Module Stage · Real PageBee.in Output ({activeIdx + 1} / {count})
           </p>
 
           <div className="inline-flex items-center gap-1.5 flex-wrap">
@@ -1415,7 +1415,7 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-[#475569]">
                 <span className="inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#166534]" />
-                  100% real Storelly screen layout
+                  100% real PageBee.in screen layout
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#166534]" />
@@ -1522,7 +1522,7 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
                 </span>
                 <div className="text-left">
                   <p className="text-[10px] font-bold text-[#0F172A] leading-tight">
-                    Live Storelly Route
+                    Live PageBee.in Route
                   </p>
                   <p className="text-[10px] font-semibold text-[#166534] leading-tight">
                     {current.routeSlug}

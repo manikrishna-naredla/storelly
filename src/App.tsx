@@ -54,6 +54,7 @@ import {
   getUserBusinesses,
   getBusinessBySlug,
   resolveBusinessBySlugWithStatus,
+  resolveBusinessByCustomDomainWithStatus,
   getBusinessById,
   createBusiness,
   getStorefrontUrl,
@@ -209,7 +210,7 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
   if (!business) return;
 
   const seo = platformSeo || getCachedSeoConfig();
-  const brandName = getAppName() || 'Storelly';
+  const brandName = getAppName() || 'PageBee.in';
 
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
   const search = typeof window !== 'undefined' ? window.location.search : '';
@@ -325,11 +326,11 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
 
   // Structured JSON-LD Schema for Google & Search Crawlers
   try {
-    let schemaTag = document.querySelector('script[type="application/ld+json"]#storelly-seo-schema');
+    let schemaTag = document.querySelector('script[type="application/ld+json"]#pagebee-seo-schema');
     if (!schemaTag) {
       schemaTag = document.createElement('script');
       schemaTag.setAttribute('type', 'application/ld+json');
-      schemaTag.setAttribute('id', 'storelly-seo-schema');
+      schemaTag.setAttribute('id', 'pagebee-seo-schema');
       document.head.appendChild(schemaTag);
     }
 
@@ -573,8 +574,11 @@ function MainContent() {
   // Public Storefront Resolution States
   const [publicRouteInfo, setPublicRouteInfo] = useState<PublicRouteInfo>(() => resolvePublicRouteFromUrl());
   const publicStoreSlug = publicRouteInfo.slug;
+  const publicCustomDomainHost = publicRouteInfo.customDomainHost || null;
   const [publicBusiness, setPublicBusiness] = useState<BusinessProfile | null>(null);
-  const [isLoadingPublicStore, setIsLoadingPublicStore] = useState<boolean>(Boolean(publicRouteInfo.slug));
+  const [isLoadingPublicStore, setIsLoadingPublicStore] = useState<boolean>(
+    Boolean(publicRouteInfo.slug || publicRouteInfo.customDomainHost)
+  );
   const [publicStoreNotFound, setPublicStoreNotFound] = useState(false);
   const [publicStoreQuotaExceeded, setPublicStoreQuotaExceeded] = useState(false);
 
@@ -585,14 +589,14 @@ function MainContent() {
     isInitializingBusiness: businessLoading,
     publicBusiness,
     isLoadingPublicStore,
-    isPublicRoute: Boolean(publicRouteInfo.isPublicRoute || publicStoreSlug),
+    isPublicRoute: Boolean(publicRouteInfo.isPublicRoute || publicStoreSlug || publicCustomDomainHost),
   });
 
   // Dynamic White-Labeling & Favicon Sync
   const isPortfolioPath = publicRouteInfo.explicitView === 'portfolio';
-  const currentBrandingContext = isPortfolioPath ? 'portfolio' : (publicStoreSlug || viewMode === 'storefront') ? 'store' : 'dashboard';
+  const currentBrandingContext = isPortfolioPath ? 'portfolio' : (publicStoreSlug || publicCustomDomainHost || viewMode === 'storefront') ? 'store' : 'dashboard';
   
-  useDynamicBranding(publicBusiness || selectedBusiness, currentBrandingContext, publicStoreSlug);
+  useDynamicBranding(publicBusiness || selectedBusiness, currentBrandingContext, publicStoreSlug || publicCustomDomainHost);
 
   // Quote Pay Direct Route States
   const [quotePayInfo, setQuotePayInfo] = useState<{ businessId: string; requestId: string } | null>(
@@ -720,7 +724,7 @@ function MainContent() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Fetch and resolve public business whenever publicRouteInfo.slug changes
+  // Fetch and resolve public business whenever publicRouteInfo.slug or customDomainHost changes
   const resolvePublicStore = useCallback(async (slug: string, forceFresh = false) => {
     const cleanSlug = slug.trim().replace(/^@/, '').toLowerCase();
     // Fast-path: if signed-in owner's businesses are already loaded and match, resolve instantly
@@ -771,16 +775,49 @@ function MainContent() {
     }
   }, [businesses]);
 
+  const resolvePublicStoreByCustomDomain = useCallback(async (host: string, forceFresh = false) => {
+    try {
+      setIsLoadingPublicStore(true);
+      setPublicStoreNotFound(false);
+      setPublicStoreQuotaExceeded(false);
+      if (forceFresh) {
+        clearQuotaCooldown();
+      }
+      const { business: biz, quotaExceeded } = await resolveBusinessByCustomDomainWithStatus(host);
+      if (biz) {
+        setPublicBusiness(biz);
+        setPublicStoreNotFound(false);
+        setPublicStoreQuotaExceeded(false);
+        setViewMode('storefront');
+      } else {
+        setPublicBusiness(null);
+        setPublicStoreNotFound(true);
+        setPublicStoreQuotaExceeded(quotaExceeded);
+        setViewMode('storefront');
+      }
+    } catch (err) {
+      console.error('Error resolving store by custom domain:', err);
+      setPublicBusiness(null);
+      setPublicStoreNotFound(true);
+      setPublicStoreQuotaExceeded(false);
+      setViewMode('storefront');
+    } finally {
+      setIsLoadingPublicStore(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (publicRouteInfo.slug) {
       resolvePublicStore(publicRouteInfo.slug);
+    } else if (publicRouteInfo.customDomainHost) {
+      resolvePublicStoreByCustomDomain(publicRouteInfo.customDomainHost);
     } else {
       setPublicBusiness(null);
       setPublicStoreNotFound(false);
       setPublicStoreQuotaExceeded(false);
       setIsLoadingPublicStore(false);
     }
-  }, [publicRouteInfo.slug, resolvePublicStore]);
+  }, [publicRouteInfo.slug, publicRouteInfo.customDomainHost, resolvePublicStore, resolvePublicStoreByCustomDomain]);
 
   const handleBusinessDeleted = async (deletedId: string) => {
     if (publicBusiness?.id === deletedId) {
@@ -908,20 +945,20 @@ function MainContent() {
 
   // Dynamic Browser Tab Title Management
   useEffect(() => {
-    if (typeof document === 'undefined' || publicRouteInfo.isPublicRoute || publicStoreSlug) return;
+    if (typeof document === 'undefined' || publicRouteInfo.isPublicRoute || publicStoreSlug || publicCustomDomainHost) return;
 
     if (isMasterAdminMode) {
-      document.title = 'Storelly — Master Admin Portal';
+      document.title = 'PageBee.in — Master Admin Portal';
     } else if (isOnboardingOpen) {
-      document.title = 'Storelly — Merchant & Creator Setup';
+      document.title = 'PageBee.in — Merchant & Creator Setup';
     } else if (!currentUser) {
-      document.title = 'Storelly — Digital Business OS & Instant Public Storefront';
+      document.title = 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS';
     } else if (selectedBusiness) {
       const isCreator = isCreatorProfile(selectedBusiness);
       const profileLabel = isCreator ? 'Creator Studio' : 'Merchant Hub';
-      document.title = `${selectedBusiness.name} — ${profileLabel} | Storelly`;
+      document.title = `${selectedBusiness.name} — ${profileLabel} | PageBee.in`;
     }
-  }, [isMasterAdminMode, isOnboardingOpen, currentUser, selectedBusiness?.id, selectedBusiness?.name, selectedBusiness?.profileType, publicRouteInfo.isPublicRoute, publicStoreSlug]);
+  }, [isMasterAdminMode, isOnboardingOpen, currentUser, selectedBusiness?.id, selectedBusiness?.name, selectedBusiness?.profileType, publicRouteInfo.isPublicRoute, publicStoreSlug, publicCustomDomainHost]);
 
   // Business Selector Handler
   const handleSelectBusiness = (biz: BusinessProfile) => {
@@ -1083,9 +1120,9 @@ function MainContent() {
   // ==========================================
   // ROUTE 1: PUBLIC STOREFRONT RESOLUTION
   // ==========================================
-  if (publicRouteInfo.isPublicRoute || publicStoreSlug || (viewMode === 'storefront' && (publicBusiness || selectedBusiness))) {
-    // 1A. Loading Screen (shown while resolving - never flashes Storelly logo or 404)
-    if (isLoadingPublicStore || (publicStoreSlug && !publicBusiness && !publicStoreNotFound)) {
+  if (publicRouteInfo.isPublicRoute || publicStoreSlug || publicCustomDomainHost || (viewMode === 'storefront' && (publicBusiness || selectedBusiness))) {
+    // 1A. Loading Screen (shown while resolving - never flashes platform logo or 404)
+    if (isLoadingPublicStore || ((publicStoreSlug || publicCustomDomainHost) && !publicBusiness && !publicStoreNotFound)) {
       return (
         <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 select-none">
           <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-emerald-600 animate-spin" />
@@ -1095,7 +1132,7 @@ function MainContent() {
 
     // 1B. Storefront Found & Authoritative Availability Check
     // Public routes must strictly resolve using publicBusiness, never fall back to selectedBusiness!
-    const rawTargetBusiness = (publicRouteInfo.isPublicRoute || publicStoreSlug)
+    const rawTargetBusiness = (publicRouteInfo.isPublicRoute || publicStoreSlug || publicCustomDomainHost)
       ? publicBusiness
       : (viewMode === 'storefront' ? (publicBusiness || selectedBusiness) : null);
     const targetBusiness = normalizeBusinessData(rawTargetBusiness);
@@ -1137,7 +1174,11 @@ function MainContent() {
             isExplicitPreview={isExplicitOwnerPreview}
             onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
             onGoToHome={() => { window.location.href = '/'; }}
-            onRetry={() => resolvePublicStore(publicStoreSlug || targetBusiness.slug, true)}
+            onRetry={() =>
+              publicCustomDomainHost
+                ? resolvePublicStoreByCustomDomain(publicCustomDomainHost, true)
+                : resolvePublicStore(publicStoreSlug || targetBusiness.slug, true)
+            }
           />
         );
       }
@@ -1148,6 +1189,7 @@ function MainContent() {
           targetBusiness={targetBusiness}
           isOwner={isExplicitOwnerPreview}
           isExplicitPreview={isExplicitOwnerPreview}
+          initialCategory={publicRouteInfo.categoryDeepLink || undefined}
           onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
           onOpenStorefront={navigateToStorefront}
           onOpenDigitalCard={
@@ -1168,13 +1210,19 @@ function MainContent() {
         <PublicStatusView
           status="UNPUBLISHED"
           title="Database Daily Read Limit Reached"
-          message="This public Storelly page couldn't be loaded right now because the database reached its daily free-tier read limit."
+          message="This public PageBee.in page couldn't be loaded right now because the database reached its daily free-tier read limit."
           helperNote="Free daily quotas reset at midnight Pacific time. Owners can upgrade the Firestore database quota or try refreshing."
-          requestedSlug={publicStoreSlug}
+          requestedSlug={publicStoreSlug || publicCustomDomainHost}
           targetView={publicRouteInfo.explicitView}
           isExplicitPreview={false}
           onGoToHome={() => { window.location.href = '/'; }}
-          onRetry={publicStoreSlug ? () => resolvePublicStore(publicStoreSlug, true) : undefined}
+          onRetry={
+            publicCustomDomainHost
+              ? () => resolvePublicStoreByCustomDomain(publicCustomDomainHost, true)
+              : publicStoreSlug
+              ? () => resolvePublicStore(publicStoreSlug, true)
+              : undefined
+          }
         />
       );
     }
@@ -1183,13 +1231,19 @@ function MainContent() {
       <PublicStatusView
         status="NOT_FOUND"
         title="Page not found"
-        message="We couldn't find a public Storelly page at this address."
-        helperNote="Please verify the handle in the URL or visit the Storelly homepage."
-        requestedSlug={publicStoreSlug}
+        message="We couldn't find a public PageBee.in page at this address."
+        helperNote="Please verify the handle in the URL or visit the PageBee.in homepage."
+        requestedSlug={publicStoreSlug || publicCustomDomainHost}
         targetView={publicRouteInfo.explicitView}
         isExplicitPreview={false}
         onGoToHome={() => { window.location.href = '/'; }}
-        onRetry={publicStoreSlug ? () => resolvePublicStore(publicStoreSlug, true) : undefined}
+        onRetry={
+          publicCustomDomainHost
+            ? () => resolvePublicStoreByCustomDomain(publicCustomDomainHost, true)
+            : publicStoreSlug
+            ? () => resolvePublicStore(publicStoreSlug, true)
+            : undefined
+        }
       />
     );
   }

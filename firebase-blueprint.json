@@ -29,6 +29,7 @@
         "enableOnlinePayment": { "type": "boolean" },
         "upiId": { "type": "string" },
         "modules": { "type": "object" },
+        "enabledSections": { "type": "object" },
         "subscriptionPlan": { "type": "string", "enum": ["free", "starter", "trial", "pro", "growth"] },
         "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "inactive", "pending", "cancelled"] },
         "createdAt": { "type": "number" },

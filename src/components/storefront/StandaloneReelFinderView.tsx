@@ -411,7 +411,7 @@ export const StandaloneReelFinderView: React.FC<StandaloneReelFinderViewProps> =
       </main>
 
       <footer className="py-5 text-center text-xs text-slate-500">
-        Powered by <span className="font-bold text-[#14532D]">Storelly</span>
+        Powered by <span className="font-bold text-[#14532D]">PageBee.in</span>
       </footer>
     </div>
   );

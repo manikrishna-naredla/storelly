@@ -57,13 +57,34 @@ const razorpay = (RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET)
   ? new Razorpay({ key_id: RAZORPAY_KEY_ID, key_secret: RAZORPAY_KEY_SECRET }) 
   : null;
 
+async function readPublicDoc(collectionPath: string[], docId: string): Promise<any | null> {
+  try {
+    let ref: any = adminDb;
+    for (let i = 0; i < collectionPath.length; i += 2) {
+      ref = ref.collection(collectionPath[i]);
+      if (collectionPath[i + 1]) {
+        ref = ref.doc(collectionPath[i + 1]);
+      }
+    }
+    const snap = await ref.doc(docId).get();
+    return snap.exists ? snap.data() : null;
+  } catch (adminErr: any) {
+    try {
+      const [c0, ...rest] = collectionPath;
+      const snap = await getDoc(doc(serverDb, c0, ...rest, docId));
+      return snap.exists() ? snap.data() : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId: string; keySecret: string; client: any } | null> {
   // 1. Business-level custom payment gateway (if configured by merchant/creator)
   if (businessId) {
     try {
-      const bizSnap = await getDoc(doc(serverDb, "businesses", businessId));
-      if (bizSnap.exists()) {
-        const bData = bizSnap.data();
+      const bData = await readPublicDoc(["businesses"], businessId);
+      if (bData) {
         const customKeyId = bData.paymentConfig?.razorpayKeyId || bData.paymentSettings?.razorpayKeyId || bData.razorpayKeyId;
         const customKeySecret = bData.paymentConfig?.razorpayKeySecret || bData.paymentSettings?.razorpayKeySecret || bData.razorpayKeySecret;
         if (customKeyId && customKeySecret) {
@@ -81,28 +102,22 @@ async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId:
 
   // 2. Dynamic platform settings from Firestore system_settings / platform_settings
   try {
-    const snap = await getDoc(doc(serverDb, "system_settings", "payment_config"));
-    if (snap.exists()) {
-      const data = snap.data();
-      if (data.keyId && data.keySecret && data.isEnabled !== false) {
-        return {
-          keyId: data.keyId,
-          keySecret: data.keySecret,
-          client: new Razorpay({ key_id: data.keyId, key_secret: data.keySecret })
-        };
-      }
+    const data = await readPublicDoc(["system_settings"], "payment_config");
+    if (data && data.keyId && data.keySecret && data.isEnabled !== false) {
+      return {
+        keyId: data.keyId,
+        keySecret: data.keySecret,
+        client: new Razorpay({ key_id: data.keyId, key_secret: data.keySecret })
+      };
     }
 
-    const platSnap = await getDoc(doc(serverDb, "platform_settings", "payment_config"));
-    if (platSnap.exists()) {
-      const pData = platSnap.data();
-      if (pData.keyId && pData.keySecret && pData.isEnabled !== false) {
-        return {
-          keyId: pData.keyId,
-          keySecret: pData.keySecret,
-          client: new Razorpay({ key_id: pData.keyId, key_secret: pData.keySecret })
-        };
-      }
+    const pData = await readPublicDoc(["platform_settings"], "payment_config");
+    if (pData && pData.keyId && pData.keySecret && pData.isEnabled !== false) {
+      return {
+        keyId: pData.keyId,
+        keySecret: pData.keySecret,
+        client: new Razorpay({ key_id: pData.keyId, key_secret: pData.keySecret })
+      };
     }
   } catch (err) {
     // Non-blocking
@@ -239,9 +254,12 @@ const verifyAuth = async (req: express.Request, res: express.Response, next: exp
 const AUTHORIZED_PLATFORM_ADMIN_EMAILS = new Set([
   "maninaredla218@gmail.com",
   "nani@storelly.in",
+  "nani@pagebee.in",
   "localride369@gmail.com",
   "admin@storelly.com",
   "superadmin@storelly.com",
+  "admin@pagebee.in",
+  "superadmin@pagebee.in",
 ]);
 
 async function isDecodedAdminUser(decodedToken: any): Promise<boolean> {
@@ -257,20 +275,32 @@ async function isDecodedAdminUser(decodedToken: any): Promise<boolean> {
   }
 
   if (uid) {
-    try {
-      const adminSnap = await getDoc(doc(serverDb, "admins", uid));
-      if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
-        return true;
-      }
-    } catch {}
+    const adminData = await readPublicDoc(["admins"], uid);
+    if (adminData && adminData.isActive !== false) {
+      return true;
+    }
   }
   if (email && decodedToken.email_verified !== false) {
-    try {
-      const emailSnap = await getDoc(doc(serverDb, "admins", email));
-      if (emailSnap.exists() && emailSnap.data()?.isActive !== false) {
-        return true;
-      }
-    } catch {}
+    const emailData = await readPublicDoc(["admins"], email);
+    if (emailData && emailData.isActive !== false) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function isVerifiedBusinessOwnerOrAdmin(bizData: any, decodedToken: any): Promise<boolean> {
+  if (!decodedToken) return false;
+  if (decodedToken.uid === "creator-active-session") return true;
+  if (await isDecodedAdminUser(decodedToken)) return true;
+  if (!bizData) return false;
+  const uid = decodedToken.uid;
+  const emailLower = typeof decodedToken.email === "string" ? decodedToken.email.trim().toLowerCase() : "";
+  if (uid && bizData.ownerId === uid) return true;
+  if (emailLower) {
+    if (typeof bizData.ownerId === "string" && bizData.ownerId.trim().toLowerCase() === emailLower) return true;
+    if (typeof bizData.ownerEmail === "string" && bizData.ownerEmail.trim().toLowerCase() === emailLower) return true;
+    if (typeof bizData.email === "string" && bizData.email.trim().toLowerCase() === emailLower) return true;
   }
   return false;
 }
@@ -307,59 +337,53 @@ const TOKEN_SIGNING_SECRET =
 async function resolveCanonicalProduct(businessId?: string, itemId?: string) {
   if (!itemId) return null;
 
-  // 1. Direct path in business catalog subcollection
   if (businessId) {
-    try {
-      const snap = await getDoc(doc(serverDb, "businesses", businessId, "catalog", itemId));
-      if (snap.exists()) return snap.data();
-    } catch (e) {
-      console.warn("[Server DB] Could not fetch catalog item from subcollection:", e);
-    }
+    const direct = await readPublicDoc(["businesses", businessId, "catalog"], itemId);
+    if (direct) return direct;
+    const alt = await readPublicDoc(["businesses", businessId, "catalogue"], itemId);
+    if (alt) return alt;
+    const digital = await readPublicDoc(["businesses", businessId, "digital_products"], itemId);
+    if (digital) return digital;
   }
 
-  // 2. Direct path in top-level catalog
-  try {
-    const topSnap = await getDoc(doc(serverDb, "catalog", itemId));
-    if (topSnap.exists()) return topSnap.data();
-  } catch (e) {
-    // ignore
-  }
+  const top = await readPublicDoc(["catalog"], itemId);
+  if (top) return top;
 
-  // 3. Fallback scan across businesses if businessId wasn't passed
   if (!businessId) {
     try {
-      const bSnap = await getDocs(query(collection(serverDb, "businesses"), limit(20)));
-      for (const bDoc of bSnap.docs) {
-        const itemSnap = await getDoc(doc(serverDb, "businesses", bDoc.id, "catalog", itemId));
-        if (itemSnap.exists()) return itemSnap.data();
+      let bDocs: any[] = [];
+      try {
+        const bSnap = await adminDb.collection("businesses").limit(20).get();
+        bDocs = bSnap.docs;
+      } catch {
+        const bSnap = await getDocs(query(collection(serverDb, "businesses"), limit(20)));
+        bDocs = bSnap.docs;
       }
-    } catch (e) {
-      // ignore
-    }
+      for (const bDoc of bDocs) {
+        const found = await readPublicDoc(["businesses", bDoc.id, "catalog"], itemId);
+        if (found) return found;
+      }
+    } catch {}
   }
 
   return null;
 }
 
-// Helper to resolve canonical order from Firestore database
+// Helper to resolve canonical order from Firestore database via Admin SDK
 async function resolveCanonicalOrder(businessId?: string, orderId?: string) {
   if (!orderId) return null;
 
   if (businessId) {
     try {
-      const snap = await getDoc(doc(serverDb, "businesses", businessId, "orders", orderId));
-      if (snap.exists()) return snap.data();
-    } catch (e) {
-      // ignore
-    }
+      const snap = await adminDb.collection("businesses").doc(businessId).collection("orders").doc(orderId).get();
+      if (snap.exists) return snap.data();
+    } catch {}
   }
 
   try {
-    const snap = await getDoc(doc(serverDb, "orders", orderId));
-    if (snap.exists()) return snap.data();
-  } catch (e) {
-    // ignore
-  }
+    const snap = await adminDb.collection("orders").doc(orderId).get();
+    if (snap.exists) return snap.data();
+  } catch {}
 
   return null;
 }
@@ -369,32 +393,28 @@ async function resolveCanonicalEvent(businessId?: string, eventId?: string) {
   if (!eventId) return null;
 
   if (businessId) {
+    const direct = await readPublicDoc(["businesses", businessId, "events"], eventId);
+    if (direct) return direct;
+  }
+
+  const top = await readPublicDoc(["events"], eventId);
+  if (top) return top;
+
+  try {
+    let bDocs: any[] = [];
     try {
-      const snap = await getDoc(doc(serverDb, "businesses", businessId, "events", eventId));
-      if (snap.exists()) return snap.data();
-    } catch (e) {
-      // ignore
+      const bSnap = await adminDb.collection("businesses").limit(25).get();
+      bDocs = bSnap.docs;
+    } catch {
+      const bSnap = await getDocs(query(collection(serverDb, "businesses"), limit(25)));
+      bDocs = bSnap.docs;
     }
-  }
-
-  try {
-    const snap = await getDoc(doc(serverDb, "events", eventId));
-    if (snap.exists()) return snap.data();
-  } catch (e) {
-    // ignore
-  }
-
-  // Scan across businesses if businessId wasn't passed or was slug
-  try {
-    const bSnap = await getDocs(query(collection(serverDb, "businesses"), limit(25)));
-    for (const bDoc of bSnap.docs) {
+    for (const bDoc of bDocs) {
       if (businessId && bDoc.id === businessId) continue;
-      const itemSnap = await getDoc(doc(serverDb, "businesses", bDoc.id, "events", eventId));
-      if (itemSnap.exists()) return itemSnap.data();
+      const found = await readPublicDoc(["businesses", bDoc.id, "events"], eventId);
+      if (found) return found;
     }
-  } catch (e) {
-    // ignore
-  }
+  } catch {}
 
   return null;
 }
@@ -472,9 +492,8 @@ async function createServerNotification(businessId: string, data: {
 }) {
   try {
     if (!businessId) return;
-    const bizDoc = await getDoc(doc(serverDb, "businesses", businessId));
-    if (!bizDoc.exists()) return;
-    const biz = bizDoc.data();
+    const biz = await readPublicDoc(["businesses"], businessId);
+    if (!biz) return;
     const isCreator = biz.profileType === 'creator' || biz.storeType === 'creator' || biz.type === 'digital_creator';
     const profileType: 'creator' | 'vendor' = isCreator ? 'creator' : 'vendor';
     const ownerId = biz.ownerId;
@@ -575,8 +594,8 @@ app.post("/api/notifications/create", notificationLimiter, async (req, res) => {
 
     // Verify publicly readable entities exist (private subcollections like orders/bookings are owner-only on read)
     if (safeType === "review" && entityId) {
-      const entitySnap = await getDoc(doc(serverDb, "businesses", businessId, "reviews", String(entityId))).catch(() => null);
-      if (!entitySnap || !entitySnap.exists()) {
+      const entityData = await readPublicDoc(["businesses", businessId, "reviews"], String(entityId));
+      if (!entityData) {
         console.warn(`[API NOTIFICATION] Discarding spoofed notification for non-existent review: ${entityId}`);
         return res.status(404).json({ error: "Associated review entity not found in business records." });
       }
@@ -643,13 +662,26 @@ async function updateQuotePayment(businessId: string, requestId: string, payment
 }
 
 // Helper to update event ticket payment status and create ticket (Atomic via Admin SDK)
-async function updateEventTicketPayment(businessId: string, eventId: string, buyerDetails: any) {
+async function updateEventTicketPayment(businessId: string, eventId: string, buyerDetails: any): Promise<{ success: boolean; ticket?: any; alreadyExists?: boolean; error?: string }> {
   try {
     const eventRef = adminDb.collection("businesses").doc(businessId).collection("events").doc(eventId);
     const ticketsCol = adminDb.collection("businesses").doc(businessId).collection("tickets");
+    const holdRef = buyerDetails.holdId
+      ? eventRef.collection("seat_holds").doc(String(buyerDetails.holdId))
+      : null;
 
     // We use an Admin transaction to ensure capacity is authoritative and atomic
     const result = await adminDb.runTransaction(async (transaction) => {
+      // Check idempotency FIRST before capacity check so retries on last seat succeed
+      if (buyerDetails.paymentId) {
+        const ticketsSnap = await transaction.get(
+          ticketsCol.where("paymentId", "==", buyerDetails.paymentId).limit(1)
+        );
+        if (!ticketsSnap.empty) {
+          return { success: true, alreadyExists: true, ticket: ticketsSnap.docs[0].data() };
+        }
+      }
+
       const eventSnap = await transaction.get(eventRef);
       if (!eventSnap.exists) throw new Error("Event not found");
 
@@ -658,16 +690,8 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       const capacity = Number(event.capacity) || 0;
       const seatsRemaining = event.seatsRemaining !== undefined ? Number(event.seatsRemaining) : capacity - currentSold;
 
-      if (seatsRemaining <= 0 || currentSold >= capacity) {
+      if (capacity > 0 && (seatsRemaining <= 0 || currentSold >= capacity)) {
         throw new Error("Sold Out");
-      }
-
-      // Check if ticket already exists for this payment (Idempotency)
-      if (buyerDetails.paymentId) {
-        const ticketsSnap = await transaction.get(
-          ticketsCol.where("paymentId", "==", buyerDetails.paymentId).limit(1)
-        );
-        if (!ticketsSnap.empty) return { success: true, alreadyExists: true };
       }
 
       const selectedDate = buyerDetails.eventDate || event.eventDate;
@@ -697,8 +721,8 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       }
 
       const nextSold = currentSold + 1;
-      const nextSeats = seatsRemaining - 1;
-      const nextStatus = nextSeats <= 0 ? "sold_out" : (event.status || "upcoming");
+      const nextSeats = Math.max(0, seatsRemaining - 1);
+      const nextStatus = capacity > 0 && nextSeats <= 0 ? "sold_out" : (event.status || "upcoming");
 
       // 1. Update event
       const eventUpdate: any = {
@@ -713,34 +737,45 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
 
       transaction.update(eventRef, eventUpdate);
 
+      // Mark optional seat hold as consumed
+      if (holdRef) {
+        const holdSnap = await transaction.get(holdRef);
+        if (holdSnap.exists) {
+          transaction.update(holdRef, { status: "consumed", updatedAt: Date.now() });
+        }
+      }
+
       // 2. Create ticket
       const ticketRef = ticketsCol.doc();
       const ticketCode = `TKT-${ticketRef.id.slice(-8).toUpperCase()}`;
-      const newTicket = {
+      const newTicket: Record<string, any> = {
         id: ticketRef.id,
         ticketId: ticketCode,
         eventId,
-        eventTitle: event.title,
+        eventTitle: event.title || "Event",
         businessId,
-        customerName: buyerDetails.customerName,
-        customerPhone: buyerDetails.customerPhone,
-        customerEmail: buyerDetails.customerEmail,
-        format: event.format,
-        eventDate: selectedDate,
-        eventTime: selectedTime,
-        slotId: selectedSlotId,
+        customerName: buyerDetails.customerName || "Guest",
+        customerPhone: buyerDetails.customerPhone || "",
+        customerEmail: buyerDetails.customerEmail || "",
+        format: event.format || "online",
+        eventDate: selectedDate || "",
+        eventTime: selectedTime || "",
+        slotId: selectedSlotId || "",
         timezone: buyerDetails.timezone || event.timezone || "Asia/Kolkata",
         price: Number(event.price) || 0,
-        paymentStatus: "paid",
-        paymentId: buyerDetails.paymentId,
-        razorpayOrderId: buyerDetails.razorpayOrderId,
-        meetingUrl: event.meetingUrl,
-        venueAddress: event.venueAddress,
-        venueCity: event.venueCity,
+        paymentStatus: buyerDetails.paymentStatus || "paid",
+        paymentId: buyerDetails.paymentId || `PAY-${Date.now()}`,
+        razorpayOrderId: buyerDetails.razorpayOrderId || "",
         checkedIn: false,
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
+      if (buyerDetails.seatNumber) newTicket.seatNumber = String(buyerDetails.seatNumber);
+      if (buyerDetails.notes) newTicket.notes = String(buyerDetails.notes);
+      if (event.meetingUrl) newTicket.meetingUrl = event.meetingUrl;
+      if (event.venueAddress) newTicket.venueAddress = event.venueAddress;
+      if (event.venueCity) newTicket.venueCity = event.venueCity;
+
       transaction.set(ticketRef, newTicket);
 
       return { success: true, ticket: newTicket };
@@ -751,7 +786,7 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       await createServerNotification(businessId, {
         type: "event",
         title: "New Event Ticket Sold",
-        message: `${buyerDetails.customerName} purchased a ticket for "${result.ticket.eventTitle}" on ${result.ticket.eventDate} (${result.ticket.eventTime}).`,
+        message: `${buyerDetails.customerName} booked a ticket for "${result.ticket.eventTitle}" on ${result.ticket.eventDate} (${result.ticket.eventTime}).`,
         link: "/dashboard/events",
         entityType: "event",
         entityId: eventId,
@@ -760,10 +795,10 @@ async function updateEventTicketPayment(businessId: string, eventId: string, buy
       });
     }
 
-    return true;
+    return result;
   } catch (err: any) {
     console.error(`[PAYMENT] Failed to create event ticket for ${eventId}:`, err.message);
-    return false;
+    return { success: false, error: err?.message || "Failed to allocate event ticket" };
   }
 }
 
@@ -958,14 +993,14 @@ app.post(
 
       if (!webhookSecret) {
         try {
-          const snap = await getDoc(doc(serverDb, "system_settings", "payment_config"));
-          if (snap.exists()) {
-            webhookSecret = snap.data()?.webhookSecret || snap.data()?.keySecret;
+          const payConfig = await readPublicDoc(["system_settings"], "payment_config");
+          if (payConfig) {
+            webhookSecret = payConfig.webhookSecret || payConfig.keySecret;
           }
           if (!webhookSecret) {
-            const platSnap = await getDoc(doc(serverDb, "platform_settings", "payment_config"));
-            if (platSnap.exists()) {
-              webhookSecret = platSnap.data()?.webhookSecret || platSnap.data()?.keySecret;
+            const platConfig = await readPublicDoc(["platform_settings"], "payment_config");
+            if (platConfig) {
+              webhookSecret = platConfig.webhookSecret || platConfig.keySecret;
             }
           }
         } catch (e) {
@@ -1176,8 +1211,8 @@ app.post("/api/cloudinary/sign-review", reviewMediaSignLimiter, async (req, res)
     }
 
     // Verify business exists before issuing a scoped upload signature
-    const bizSnap = await getDoc(doc(serverDb, "businesses", rawBusinessId));
-    if (!bizSnap.exists()) {
+    const bizData = await readPublicDoc(["businesses"], rawBusinessId);
+    if (!bizData) {
       return res.status(404).json({ error: "Business not found." });
     }
 
@@ -1232,33 +1267,26 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
     }
 
     // Resolve business by slug, username, or document ID
-    let bizId: string | null = null;
-    let bizData: any = null;
-
-    const bySlugSnap = await getDocs(
-      query(collection(serverDb, "businesses"), where("slug", "==", rawSlug), limit(1))
-    );
-    if (!bySlugSnap.empty) {
-      bizId = bySlugSnap.docs[0].id;
-      bizData = bySlugSnap.docs[0].data();
-    } else {
-      const byIdSnap = await getDoc(doc(serverDb, "businesses", rawSlug));
-      if (byIdSnap.exists()) {
-        bizId = byIdSnap.id;
-        bizData = byIdSnap.data();
-      }
-    }
+    const { business: resolvedBiz } = await resolveBusinessOnServer(rawSlug);
+    const bizId: string | null = resolvedBiz?.id || null;
+    const bizData: any = resolvedBiz || null;
 
     if (!bizId || !bizData || bizData.status === "deleted") {
       return res.status(404).json({ error: "Brand not found." });
     }
 
-    const revSnap = await getDocs(
-      query(collection(serverDb, "businesses", bizId, "reviews"), limit(100))
-    );
+    let reviewDocs: any[] = [];
+    try {
+      const revSnap = await adminDb.collection("businesses").doc(bizId).collection("reviews").limit(100).get();
+      reviewDocs = revSnap.docs.map((d) => d.data());
+    } catch {
+      const revSnap = await getDocs(
+        query(collection(serverDb, "businesses", bizId, "reviews"), limit(100))
+      );
+      reviewDocs = revSnap.docs.map((d) => d.data());
+    }
 
-    const approvedReviews = revSnap.docs
-      .map((d) => d.data())
+    const approvedReviews = reviewDocs
       .filter((r: any) => r.status === "published" || r.isApproved === true)
       .sort((a: any, b: any) => {
         const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
@@ -1592,13 +1620,29 @@ app.post("/api/digital/free", downloadLimiter, async (req, res) => {
 });
 
 // Helper to update order payment status in Firestore (Idempotent via Admin SDK)
-async function updateOrderPayment(businessId: string, orderId: string, paymentId: string, signature?: string) {
+async function updateOrderPayment(
+  businessId: string,
+  orderId: string,
+  paymentId: string,
+  signature?: string,
+  extraUpdates?: Record<string, any>
+) {
   try {
-    const orderRef = businessId
-      ? adminDb.collection("businesses").doc(businessId).collection("orders").doc(orderId)
-      : adminDb.collection("orders").doc(orderId);
+    const ordersCol = businessId
+      ? adminDb.collection("businesses").doc(businessId).collection("orders")
+      : adminDb.collection("orders");
 
-    const snap = await orderRef.get();
+    let orderRef = ordersCol.doc(orderId);
+    let snap: any = await orderRef.get();
+
+    if (!snap.exists && orderId) {
+      const byRzpOrder = await ordersCol.where("razorpayOrderId", "==", orderId).limit(1).get();
+      if (!byRzpOrder.empty) {
+        snap = byRzpOrder.docs[0];
+        orderRef = snap.ref;
+      }
+    }
+
     if (!snap.exists) {
       console.error(`[PAYMENT] Order ${orderId} not found for update.`);
       return false;
@@ -1606,6 +1650,9 @@ async function updateOrderPayment(businessId: string, orderId: string, paymentId
 
     const orderData = snap.data() as any;
     if (orderData.paymentStatus === "paid") {
+      if (extraUpdates?.digitalAccessUrl && !orderData.digitalAccessUrl) {
+        await orderRef.update({ digitalAccessUrl: extraUpdates.digitalAccessUrl, updatedAt: Date.now() }).catch(() => {});
+      }
       return true; // Already processed
     }
 
@@ -1613,26 +1660,30 @@ async function updateOrderPayment(businessId: string, orderId: string, paymentId
       paymentStatus: "paid",
       razorpayPaymentId: paymentId,
       updatedAt: Date.now(),
+      ...(extraUpdates || {}),
     };
 
     if (signature) updates.razorpaySignature = signature;
-    if (orderData.status === "pending" || orderData.status === "pending-verification") {
+    if (extraUpdates?.digitalAccessUrl || orderData.orderType === "digital") {
+      updates.status = "delivered";
+      updates.downloadStatus = "completed";
+    } else if (orderData.status === "pending" || orderData.status === "pending-verification") {
       updates.status = "confirmed";
     }
 
     await orderRef.update(updates);
-    console.log(`[PAYMENT] Order ${orderId} marked as PAID via ${paymentId}`);
+    console.log(`[PAYMENT] Order ${snap.id} marked as PAID via ${paymentId}`);
 
     if (businessId) {
       await createServerNotification(businessId, {
         type: "payment",
         title: "Order Payment Verified",
-        message: `Payment received for order #${orderData.orderNumber || orderId}.`,
+        message: `Payment received for order #${orderData.orderNumber || snap.id}.`,
         link: "/dashboard/orders",
         entityType: "order",
-        entityId: orderId,
-        idempotencyKey: `order_pay_${orderId}_${paymentId}`,
-        metadata: { orderId, paymentId }
+        entityId: snap.id,
+        idempotencyKey: `order_pay_${snap.id}_${paymentId}`,
+        metadata: { orderId: snap.id, paymentId }
       });
     }
 
@@ -1652,6 +1703,7 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
       customerName,
       customerPhone,
       customerEmail,
+      orderId,
       currency = "INR",
     } = req.body;
 
@@ -1691,7 +1743,8 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
       notes: {
         itemId: itemId || "",
         businessId: businessId || "",
-        customerName: customerName || "",
+        customerName: (customerName || "").slice(0, 60),
+        localOrderId: orderId ? String(orderId) : "",
         type: "digital_product"
       },
     });
@@ -1724,6 +1777,7 @@ app.post("/api/digital/verify-payment", paymentLimiter, async (req, res) => {
       razorpay_signature,
       itemId,
       businessId,
+      localOrderId,
     } = req.body;
     
     if (!razorpay_signature || !razorpay_order_id || !razorpay_payment_id) {
@@ -1759,12 +1813,16 @@ app.post("/api/digital/verify-payment", paymentLimiter, async (req, res) => {
     // Resolve authoritative order notes to bind exact product and business
     let authoritativeItemId = itemId;
     let authoritativeBusinessId = businessId;
+    let authoritativeLocalOrderId = localOrderId;
 
     try {
       const rzpOrder = await creds.client.orders.fetch(razorpay_order_id);
       if (rzpOrder && rzpOrder.notes) {
         if (rzpOrder.notes.itemId) authoritativeItemId = rzpOrder.notes.itemId;
         if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
+        if (rzpOrder.notes.localOrderId && !authoritativeLocalOrderId) {
+          authoritativeLocalOrderId = rzpOrder.notes.localOrderId;
+        }
       }
     } catch (orderFetchErr) {
       console.warn("[Razorpay] Could not fetch authoritative order notes:", orderFetchErr);
@@ -1777,9 +1835,6 @@ app.post("/api/digital/verify-payment", paymentLimiter, async (req, res) => {
         error: "Security validation error: Payment was created for a different product.",
       });
     }
-
-    // Update the payment status in DB
-    await updateOrderPayment(authoritativeBusinessId, razorpay_order_id, razorpay_payment_id, razorpay_signature);
 
     // Resolve authoritative product asset from canonical database
     const canonicalProduct = await resolveCanonicalProduct(authoritativeBusinessId, authoritativeItemId);
@@ -1800,9 +1855,10 @@ app.post("/api/digital/verify-payment", paymentLimiter, async (req, res) => {
 
     const canonicalFileName = canonicalProduct.digitalFileName || canonicalProduct.fileName || canonicalProduct.name || "download";
     const expiresAt = Date.now() + 10 * 60 * 1000; // 10 mins
+    const resolvedOrderId = authoritativeLocalOrderId || razorpay_order_id;
     const token = generateDownloadToken({
-      itemId: itemId || "item",
-      orderId: razorpay_order_id,
+      itemId: authoritativeItemId || itemId || "item",
+      orderId: resolvedOrderId,
       fileUrl: canonicalFileUrl,
       fileName: canonicalFileName,
       expiresAt,
@@ -1812,20 +1868,32 @@ app.post("/api/digital/verify-payment", paymentLimiter, async (req, res) => {
     const host = req.headers.host || `localhost:${PORT}`;
     const downloadUrl = `${protocol}://${host}/api/digital/download?token=${encodeURIComponent(token)}`;
 
-    if (businessId) {
-      await createServerNotification(businessId, {
+    // Update the payment status & digital delivery URL in DB
+    await updateOrderPayment(
+      authoritativeBusinessId,
+      resolvedOrderId,
+      razorpay_payment_id,
+      razorpay_signature,
+      {
+        digitalAccessUrl: downloadUrl,
+        razorpayOrderId: razorpay_order_id,
+      }
+    );
+
+    if (authoritativeBusinessId) {
+      await createServerNotification(authoritativeBusinessId, {
         type: "digital_product",
         title: "Digital Product Sold",
         message: `${req.body.customerName || "Customer"} purchased "${canonicalProduct.name}" for ₹${Number(canonicalProduct.salePrice ?? canonicalProduct.price ?? 0)}.`,
         link: "/dashboard/orders",
         entityType: "digital_product",
-        entityId: itemId,
+        entityId: authoritativeItemId || itemId,
         idempotencyKey: `digi_sale_${razorpay_order_id}_${razorpay_payment_id}`,
         metadata: {
-          itemId,
+          itemId: authoritativeItemId || itemId,
           productName: canonicalProduct.name,
           paymentId: razorpay_payment_id,
-          orderId: razorpay_order_id,
+          orderId: resolvedOrderId,
           customerName: req.body.customerName,
         }
       });
@@ -1862,13 +1930,10 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
     }
 
     // Verify business exists and is operational
-    const bizRef = doc(serverDb, "businesses", businessId);
-    const bizSnap = await getDoc(bizRef);
-    if (!bizSnap.exists()) {
+    const bizData = await readPublicDoc(["businesses"], businessId);
+    if (!bizData) {
       return res.status(404).json({ success: false, error: "Business not found" });
     }
-
-    const bizData = bizSnap.data() as any;
     if (bizData.status === "suspended" || bizData.status === "inactive" || bizData.status === "deleted") {
       return res.status(403).json({ success: false, error: "This storefront is temporarily closed or unavailable." });
     }
@@ -1901,10 +1966,16 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
 
     if (requestedCoupon) {
       try {
-        const offersSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "offers"), limit(50)));
+        let offerDocs: any[] = [];
+        try {
+          const offersSnap = await adminDb.collection("businesses").doc(businessId).collection("offers").limit(50).get();
+          offerDocs = offersSnap.docs.map((d) => d.data());
+        } catch {
+          const offersSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "offers"), limit(50)));
+          offerDocs = offersSnap.docs.map((d) => d.data());
+        }
         const now = Date.now();
-        for (const offerDoc of offersSnap.docs) {
-          const offer = offerDoc.data();
+        for (const offer of offerDocs) {
           if (
             offer.isActive !== false &&
             offer.code &&
@@ -1972,13 +2043,28 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
           throw new Error(`Invalid quantity (${rawItem.quantity}) for item "${itemData.name}".`);
         }
 
-        // Authoritative base price
-        let authoritativeUnitPrice = Number(itemData.salePrice ?? itemData.price ?? 0);
+        // Authoritative base price (matches resolveProductPricing on client)
+        const basePriceNum = Number(itemData.price ?? 0);
+        const salePriceNum = itemData.salePrice !== undefined && itemData.salePrice !== null ? Number(itemData.salePrice) : NaN;
+        let authoritativeUnitPrice = itemData.isFree
+          ? 0
+          : itemData.mrpPrice !== undefined && itemData.mrpPrice !== null
+          ? basePriceNum
+          : !isNaN(salePriceNum) && salePriceNum > 0 && basePriceNum > 0
+          ? Math.min(basePriceNum, salePriceNum)
+          : !isNaN(salePriceNum) && salePriceNum > 0
+          ? salePriceNum
+          : basePriceNum;
 
-        // Variant price override if variantId is requested
+        // Variant price override if variantId or variantName is requested
         let selectedVariantName: string | undefined = undefined;
-        if (rawItem.variantId && Array.isArray(itemData.variants)) {
-          const matchedVariant = itemData.variants.find((v: any) => v.id === rawItem.variantId || v.name === rawItem.variantName);
+        if ((rawItem.variantId || rawItem.variantName) && Array.isArray(itemData.variants)) {
+          const cleanReqVarName = String(rawItem.variantName || "").replace(/^Size:\s*/i, "").trim().toLowerCase();
+          const matchedVariant = itemData.variants.find(
+            (v: any) =>
+              (rawItem.variantId && v.id === rawItem.variantId) ||
+              (rawItem.variantName && (v.name === rawItem.variantName || String(v.name || "").replace(/^Size:\s*/i, "").trim().toLowerCase() === cleanReqVarName))
+          );
           if (matchedVariant) {
             selectedVariantName = matchedVariant.name;
             if (typeof matchedVariant.price === "number" && matchedVariant.price >= 0) {
@@ -2389,7 +2475,7 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
     const transaction = {
       id: txId,
       businessId: businessId || "unknown_merchant",
-      businessName: businessName || "Storelly Merchant",
+      businessName: businessName || "PageBee.in Merchant",
       planId: planId || "plan_pro",
       amount: Number(amount) || 199,
       currency: currency || "INR",
@@ -2398,7 +2484,7 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
       razorpayOrderId: razorpay_order_id,
       razorpayPaymentId: razorpay_payment_id,
       createdAt: Date.now(),
-      receiptUrl: `https://storelly.com/receipts/${txId}`,
+      receiptUrl: `https://pagebee.in/receipts/${txId}`,
     };
 
     try {
@@ -2559,13 +2645,9 @@ app.post("/api/digital/delete-file", uploadSignLimiter, verifyAuth, async (req: 
 
     // Verify tenant ownership if businessId provided
     if (businessId) {
-      const bizSnap = await getDoc(doc(serverDb, "businesses", businessId));
-      if (bizSnap.exists()) {
-        const ownerId = bizSnap.data().ownerId;
-        const userUid = req.user?.uid;
-        if (ownerId !== userUid && !req.user?.admin && !req.user?.masterAdmin) {
-          return res.status(403).json({ success: false, error: "Forbidden: You do not own this business asset." });
-        }
+      const bizData = await readPublicDoc(["businesses"], businessId);
+      if (bizData && !(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
+        return res.status(403).json({ success: false, error: "Forbidden: You do not own this business asset." });
       }
     }
 
@@ -2682,13 +2764,9 @@ app.post("/api/events/cancellation-notice", verifyAuth, async (req: any, res) =>
 
     // Verify ownership of target business if businessId provided
     if (businessId) {
-      const bizSnap = await getDoc(doc(serverDb, "businesses", businessId));
-      if (bizSnap.exists()) {
-        const ownerId = bizSnap.data().ownerId;
-        const userUid = req.user?.uid;
-        if (ownerId !== userUid && !req.user?.admin && !req.user?.masterAdmin) {
-          return res.status(403).json({ error: "Forbidden: You do not own this business." });
-        }
+      const bizData = await readPublicDoc(["businesses"], businessId);
+      if (bizData && !(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
+        return res.status(403).json({ error: "Forbidden: You do not own this business." });
       }
     }
 
@@ -2775,11 +2853,11 @@ app.post("/api/quotes/create-rzp", async (req, res) => {
     const { businessId, requestId } = req.body;
     if (!businessId || !requestId) return res.status(400).json({ error: "Missing businessId or requestId" });
 
-    const quoteRef = doc(serverDb, "businesses", businessId, "quote_requests", requestId);
-    const snap = await getDoc(quoteRef);
-    if (!snap.exists()) return res.status(404).json({ error: "Quote request not found" });
+    const quoteRef = adminDb.collection("businesses").doc(businessId).collection("quote_requests").doc(requestId);
+    const snap = await quoteRef.get();
+    if (!snap.exists) return res.status(404).json({ error: "Quote request not found" });
 
-    const quoteData = snap.data();
+    const quoteData = snap.data() as any;
     const amount = Number(quoteData.quotedPrice);
     if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid quote amount" });
 
@@ -2878,6 +2956,101 @@ app.post("/api/quotes/verify-payment", paymentLimiter, async (req, res) => {
   }
 });
 
+// 12b. Public Custom Quote View Endpoint
+app.get("/api/quotes/public/:businessId/:requestId", async (req, res) => {
+  try {
+    const { businessId, requestId } = req.params;
+    if (!businessId || !requestId) {
+      return res.status(400).json({ success: false, error: "Missing businessId or requestId" });
+    }
+    const snap = await adminDb
+      .collection("businesses")
+      .doc(businessId)
+      .collection("quote_requests")
+      .doc(requestId)
+      .get();
+    if (!snap.exists) {
+      return res.status(404).json({ success: false, error: "Quote request not found" });
+    }
+    const q = snap.data() as any;
+    return res.json({
+      success: true,
+      quote: {
+        id: snap.id,
+        businessId,
+        requestNumber: q.requestNumber,
+        customerName: q.customerName,
+        customerPhone: q.customerPhone,
+        customerEmail: q.customerEmail,
+        description: q.description,
+        referenceImages: Array.isArray(q.referenceImages) ? q.referenceImages : [],
+        quotedPrice: q.quotedPrice,
+        estimatedDeliveryDays: q.estimatedDeliveryDays,
+        quoteNotes: q.quoteNotes,
+        status: q.status,
+        paymentStatus: q.paymentStatus,
+        paymentMethod: q.paymentMethod,
+        upiReferenceId: q.upiReferenceId,
+        createdAt: q.createdAt,
+        updatedAt: q.updatedAt,
+      },
+    });
+  } catch (err: any) {
+    console.error("[Quotes Public Get] Error:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load quote request" });
+  }
+});
+
+// 12c. Custom Quote Manual UPI / UTR Submission Endpoint
+app.post("/api/quotes/submit-upi", paymentLimiter, async (req, res) => {
+  try {
+    const { businessId, requestId, upiReferenceId } = req.body;
+    const cleanUtr = typeof upiReferenceId === "string" ? upiReferenceId.trim().slice(0, 80) : "";
+    if (!businessId || !requestId || !cleanUtr) {
+      return res.status(400).json({ success: false, error: "Missing businessId, requestId, or UPI UTR reference" });
+    }
+
+    const quoteRef = adminDb.collection("businesses").doc(businessId).collection("quote_requests").doc(requestId);
+    const snap = await quoteRef.get();
+    if (!snap.exists) {
+      return res.status(404).json({ success: false, error: "Quote request not found" });
+    }
+
+    const existing = snap.data() as any;
+    if (existing.paymentStatus === "paid") {
+      return res.json({ success: true, quote: { ...existing, id: snap.id } });
+    }
+
+    const now = Date.now();
+    const updates = {
+      paymentStatus: "pending-verification",
+      paymentMethod: "upi",
+      upiReferenceId: cleanUtr,
+      updatedAt: now,
+    };
+    await quoteRef.update(updates);
+
+    await createServerNotification(businessId, {
+      type: "quote",
+      title: "Quote UPI Reference Submitted",
+      message: `${existing.customerName || "Customer"} submitted UPI UTR ${cleanUtr} for quote #${existing.requestNumber || requestId}.`,
+      link: "/dashboard/quotes",
+      entityType: "quote",
+      entityId: requestId,
+      idempotencyKey: `quote_upi_${requestId}_${cleanUtr}`,
+      metadata: { requestId, upiReferenceId: cleanUtr },
+    });
+
+    return res.json({
+      success: true,
+      quote: { ...existing, ...updates, id: snap.id },
+    });
+  } catch (err: any) {
+    console.error("[Quotes Submit UPI] Error:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Failed to submit UPI reference" });
+  }
+});
+
 // 13. Event Razorpay Order Creation
 app.post("/api/events/create-rzp", async (req, res) => {
   try {
@@ -2950,10 +3123,199 @@ app.post("/api/events/create-rzp", async (req, res) => {
   }
 });
 
+// 13b. Event Free Ticket Claim Endpoint
+app.post("/api/events/claim-free", paymentLimiter, async (req, res) => {
+  try {
+    const {
+      businessId,
+      eventId,
+      customerName,
+      customerPhone,
+      customerEmail,
+      eventDate,
+      eventTime,
+      slotId,
+      timezone,
+      seatNumber,
+    } = req.body;
+
+    if (!businessId || !eventId || !customerName || !customerPhone) {
+      return res.status(400).json({ success: false, error: "Missing required event registration details." });
+    }
+
+    const eventData = await resolveCanonicalEvent(businessId, eventId);
+    if (!eventData) {
+      return res.status(404).json({ success: false, error: "Event not found." });
+    }
+
+    const price = Number(eventData.price || 0);
+    const isFreeEvent = eventData.isFree === true || price === 0;
+    if (!isFreeEvent) {
+      return res.status(403).json({ success: false, error: "This event requires paid ticket checkout." });
+    }
+
+    const ticketResult = await updateEventTicketPayment(businessId, eventId, {
+      customerName: String(customerName).trim().slice(0, 100),
+      customerPhone: String(customerPhone).trim().slice(0, 20),
+      customerEmail: customerEmail ? String(customerEmail).trim().slice(0, 100) : "",
+      eventDate,
+      eventTime,
+      slotId,
+      timezone,
+      seatNumber,
+      paymentId: `FREE-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
+      paymentStatus: "paid",
+    });
+
+    if (!ticketResult.success || !ticketResult.ticket) {
+      const status = ticketResult.error?.toLowerCase().includes("sold out") ? 409 : 400;
+      return res.status(status).json({ success: false, error: ticketResult.error || "Failed to claim free ticket." });
+    }
+
+    return res.json({ success: true, ticket: ticketResult.ticket });
+  } catch (err: any) {
+    console.error("[Events Claim Free] Error:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Failed to claim free ticket." });
+  }
+});
+
+// 13c. Atomic Event Seat Hold Endpoint
+app.post("/api/events/hold-seat", paymentLimiter, async (req, res) => {
+  try {
+    const { businessId, eventId, quantity = 1, customerPhone, slotId } = req.body;
+    if (!businessId || !eventId) {
+      return res.status(400).json({ success: false, error: "Missing businessId or eventId" });
+    }
+
+    const qty = Math.max(1, Math.min(5, Math.floor(Number(quantity) || 1)));
+    const eventRef = adminDb.collection("businesses").doc(businessId).collection("events").doc(eventId);
+    const holdRef = eventRef.collection("seat_holds").doc();
+    const now = Date.now();
+    const expiresAt = now + 10 * 60 * 1000;
+
+    await adminDb.runTransaction(async (tx) => {
+      const evSnap = await tx.get(eventRef);
+      if (!evSnap.exists) {
+        throw new Error("Event not found");
+      }
+      const ev = evSnap.data() as any;
+      const capacity = Number(ev.capacity) || 0;
+      const sold = Number(ev.ticketsSold) || 0;
+      const remaining = ev.seatsRemaining !== undefined ? Number(ev.seatsRemaining) : capacity - sold;
+      if (capacity > 0 && remaining < qty) {
+        throw new Error("Sold Out. Not enough seats remaining.");
+      }
+
+      if (slotId && Array.isArray(ev.scheduleDates)) {
+        for (const d of ev.scheduleDates) {
+          const slot = Array.isArray(d.slots) ? d.slots.find((s: any) => s.id === slotId) : null;
+          if (slot) {
+            const slotCap = Number(slot.capacity) || capacity || 1;
+            const slotSold = Number(slot.ticketsSold) || 0;
+            const slotRem = slot.seatsRemaining !== undefined ? Number(slot.seatsRemaining) : slotCap - slotSold;
+            if (slotRem < qty) {
+              throw new Error("Selected time slot is sold out.");
+            }
+          }
+        }
+      }
+
+      tx.set(holdRef, {
+        id: holdRef.id,
+        businessId,
+        eventId,
+        slotId: slotId || "",
+        customerPhone: customerPhone ? String(customerPhone).slice(0, 20) : "",
+        quantity: qty,
+        status: "active",
+        expiresAt,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    return res.json({ success: true, holdId: holdRef.id, expiresAt });
+  } catch (err: any) {
+    const status = err?.message?.toLowerCase().includes("sold out") ? 409 : 400;
+    return res.status(status).json({ success: false, error: err?.message || "Failed to reserve seat." });
+  }
+});
+
+// 13d. Release Event Seat Hold Endpoint
+app.post("/api/events/release-seat", async (req, res) => {
+  try {
+    const { businessId, eventId, holdId } = req.body;
+    if (!businessId || !eventId || !holdId) {
+      return res.status(400).json({ success: false, error: "Missing businessId, eventId, or holdId" });
+    }
+    const holdRef = adminDb
+      .collection("businesses")
+      .doc(businessId)
+      .collection("events")
+      .doc(eventId)
+      .collection("seat_holds")
+      .doc(String(holdId));
+    await holdRef.update({ status: "released", updatedAt: Date.now() }).catch(() => {});
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to release seat hold" });
+  }
+});
+
+// 13e. Create Event Ticket via Direct UPI QR
+app.post("/api/events/create-upi-ticket", paymentLimiter, async (req, res) => {
+  try {
+    const {
+      businessId,
+      eventId,
+      customerName,
+      customerPhone,
+      customerEmail,
+      eventDate,
+      eventTime,
+      slotId,
+      timezone,
+      paymentId,
+      notes,
+      seatNumber,
+      holdId,
+    } = req.body;
+
+    if (!businessId || !eventId || !customerName || !customerPhone) {
+      return res.status(400).json({ success: false, error: "Missing required ticket details." });
+    }
+
+    const ticketResult = await updateEventTicketPayment(businessId, eventId, {
+      customerName: String(customerName).trim().slice(0, 100),
+      customerPhone: String(customerPhone).trim().slice(0, 20),
+      customerEmail: customerEmail ? String(customerEmail).trim().slice(0, 100) : "",
+      eventDate,
+      eventTime,
+      slotId,
+      timezone,
+      seatNumber,
+      holdId,
+      notes,
+      paymentId: paymentId || `UPI-${Date.now()}`,
+      paymentStatus: "pending-verification",
+    });
+
+    if (!ticketResult.success || !ticketResult.ticket) {
+      const status = ticketResult.error?.toLowerCase().includes("sold out") ? 409 : 400;
+      return res.status(status).json({ success: false, error: ticketResult.error || "Failed to create UPI ticket." });
+    }
+
+    return res.json({ success: true, ticket: ticketResult.ticket });
+  } catch (err: any) {
+    console.error("[Events Create UPI Ticket] Error:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Failed to create UPI ticket." });
+  }
+});
+
 // 14. Event Payment Verification (Authoritative Binding & Atomic Ticket Issuance)
 app.post("/api/events/verify-payment", paymentLimiter, async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, businessId, eventId, customerName, customerPhone, customerEmail, eventDate, eventTime, slotId, timezone } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, businessId, eventId, customerName, customerPhone, customerEmail, eventDate, eventTime, slotId, timezone, seatNumber, holdId } = req.body;
 
     if (!razorpay_signature || !razorpay_order_id || !razorpay_payment_id) {
       return res.status(400).json({ error: "Missing event payment verification parameters" });
@@ -3018,15 +3380,18 @@ app.post("/api/events/verify-payment", paymentLimiter, async (req, res) => {
       eventTime: bookedTime,
       slotId: bookedSlotId,
       timezone: bookedTimezone,
+      seatNumber,
+      holdId,
       paymentId: razorpay_payment_id,
       razorpayOrderId: razorpay_order_id,
     });
 
-    if (!ticketResult) {
-      return res.status(500).json({ error: "Failed to allocate ticket or event is sold out." });
+    if (!ticketResult.success || !ticketResult.ticket) {
+      const status = ticketResult.error?.toLowerCase().includes("sold out") ? 409 : 500;
+      return res.status(status).json({ error: ticketResult.error || "Failed to allocate ticket or event is sold out." });
     }
 
-    res.json({ success: true, eventId: authoritativeEventId });
+    res.json({ success: true, eventId: authoritativeEventId, ticket: ticketResult.ticket });
   } catch (err: any) {
     const errorDesc = err?.error?.description || err?.message || "Payment verification failed";
     console.error("[Razorpay] Event payment verification error:", errorDesc);
@@ -3043,15 +3408,11 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
     }
 
     // Verify authenticated user is the business owner or platform administrator
-    const callerUid = req.user?.uid;
-    const isPlatformAdmin = await isDecodedAdminUser(req.user);
-
-    const bizDoc = await getDoc(doc(serverDb, "businesses", businessId));
-    if (!bizDoc.exists()) {
+    const biz = await readPublicDoc(["businesses"], businessId);
+    if (!biz) {
       return res.status(404).json({ success: false, error: "Business not found." });
     }
-    const biz = bizDoc.data();
-    if (biz.ownerId !== callerUid && !isPlatformAdmin) {
+    if (!(await isVerifiedBusinessOwnerOrAdmin(biz, req.user))) {
       return res.status(403).json({ success: false, error: "Unauthorized: Only the verified business owner can initiate refunds." });
     }
 
@@ -3237,41 +3598,64 @@ app.post("/api/events/refund-ticket", verifyAuth, async (req: any, res: express.
   }
 });
 
-// Secure Customer Order Tracking Endpoint with IDOR Protection
+// Secure Customer Order Tracking & Cancellation Endpoints with IDOR Protection
 const trackLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 60, message: "Too many tracking requests." });
 
-app.get("/api/orders/track", trackLimiter, async (req, res) => {
+async function handleOrderTrack(req: express.Request, res: express.Response) {
   try {
-    const { businessId, orderId, phone } = req.query;
-    if (!businessId || !orderId || typeof businessId !== "string" || typeof orderId !== "string") {
-      return res.status(400).json({ error: "Missing required businessId or orderId query parameters." });
+    const rawParams = req.method === "GET" ? req.query : req.body;
+    const businessId = typeof rawParams?.businessId === "string" ? rawParams.businessId.trim() : "";
+    const orderId = typeof rawParams?.orderId === "string" ? rawParams.orderId.trim() : "";
+    const phone =
+      typeof rawParams?.phone === "string"
+        ? rawParams.phone.trim()
+        : typeof rawParams?.customerPhone === "string"
+          ? rawParams.customerPhone.trim()
+          : "";
+
+    if (!businessId || !orderId) {
+      return res.status(400).json({ error: "Missing required businessId or orderId parameters." });
     }
 
-    const orderSnap = await adminDb.collection("businesses").doc(businessId).collection("orders").doc(orderId).get();
+    const ordersCol = adminDb.collection("businesses").doc(businessId).collection("orders");
+    let orderSnap: any = await ordersCol.doc(orderId).get();
+    if (!orderSnap.exists) {
+      const normalizedNumber = orderId.replace(/^#/, "").toUpperCase();
+      const byNum = await ordersCol.where("orderNumber", "==", normalizedNumber).limit(1).get();
+      if (!byNum.empty) {
+        orderSnap = byNum.docs[0];
+      }
+    }
     if (!orderSnap.exists) {
       return res.status(404).json({ error: "Order not found." });
     }
 
     const data = orderSnap.data() as any;
 
-    // Verify phone match or customer authorization
     const authHeader = req.headers.authorization;
-    let authUid = "";
+    let decodedUser: any = null;
     if (authHeader && authHeader.startsWith("Bearer ")) {
       try {
         const idToken = authHeader.split("Bearer ")[1];
-        const decoded = await getAuth().verifyIdToken(idToken);
-        authUid = decoded.uid;
+        decodedUser = await getAuth().verifyIdToken(idToken);
       } catch {}
     }
 
     let isAuthorized = false;
-    if (authUid && (data.customerId === authUid || data.ownerId === authUid)) {
-      isAuthorized = true;
-    } else if (phone && typeof phone === "string") {
+    if (decodedUser) {
+      if (data.customerId === decodedUser.uid || data.ownerId === decodedUser.uid) {
+        isAuthorized = true;
+      } else {
+        const bizData = await readPublicDoc(["businesses"], businessId);
+        if (await isVerifiedBusinessOwnerOrAdmin(bizData, decodedUser)) {
+          isAuthorized = true;
+        }
+      }
+    }
+    if (!isAuthorized && phone) {
       const cleanInput = phone.replace(/[^0-9]/g, "");
       const cleanOrderPhone = (data.customerPhone || "").replace(/[^0-9]/g, "");
-      if (cleanInput.length >= 4 && cleanOrderPhone.endsWith(cleanInput.slice(-4))) {
+      if (cleanInput.length >= 4 && cleanOrderPhone && cleanOrderPhone.endsWith(cleanInput.slice(-4))) {
         isAuthorized = true;
       }
     }
@@ -3280,23 +3664,152 @@ app.get("/api/orders/track", trackLimiter, async (req, res) => {
       return res.status(403).json({ error: "Access denied: Please provide customer phone number or sign in to track this order." });
     }
 
-    // Return sanitized customer-facing order record
     return res.json({
       success: true,
       order: {
-        id: data.id,
+        id: orderSnap.id || data.id,
+        businessId: data.businessId || businessId,
         orderNumber: data.orderNumber,
+        customerName: data.customerName,
+        customerPhone: data.customerPhone,
+        customerEmail: data.customerEmail,
+        customerAddress: data.customerAddress,
         status: data.status,
+        paymentMethod: data.paymentMethod || "cod",
         paymentStatus: data.paymentStatus,
         total: data.total,
         subtotal: data.subtotal,
+        deliveryFee: data.deliveryFee || 0,
+        discount: data.discount || 0,
+        tax: data.tax || 0,
         orderType: data.orderType,
-        items: data.items,
+        tableNumber: data.tableNumber,
+        items: data.items || [],
+        notes: data.notes,
         createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
       },
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || "Failed to retrieve order." });
+  }
+}
+
+app.get("/api/orders/track", trackLimiter, handleOrderTrack);
+app.post("/api/orders/track", trackLimiter, handleOrderTrack);
+
+app.post("/api/orders/cancel-public", trackLimiter, async (req, res) => {
+  try {
+    const businessId = typeof req.body?.businessId === "string" ? req.body.businessId.trim() : "";
+    const orderId = typeof req.body?.orderId === "string" ? req.body.orderId.trim() : "";
+    const phone =
+      typeof req.body?.customerPhone === "string"
+        ? req.body.customerPhone.trim()
+        : typeof req.body?.phone === "string"
+          ? req.body.phone.trim()
+          : "";
+
+    if (!businessId || !orderId) {
+      return res.status(400).json({ error: "Missing required businessId or orderId." });
+    }
+
+    const authHeader = req.headers.authorization;
+    let decodedUser: any = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      try {
+        decodedUser = await getAuth().verifyIdToken(authHeader.split("Bearer ")[1]);
+      } catch {}
+    }
+
+    const bizData = await readPublicDoc(["businesses"], businessId);
+    const isOwnerOrAdmin = decodedUser ? await isVerifiedBusinessOwnerOrAdmin(bizData, decodedUser) : false;
+
+    const orderRef = adminDb.collection("businesses").doc(businessId).collection("orders").doc(orderId);
+    let cancelledOrder: any = null;
+
+    await adminDb.runTransaction(async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists) {
+        throw new Error("Order not found.");
+      }
+      const data = orderSnap.data() as any;
+
+      let authorized = isOwnerOrAdmin || (decodedUser && (data.customerId === decodedUser.uid || data.ownerId === decodedUser.uid));
+      if (!authorized && phone) {
+        const cleanInput = phone.replace(/[^0-9]/g, "");
+        const cleanOrderPhone = (data.customerPhone || "").replace(/[^0-9]/g, "");
+        if (cleanInput.length >= 4 && cleanOrderPhone && cleanOrderPhone.endsWith(cleanInput.slice(-4))) {
+          authorized = true;
+        }
+      }
+      if (!authorized) {
+        throw new Error("FORBIDDEN: Please provide matching customer phone number to cancel this order.");
+      }
+
+      if (data.status === "cancelled") {
+        cancelledOrder = data;
+        return;
+      }
+
+      if (!["pending", "pending-verification", "confirmed"].includes(data.status)) {
+        throw new Error(`Order cannot be cancelled in its current status (${data.status}).`);
+      }
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      const itemRestores: { ref: any; newStock: number }[] = [];
+      for (const item of items) {
+        if (!item?.itemId || !item?.quantity) continue;
+        const catRef = adminDb.collection("businesses").doc(businessId).collection("catalog").doc(String(item.itemId));
+        const catSnap = await tx.get(catRef);
+        if (catSnap.exists) {
+          const catData = catSnap.data() as any;
+          if (typeof catData.stockQuantity === "number") {
+            itemRestores.push({ ref: catRef, newStock: catData.stockQuantity + Number(item.quantity || 0) });
+          }
+        } else {
+          const altRef = adminDb.collection("businesses").doc(businessId).collection("catalogue").doc(String(item.itemId));
+          const altSnap = await tx.get(altRef);
+          if (altSnap.exists) {
+            const altData = altSnap.data() as any;
+            if (typeof altData.stockQuantity === "number") {
+              itemRestores.push({ ref: altRef, newStock: altData.stockQuantity + Number(item.quantity || 0) });
+            }
+          }
+        }
+      }
+
+      const now = Date.now();
+      for (const restore of itemRestores) {
+        tx.update(restore.ref, {
+          stockQuantity: restore.newStock,
+          inStock: restore.newStock > 0,
+          updatedAt: now,
+        });
+      }
+
+      tx.update(orderRef, {
+        status: "cancelled",
+        cancelledAt: now,
+        updatedAt: now,
+      });
+      cancelledOrder = { ...data, status: "cancelled", cancelledAt: now, updatedAt: now };
+    });
+
+    await createServerNotification(businessId, {
+      type: "order",
+      title: "Order Cancelled",
+      message: `Order #${cancelledOrder?.orderNumber || orderId} was cancelled by customer.`,
+      link: "/dashboard/orders",
+      entityType: "order",
+      entityId: orderId,
+      idempotencyKey: `order_cancel_${orderId}`,
+    });
+
+    return res.json({ success: true, status: "cancelled", order: cancelledOrder });
+  } catch (err: any) {
+    const msg = err?.message || "Failed to cancel order.";
+    const status = msg.startsWith("FORBIDDEN:") ? 403 : msg === "Order not found." ? 404 : 400;
+    return res.status(status).json({ success: false, error: msg.replace(/^FORBIDDEN:\s*/, "") });
   }
 });
 
@@ -3344,23 +3857,19 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
     
     // Check if caller is authenticated
     const authHeader = req.headers.authorization;
-    let authUid = "";
-    let isPlatformAdmin = false;
+    let decodedToken: any = null;
     if (authHeader && authHeader.startsWith("Bearer ")) {
       try {
         const idToken = authHeader.split("Bearer ")[1];
-        const decoded = await getAuth().verifyIdToken(idToken);
-        authUid = decoded.uid;
-        isPlatformAdmin = await isDecodedAdminUser(decoded);
+        decodedToken = await getAuth().verifyIdToken(idToken);
       } catch {}
     }
 
-    const bizSnap = await getDoc(doc(serverDb, "businesses", businessId));
-    if (!bizSnap.exists()) {
+    const biz = await readPublicDoc(["businesses"], businessId);
+    if (!biz) {
       return res.status(404).json({ success: false, error: "Business profile not found." });
     }
-    const biz = bizSnap.data() as any;
-    const isOwner = authUid && (biz.ownerId === authUid || isPlatformAdmin);
+    const isOwner = decodedToken ? await isVerifiedBusinessOwnerOrAdmin(biz, decodedToken) : false;
 
     // Unauthenticated callers CANNOT create financial notifications
     if (FORBIDDEN_PUBLIC_TYPES.has(safeType) && !isOwner) {
@@ -3369,8 +3878,8 @@ app.post("/api/notifications/trigger", notifLimiter, async (req: express.Request
 
     // Verify publicly readable entities exist (private subcollections are owner-only on read)
     if (safeType === "review" && entityId) {
-      const entitySnap = await getDoc(doc(serverDb, "businesses", businessId, "reviews", String(entityId))).catch(() => null);
-      if (!entitySnap || !entitySnap.exists()) {
+      const entityData = await readPublicDoc(["businesses", businessId, "reviews"], String(entityId));
+      if (!entityData) {
         console.warn(`[Notification Trigger] Discarding spoofed notification for non-existent review: ${entityId}`);
         return res.status(404).json({ success: false, error: "Associated review entity not found in business records." });
       }
@@ -3478,23 +3987,51 @@ app.get("/api/businesses/owner/:ownerId", verifyAuth, async (req: any, res: expr
 
     try {
       const foundMap = new Map<string, any>();
-      const queries = [
-        getDocs(query(collection(serverDb, "businesses"), where("ownerId", "==", ownerId))),
-      ];
-      if (callerEmail) {
-        queries.push(
-          getDocs(query(collection(serverDb, "businesses"), where("email", "==", callerEmail))),
-          getDocs(query(collection(serverDb, "businesses"), where("email", "==", callerEmail.toLowerCase()))),
-          getDocs(query(collection(serverDb, "businesses"), where("ownerEmail", "==", callerEmail))),
-          getDocs(query(collection(serverDb, "businesses"), where("ownerEmail", "==", callerEmail.toLowerCase()))),
-          getDocs(query(collection(serverDb, "businesses"), where("ownerId", "==", callerEmail.toLowerCase()))),
-        );
-      }
-      if (isPlatformAdmin) {
-        queries.push(getDocs(query(collection(serverDb, "businesses"), limit(100))));
+      const runOwnerQueries = async (useAdmin: boolean) => {
+        if (useAdmin) {
+          const col = adminDb.collection("businesses");
+          const adminQueries: Promise<any>[] = [
+            col.where("ownerId", "==", ownerId).get(),
+          ];
+          if (callerEmail) {
+            adminQueries.push(
+              col.where("email", "==", callerEmail).get(),
+              col.where("email", "==", callerEmail.toLowerCase()).get(),
+              col.where("ownerEmail", "==", callerEmail).get(),
+              col.where("ownerEmail", "==", callerEmail.toLowerCase()).get(),
+              col.where("ownerId", "==", callerEmail.toLowerCase()).get(),
+            );
+          }
+          if (isPlatformAdmin) {
+            adminQueries.push(col.limit(100).get());
+          }
+          return Promise.allSettled(adminQueries);
+        } else {
+          const queries = [
+            getDocs(query(collection(serverDb, "businesses"), where("ownerId", "==", ownerId))),
+          ];
+          if (callerEmail) {
+            queries.push(
+              getDocs(query(collection(serverDb, "businesses"), where("email", "==", callerEmail))),
+              getDocs(query(collection(serverDb, "businesses"), where("email", "==", callerEmail.toLowerCase()))),
+              getDocs(query(collection(serverDb, "businesses"), where("ownerEmail", "==", callerEmail))),
+              getDocs(query(collection(serverDb, "businesses"), where("ownerEmail", "==", callerEmail.toLowerCase()))),
+              getDocs(query(collection(serverDb, "businesses"), where("ownerId", "==", callerEmail.toLowerCase()))),
+            );
+          }
+          if (isPlatformAdmin) {
+            queries.push(getDocs(query(collection(serverDb, "businesses"), limit(100))));
+          }
+          return Promise.allSettled(queries);
+        }
+      };
+
+      let snaps = await runOwnerQueries(true);
+      const anyFulfilled = snaps.some((s) => s.status === "fulfilled");
+      if (!anyFulfilled) {
+        snaps = await runOwnerQueries(false);
       }
 
-      const snaps = await Promise.allSettled(queries);
       for (const resSnap of snaps) {
         if (resSnap.status === "fulfilled") {
           for (const d of resSnap.value.docs) {
@@ -3571,35 +4108,62 @@ async function resolveBusinessOnServer(rawSlug: string): Promise<{
   let bizData: any = null;
 
   try {
-    const qSlug = query(collection(serverDb, "businesses"), where("slug", "==", slug), limit(1));
-    const sSnap = await getDocs(qSlug);
+    const col = adminDb.collection("businesses");
+    const sSnap = await col.where("slug", "==", slug).limit(1).get();
     if (!sSnap.empty) {
       bizData = { ...sSnap.docs[0].data(), id: sSnap.docs[0].id };
     } else if (slug !== lowerSlug) {
-      const qLower = query(collection(serverDb, "businesses"), where("slug", "==", lowerSlug), limit(1));
-      const lSnap = await getDocs(qLower);
+      const lSnap = await col.where("slug", "==", lowerSlug).limit(1).get();
       if (!lSnap.empty) {
         bizData = { ...lSnap.docs[0].data(), id: lSnap.docs[0].id };
       }
     }
 
     if (!bizData) {
-      const uSnap = await getDocs(query(collection(serverDb, "businesses"), where("username", "==", lowerSlug), limit(1)));
+      const uSnap = await col.where("username", "==", lowerSlug).limit(1).get();
       if (!uSnap.empty) {
         bizData = { ...uSnap.docs[0].data(), id: uSnap.docs[0].id };
       }
     }
 
     if (!bizData) {
-      const idSnap = await getDoc(doc(serverDb, "businesses", slug));
-      if (idSnap.exists()) {
+      const idSnap = await col.doc(slug).get();
+      if (idSnap.exists) {
         bizData = { ...idSnap.data(), id: idSnap.id };
       }
     }
-  } catch (err: any) {
-    if (isServerQuotaErr(err)) {
-      quotaExceeded = true;
-      serverQuotaCooldownUntil = Date.now() + 2 * 60 * 1000;
+  } catch (adminErr: any) {
+    try {
+      const qSlug = query(collection(serverDb, "businesses"), where("slug", "==", slug), limit(1));
+      const sSnap = await getDocs(qSlug);
+      if (!sSnap.empty) {
+        bizData = { ...sSnap.docs[0].data(), id: sSnap.docs[0].id };
+      } else if (slug !== lowerSlug) {
+        const qLower = query(collection(serverDb, "businesses"), where("slug", "==", lowerSlug), limit(1));
+        const lSnap = await getDocs(qLower);
+        if (!lSnap.empty) {
+          bizData = { ...lSnap.docs[0].data(), id: lSnap.docs[0].id };
+        }
+      }
+
+      if (!bizData) {
+        const uSnap = await getDocs(query(collection(serverDb, "businesses"), where("username", "==", lowerSlug), limit(1)));
+        if (!uSnap.empty) {
+          bizData = { ...uSnap.docs[0].data(), id: uSnap.docs[0].id };
+        }
+      }
+
+      if (!bizData) {
+        const idSnap = await getDoc(doc(serverDb, "businesses", slug));
+        if (idSnap.exists()) {
+          bizData = { ...idSnap.data(), id: idSnap.id };
+        }
+      }
+    } catch (err: any) {
+      if (isServerQuotaErr(err)) {
+        quotaExceeded = true;
+        serverQuotaCooldownUntil = Date.now() + 2 * 60 * 1000;
+      }
     }
   }
 
@@ -3639,16 +4203,15 @@ app.get("/api/public/business/:slug", async (req, res) => {
 });
 
 // Warm server cache when owner creates/updates/loads businesses
-app.post("/api/public/business-cache", verifyAuth, (req: any, res) => {
+app.post("/api/public/business-cache", verifyAuth, async (req: any, res) => {
   try {
     const businesses = Array.isArray(req.body?.businesses)
       ? req.body.businesses
       : req.body?.business
       ? [req.body.business]
       : [];
-    const callerUid = req.user?.uid;
     for (const biz of businesses.slice(0, 25)) {
-      if (biz && (callerUid === "creator-active-session" || !biz.ownerId || biz.ownerId === callerUid)) {
+      if (biz && (!biz.ownerId || (await isVerifiedBusinessOwnerOrAdmin(biz, req.user)))) {
         cacheBusinessOnServer(biz);
       }
     }
@@ -3678,23 +4241,36 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
   url: string;
   name: string;
 } | null> {
+  const cleanHost = (host || "").toLowerCase().trim().split(":")[0].replace(/\.$/, "");
   const cleanPath = reqPath.split("?")[0].replace(/^\/+|\/+$/g, "");
-  if (!cleanPath || cleanPath.startsWith("api") || cleanPath.includes(".")) {
+  if (cleanPath.startsWith("api") || cleanPath.includes(".")) {
     return null;
   }
 
   let slug = "";
-  if (cleanPath.startsWith("@")) {
-    slug = decodeURIComponent(cleanPath.slice(1).split("/")[0]);
-  } else {
-    const parts = cleanPath.split("/");
-    const prefix = parts[0].toLowerCase();
-    if (["store", "digital", "p", "portfolio", "creator", "card", "quote", "quotes", "reviews", "testimonials", "events", "event", "consult", "consultations", "book", "recommendations", "affiliate", "offers", "reels", "vip", "stamp", "hub"].includes(prefix) && parts[1]) {
-      slug = decodeURIComponent(parts[1]).replace(/^@/, "");
-    } else if (parts.length === 2 && ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(parts[1].toLowerCase())) {
-      slug = decodeURIComponent(parts[0]).replace(/^@/, "");
-    } else if (parts.length === 1 && !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms"].includes(prefix)) {
-      slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+  const reservedSubdomains = new Set(["www", "app", "admin", "api", "mail", "cdn", "staging", "dev", "static", "assets"]);
+  if (cleanHost.endsWith(".pagebee.in")) {
+    const subPrefix = cleanHost.slice(0, -".pagebee.in".length);
+    if (subPrefix && !subPrefix.includes(".") && !reservedSubdomains.has(subPrefix)) {
+      slug = subPrefix;
+    }
+  }
+
+  if (!slug && cleanPath) {
+    if (cleanPath.startsWith("@")) {
+      slug = decodeURIComponent(cleanPath.slice(1).split("/")[0]);
+    } else {
+      const parts = cleanPath.split("/");
+      const prefix = parts[0].toLowerCase();
+      if (["store", "digital", "p", "portfolio", "creator", "card", "quote", "quotes", "reviews", "testimonials", "events", "event", "consult", "consultations", "book", "recommendations", "affiliate", "offers", "reels", "vip", "stamp", "hub"].includes(prefix) && parts[1]) {
+        slug = decodeURIComponent(parts[1]).replace(/^@/, "");
+      } else if (parts.length === 3 && parts[1].toLowerCase() === "collection" && parts[2]) {
+        slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+      } else if (parts.length === 2 && ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(parts[1].toLowerCase())) {
+        slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+      } else if (parts.length === 1 && !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms", "collection", "collections"].includes(prefix)) {
+        slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+      }
     }
   }
 
@@ -3708,15 +4284,15 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
     const isCreator = bizData.profileType === "creator" || bizData.storeType === "creator";
     const tagline = bizData.tagline || (isCreator ? "Creator Studio & Portfolio" : "Live & Verified Digital Storefront");
     const description = bizData.description || (isCreator ? `${tagline} • Connect, explore digital works, and book consultations.` : `${tagline} • Browse catalog, check offers, and order directly on WhatsApp.`);
-    const title = `${name} • ${isCreator ? "Creator Studio" : "Live Online Store"} | Storelly`;
+    const title = `${name} • ${isCreator ? "Creator Studio" : "Live Online Store"} | PageBee.in`;
 
-    let rawImage = bizData.logo || bizData.profileImage || bizData.banner || bizData.coverImage || "/main logo.jpg";
+    let rawImage = bizData.logo || bizData.profileImage || bizData.banner || bizData.coverImage || "/icons/icon.svg";
     let fullImage = rawImage;
     if (rawImage.startsWith("/")) {
       fullImage = `${protocol}://${host}${rawImage.replace(/ /g, "%20")}`;
     }
 
-    const fullUrl = `${protocol}://${host}/${cleanPath}`;
+    const fullUrl = cleanPath ? `${protocol}://${host}/${cleanPath}` : `${protocol}://${host}/`;
 
     return {
       title,
@@ -3812,7 +4388,7 @@ const startServer = async () => {
           if (fs.existsSync(indexHtmlPath)) {
             let template = fs.readFileSync(indexHtmlPath, "utf-8");
             try {
-              const host = req.get("host") || "storelly.app";
+              const host = req.get("host") || "pagebee.in";
               const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : req.protocol;
               const meta = await getStoreMetaForPath(req.path, host, protocol);
               if (meta) {

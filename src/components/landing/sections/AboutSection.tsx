@@ -10,14 +10,14 @@ export const AboutSection: React.FC = () => {
           {/* Column 1: Heading, description, 3 mini feature blocks */}
           <div className="space-y-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#2f9e5c]">About Storelly</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-[#2f9e5c]">About PageBee.in</span>
               <h2 className="text-[32px] font-extrabold text-[#14201a] mt-2 leading-tight">
                 Empowering Local Businesses Digitally
               </h2>
             </div>
             
             <p className="text-[#5c6b63] text-[15px] leading-relaxed">
-              Storelly provides an all-in-one platform built specifically for local shops, boutiques, and creators to establish their online presence, manage inventory, and accept orders instantly.
+              PageBee.in provides an all-in-one platform built specifically for local shops, boutiques, and creators to establish their online presence, manage inventory, and accept orders instantly.
             </p>
 
             <div className="space-y-4 pt-2">
@@ -68,7 +68,7 @@ export const AboutSection: React.FC = () => {
                 {'★'.repeat(5)}
               </div>
               <p className="text-[#14201a] font-medium text-sm leading-relaxed italic">
-                "Storelly completely transformed how we sell our homemade pickles and snacks. Customers love ordering directly through our WhatsApp store link. Our revenue doubled in 3 months!"
+                "PageBee.in completely transformed how we sell our homemade pickles and snacks. Customers love ordering directly through our WhatsApp store link. Our revenue doubled in 3 months!"
               </p>
             </div>
             <div className="flex items-center gap-3 pt-4 border-t border-[#e7e5df]">

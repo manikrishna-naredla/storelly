@@ -18,7 +18,7 @@ export const DEFAULT_RAZORPAY_CONFIG: PlatformRazorpayConfig = {
   keySecret: '',
   isEnabled: false,
   isTestMode: false,
-  merchantName: 'Storelly Business OS',
+  merchantName: 'PageBee.in Business OS',
   merchantThemeColor: '#155330',
   autoUpgradePlan: true,
   currency: 'INR',
@@ -199,14 +199,14 @@ export async function initiateRazorpaySubscription(
       const transaction: PlatformPaymentTransaction = verifyData.transaction || {
         id: "tx_" + Date.now(),
         businessId: business?.id || "guest_vendor",
-        businessName: business?.name || customer?.name || "Storelly Merchant",
+        businessName: business?.name || customer?.name || "PageBee.in Merchant",
         planId: plan.id,
         amount: plan.monthlyPrice,
         currency: plan.currency || "INR",
         status: "success",
         gateway: "razorpay",
         createdAt: Date.now(),
-        receiptUrl: `https://storelly.com/receipts/${verifyData.orderId || response.razorpay_order_id}`,
+        receiptUrl: `https://pagebee.in/receipts/${verifyData.orderId || response.razorpay_order_id}`,
       };
 
       try {
@@ -256,7 +256,7 @@ export async function initiateRazorpaySubscription(
     amount: amountInPaise,
     currency: config.currency || "INR",
     order_id: orderId, // Critical for signature verification
-    name: config.merchantName || "Storelly Business OS",
+    name: config.merchantName || "PageBee.in Business OS",
     description: `${plan.name} Tier Upgrade (${plan.billingCycle || "Monthly"})`,
     image: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
     handler: function (response: any) {

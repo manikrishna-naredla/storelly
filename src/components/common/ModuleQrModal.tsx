@@ -20,6 +20,7 @@ export interface ModuleQrModalProps {
   subtitle?: string;
   badge?: string;
   url: string;
+  captionUrl?: string;
   businessName?: string;
   logoUrl?: string;
   accentColor?: 'indigo' | 'emerald' | 'purple' | 'blue' | 'rose' | 'amber';
@@ -38,6 +39,7 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
   subtitle,
   badge,
   url,
+  captionUrl,
   businessName,
   logoUrl,
 }) => {
@@ -47,7 +49,7 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
   const svgRef = useRef<SVGSVGElement>(null);
 
   const qrEncodedUrl = appendQrTrackingParam(url);
-  const displayUrl = url ? url.replace(/^https?:\/\//, '') : '';
+  const displayUrl = (captionUrl || url || '').replace(/^https?:\/\//, '');
 
   useEffect(() => {
     if (!isOpen || !qrEncodedUrl) return;
@@ -132,7 +134,7 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
   };
 
   const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(
-    `${businessName || 'Storelly'} — ${title}\n${subtitle ? `${subtitle}\n\n` : '\n'}Open directly:\n${url}`
+    `${businessName || 'PageBee.in'} — ${title}\n${subtitle ? `${subtitle}\n\n` : '\n'}Open directly:\n${url}`
   )}`;
 
   return (
@@ -192,7 +194,7 @@ export const ModuleQrModal: React.FC<ModuleQrModalProps> = ({
           </div>
 
           <div className="pt-3 border-t border-slate-200 text-xs font-semibold text-slate-500">
-            Powered by <span className="font-extrabold text-[#14532D]">Storelly</span>
+            Powered by <span className="font-extrabold text-[#14532D]">PageBee.in</span>
           </div>
 
           <div className="flex items-center justify-center gap-2 pt-2 print:hidden">

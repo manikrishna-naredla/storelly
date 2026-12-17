@@ -23,7 +23,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('==================================================');
-    console.error('🔴 STORELLY PRODUCTION CRASH CAUGHT BY ERROR BOUNDARY');
+    console.error('🔴 PAGEBEE.IN PRODUCTION CRASH CAUGHT BY ERROR BOUNDARY');
     console.error('Error Message:', error.message);
     console.error('Error Name:', error.name);
     console.error('Error Stack:', error.stack);

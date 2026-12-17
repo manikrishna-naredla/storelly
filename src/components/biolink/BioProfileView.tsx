@@ -22,8 +22,10 @@ import {
 import { ReelCodeSearchBar } from '../storefront/ReelCodeSearchBar';
 import { OffersPassGrid } from '../storefront/OffersPassGrid';
 import { VipOfferClubCard } from '../storefront/VipOfferClubCard';
+import { AffiliateProductsShowcase } from '../storefront/AffiliateProductsShowcase';
 import { getSocialLinkValue } from '../../utils/profileHelper';
 import { getWhatsAppCleanNumber } from '../../utils/phoneHelper';
+import { isSectionVisible } from '../../utils/sectionVisibility';
 import {
   ExternalLink,
   Share2,
@@ -301,13 +303,34 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
   const displayedLinks = links;
 
-  const hasStoreModule = Boolean(
-    business.modules?.digital_products ||
-    business.modules?.digitalProducts ||
-    business.modules?.products ||
-    business.modules?.catalog
-  );
-  const hasPortfolioModule = Boolean(business.modules?.work_portfolio || business.modules?.portfolio);
+  const secCatalog = isSectionVisible(business, 'showCatalog');
+  const secDigital = isSectionVisible(business, 'showDigitalProducts');
+  const secBioLinks = isSectionVisible(business, 'showBioLinks');
+  const secPortfolio = isSectionVisible(business, 'showPortfolio');
+  const secAffiliate = isSectionVisible(business, 'showAffiliate');
+  const secOffers = isSectionVisible(business, 'showOffers');
+  const secVipClub = isSectionVisible(business, 'showVipClub');
+
+  const hasStoreModule =
+    (secCatalog || secDigital) &&
+    Boolean(
+      business.modules?.digital_products ||
+      business.modules?.digitalProducts ||
+      business.modules?.products ||
+      business.modules?.catalog
+    );
+  const hasPortfolioModule =
+    secPortfolio &&
+    Boolean(business.modules?.work_portfolio || business.modules?.portfolio);
+
+  const visibleSearchCatalogItems = catalogItems.filter((item) => {
+    const isDigitalItem =
+      item.productType === 'digital_file' ||
+      item.type === 'course' ||
+      (item.productType !== 'physical' && Boolean(item.digitalFileUrl && item.digitalFileUrl.trim().length > 0));
+    if (isDigitalItem) return secDigital;
+    return secCatalog;
+  });
 
   if (loading) {
     const bizLogo = getBusinessLogo(business);
@@ -735,15 +758,16 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
         <div className="w-full mt-6">
           <ReelCodeSearchBar
             business={business}
-            catalogItems={catalogItems}
-            bioLinks={links}
-            affiliateProducts={affiliateProducts}
+            catalogItems={visibleSearchCatalogItems}
+            bioLinks={secBioLinks ? links : []}
+            affiliateProducts={secAffiliate ? affiliateProducts : []}
             onSelectBioLink={(link) => handleLinkClick(link, {} as React.MouseEvent)}
             variant="bio"
           />
         </div>
 
-        {/* CUSTOM BIO LINKS CONTAINER */}
+        {/* CUSTOM BIO LINKS CONTAINER (gated by showBioLinks) */}
+        {secBioLinks && (
         <div 
           className="w-full mt-6 xs:mt-7 sm:mt-8 grid grid-cols-1 sm:[grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-3 xs:gap-3.5 sm:gap-4 animate-in fade-in duration-200 bio-grid-adaptive"
           style={{
@@ -848,18 +872,28 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
             })
           )}
         </div>
+        )}
 
-        {/* ACTIVE OFFERS & DIGITAL PASSES */}
-        {offers.length > 0 && (
+        {/* AFFILIATE & RECOMMENDED PRODUCTS (gated by showAffiliate) */}
+        {secAffiliate && affiliateProducts.length > 0 && (
+          <div className="w-full mt-8 text-left">
+            <AffiliateProductsShowcase items={affiliateProducts} business={business} />
+          </div>
+        )}
+
+        {/* ACTIVE OFFERS & DIGITAL PASSES (gated by showOffers & offers module) */}
+        {secOffers && business.modules?.offers !== false && offers.length > 0 && (
           <div className="w-full mt-8 p-4 sm:p-5 rounded-3xl bg-white/95 text-slate-900 shadow-lg text-left">
             <OffersPassGrid business={business} offers={offers} />
           </div>
         )}
 
-        {/* VIP CUSTOMER OFFER CLUB */}
-        <div className="w-full mt-6 text-left">
-          <VipOfferClubCard business={business} variant="bio" />
-        </div>
+        {/* VIP CUSTOMER OFFER CLUB (gated by showVipClub & vip_club module) */}
+        {secVipClub && business.modules?.vip_club !== false && (
+          <div className="w-full mt-6 text-left">
+            <VipOfferClubCard business={business} variant="bio" />
+          </div>
+        )}
 
         {/* TRUST SECTION */}
         <div className="w-full mt-8 sm:mt-10 p-5 sm:p-6 rounded-3xl border border-white/15 bg-black/15 backdrop-blur-md shadow-lg text-left space-y-2.5">
@@ -885,7 +919,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           {getWhatsAppCleanNumber(socialConfig.whatsapp || business.whatsapp || business.phone || '') && (
             <a
               href={`https://wa.me/${getWhatsAppCleanNumber(socialConfig.whatsapp || business.whatsapp || business.phone || '')}?text=${encodeURIComponent(
-                `Hi ${business.name}, I found your bio page on Storelly and would like to connect!`
+                `Hi ${business.name}, I found your bio page on PageBee.in and would like to connect!`
               )}`}
               target="_blank"
               rel="noopener noreferrer"
@@ -916,6 +950,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
           <div className="text-xs sm:text-sm opacity-60 tracking-wider uppercase font-semibold">
             One Link. Everything You Do.
+          </div>
+          <div className="text-[11px] opacity-70 font-semibold">
+            Powered by PageBee.in
           </div>
         </div>
       </div>

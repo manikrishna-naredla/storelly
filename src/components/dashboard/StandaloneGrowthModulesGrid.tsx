@@ -18,7 +18,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { BusinessProfile, GrowthModuleKey } from '../../types';
-import { updateBusiness } from '../../services/firebaseService';
+import { updateBusiness, getGrowthModuleUrl, getCanonicalPageBeeUrl } from '../../services/firebaseService';
 import {
   buildDefaultCounterHubSettings,
   DEFAULT_STAMP_CARD_SETTINGS,
@@ -129,10 +129,8 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
     setTimeout(() => setToast(null), 3800);
   };
 
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://storelly.in';
+  const getModuleUrl = (suffix: string) => getGrowthModuleUrl(business, `/${suffix}`);
+  const getModuleCaptionUrl = (suffix: string) => getCanonicalPageBeeUrl(business, `/${suffix}`);
 
   const isModuleEnabled = (key: GrowthModuleKey): boolean => {
     const m = business.modules;
@@ -289,7 +287,7 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
         {MODULE_CARDS.map((mod) => {
           const Icon = mod.icon;
           const enabled = isModuleEnabled(mod.key);
-          const url = `${origin}/${business.slug}/${mod.routeSuffix}`;
+          const url = getModuleUrl(mod.routeSuffix);
           const isToggling = togglingKey === mod.key;
 
           return (
@@ -411,7 +409,8 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
           title={activeQrModule.title}
           subtitle={activeQrModule.standeeSubtext}
           badge={activeQrModule.standeeHeadline}
-          url={`${origin}/${business.slug}/${activeQrModule.routeSuffix}`}
+          url={getModuleUrl(activeQrModule.routeSuffix)}
+          captionUrl={getModuleCaptionUrl(activeQrModule.routeSuffix)}
           businessName={business.name}
           logoUrl={business.logoUrl}
         />

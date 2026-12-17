@@ -199,7 +199,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     } catch {}
     return {
       badge: "India's #1 Digital Business Operating System",
-      headline: "Launch Your Online Store & Grow With Storelly",
+      headline: "Launch Your Online Store & Grow With PageBee.in",
       subtitle: "Empower your local shop, boutique, homemade brand, or service business with a professional storefront, product catalog, instant orders, and custom digital cards — in minutes, no coding needed.",
       heroImageUrl: "/storelly6.jpg.jpeg"
     };
@@ -207,14 +207,14 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
   const [newBrandName, setNewBrandName] = useState('');
   const [seoConfig, setSeoConfig] = useState(() => ({
     googleVerification: localStorage.getItem('storelly_seo_gsc') || '',
-    metaTitle: localStorage.getItem('storelly_seo_title') || 'Storelly — Digital Business OS & Instant Public Storefront',
-    metaDescription: localStorage.getItem('storelly_seo_desc') || 'Turn your local business into a digital storefront in minutes.',
-    keywords: localStorage.getItem('storelly_seo_keywords') || 'digital store, whatsapp store, business os, storelly',
+    metaTitle: localStorage.getItem('storelly_seo_title') || 'PageBee.in — Link in Bio, Storefront & WhatsApp Commerce',
+    metaDescription: localStorage.getItem('storelly_seo_desc') || 'Turn your local business or creator brand into a live digital storefront in minutes.',
+    keywords: localStorage.getItem('storelly_seo_keywords') || 'digital store, whatsapp store, link in bio, pagebee, pagebee.in',
   }));
   const [brandingConfig, setBrandingConfig] = useState(() => ({
-    siteName: localStorage.getItem('storelly_branding_name') || 'Storelly',
-    logoUrl: localStorage.getItem('storelly_branding_logo') || '/main logo.jpg',
-    faviconUrl: localStorage.getItem('storelly_branding_favicon') || '/main logo.jpg',
+    siteName: localStorage.getItem('pagebee_branding_name') || 'PageBee.in',
+    logoUrl: localStorage.getItem('pagebee_branding_logo') || '',
+    faviconUrl: localStorage.getItem('pagebee_branding_favicon') || '/icons/icon.svg',
   }));
 
   // Custom Domains State
@@ -236,9 +236,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
   // Global Settings Form State
   const [settingsForm, setSettingsForm] = useState({
-    siteTitle: 'Storelly — Digital Business OS & Instant Public Storefront',
+    siteTitle: 'PageBee.in — Link in Bio, Storefront & WhatsApp Commerce',
     siteDescription: 'Turn your local business into a digital storefront in minutes with WhatsApp checkout.',
-    supportEmail: 'support@storelly.com',
+    supportEmail: 'support@pagebee.in',
     supportPhone: '+91 98765 43210',
     maintenanceMode: false,
     allowNewRegistrations: true,
@@ -249,9 +249,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
   useEffect(() => {
     if (globalSettings) {
       setSettingsForm({
-        siteTitle: globalSettings.siteTitle || 'Storelly — Digital Business OS & Instant Public Storefront',
+        siteTitle: globalSettings.siteTitle || 'PageBee.in — Link in Bio, Storefront & WhatsApp Commerce',
         siteDescription: globalSettings.siteDescription || 'Turn your local business into a digital storefront in minutes with WhatsApp checkout.',
-        supportEmail: globalSettings.supportEmail || 'support@storelly.com',
+        supportEmail: globalSettings.supportEmail || 'support@pagebee.in',
         supportPhone: globalSettings.supportPhone || '+91 98765 43210',
         maintenanceMode: globalSettings.maintenanceMode || false,
         allowNewRegistrations: globalSettings.allowNewRegistrations ?? true,
@@ -287,7 +287,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
   const exportReport = (format: 'csv' | 'pdf') => {
     if (format === 'csv') {
-      exportToCSV('storelly_platform_audit_report.csv', businesses);
+      exportToCSV('pagebee_platform_audit_report.csv', businesses);
     } else {
       window.print();
     }
@@ -716,7 +716,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
             onClick={onBackToApp}
             className="w-full py-2.5 px-3 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ArrowUpRight className="w-4 h-4 text-emerald-600" /> Return to Storelly App
+            <ArrowUpRight className="w-4 h-4 text-emerald-600" /> Return to PageBee.in App
           </button>
           <button
             type="button"
@@ -744,7 +744,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                 {activeTab.replace('_', ' ')}
               </h1>
               <p className="text-xs text-slate-500 hidden sm:block">
-                Master Admin Control Center — Storelly Platform
+                Master Admin Control Center — PageBee.in Platform
               </p>
             </div>
           </div>
@@ -852,7 +852,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                       <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
                         Master Control System Active
                       </span>
-                      <h2 className="text-2xl font-black font-heading">Storelly SaaS Platform Overview</h2>
+                      <h2 className="text-2xl font-black font-heading">PageBee.in SaaS Platform Overview</h2>
                       <p className="text-sm text-emerald-100 max-w-2xl">
                         Real-time metrics across {totalVendors} registered merchants, {totalLiveStores} live storefronts, and ₹{totalRevenue.toLocaleString()} platform gross order value.
                       </p>
@@ -1019,7 +1019,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => exportToCSV('storelly_vendors_report.csv', businesses)}
+                        onClick={() => exportToCSV('pagebee_vendors_report.csv', businesses)}
                         className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                       >
                         <FileText className="w-3.5 h-3.5 text-emerald-400" /> Export CSV

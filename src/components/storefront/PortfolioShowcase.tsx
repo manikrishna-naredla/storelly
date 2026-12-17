@@ -139,7 +139,7 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
       // WhatsApp mode
       const phone = business.whatsapp || business.phone;
       const cleanPhone = phone.replace(/[^0-9]/g, '');
-      const defaultMsg = `Hi ${business.name}, I saw your work portfolio on Storelly and would love to enquire about working together!`;
+      const defaultMsg = `Hi ${business.name}, I saw your work portfolio on PageBee.in and would love to enquire about working together!`;
       const msg = business.portfolioSettings?.whatsappMessage || defaultMsg;
       window.open(
         `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`,
@@ -152,7 +152,7 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
   const handleInquireProject = (item: PortfolioItem) => {
     const phone = business.whatsapp || business.phone;
     const cleanPhone = phone.replace(/[^0-9]/g, '');
-    const msg = `Hi ${business.name}, I was browsing your portfolio on Storelly and loved "${item.title}". I'd love to discuss a similar project!`;
+    const msg = `Hi ${business.name}, I was browsing your portfolio on PageBee.in and loved "${item.title}". I'd love to discuss a similar project!`;
     window.open(
       `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`,
       '_blank'

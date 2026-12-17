@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Plus,
@@ -12,31 +12,37 @@ import {
   Check,
   CheckCircle2,
   Tag,
-  Share2,
+  MessageCircle,
+  Zap,
+  Store,
 } from 'lucide-react';
 import { SafeImage } from '../common/SafeImage';
 import { CatalogItem, CatalogItemVariant, CatalogItemAddon, BusinessProfile } from '../../types';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
 import { resolveItemAction } from '../../utils/itemActionResolver';
-import { resolveProductPricing } from '../../utils/pricingHelper';
+import { resolveProductPricing, resolveCatalogVariantOptions } from '../../utils/pricingHelper';
+import { getWhatsAppCleanNumber } from '../../utils/phoneHelper';
 
 interface ItemDetailModalProps {
-
   item: CatalogItem | null;
   business: BusinessProfile;
   isOpen: boolean;
+  initialVariant?: CatalogItemVariant;
   onClose: () => void;
   onBookItem?: (item: CatalogItem) => void;
   onBuyDigitalItem?: (item: CatalogItem) => void;
+  onRequestWalkinHold?: (item: CatalogItem, selectedVariant?: CatalogItemVariant, quantity?: number) => void;
 }
 
 export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   item,
   business,
   isOpen,
+  initialVariant,
   onClose,
   onBookItem,
   onBuyDigitalItem,
+  onRequestWalkinHold,
 }) => {
   const { addItem } = useStorefrontCart();
 
@@ -45,25 +51,44 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [selectedAddons, setSelectedAddons] = useState<CatalogItemAddon[]>([]);
   const [quantity, setQuantity] = useState(1);
   const [addedSuccess, setAddedSuccess] = useState(false);
+  const [variantError, setVariantError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !item) return;
+    setSelectedImageIndex(0);
+    setSelectedAddons([]);
+    setQuantity(1);
+    setAddedSuccess(false);
+    setVariantError(null);
+
+    const { mode, options } = resolveCatalogVariantOptions(item);
+    if (initialVariant) {
+      setSelectedVariant(initialVariant);
+    } else if (mode === 'weights' && options.length > 0) {
+      // Weights/Packs auto-pick the first pack so card/modal shows live per-pack price immediately
+      setSelectedVariant(options[0]);
+    } else {
+      // Sizes must never pre-select by default — require customer choice before ordering
+      setSelectedVariant(undefined);
+    }
+  }, [item?.id, isOpen, initialVariant]);
 
   if (!isOpen || !item) return null;
 
   const images = item.images && item.images.length > 0 ? item.images : [];
-  const pricing = resolveProductPricing(item);
-  const basePrice =
-    typeof selectedVariant?.price === 'number'
-      ? selectedVariant.price
-      : pricing.sellingPrice;
-  const currentPrice = basePrice;
+  const { mode: pricingMode, options: variantOptions } = resolveCatalogVariantOptions(item);
+  const pricing = resolveProductPricing(item, selectedVariant);
+  const currentPrice = pricing.sellingPrice;
   const addonsTotal = selectedAddons.reduce((sum, a) => sum + (Number(a.price) || 0), 0);
   const unitPrice = currentPrice + addonsTotal;
   const totalPrice = unitPrice * quantity;
 
-  // Authoritative Canonical Action Resolver
+  // Authoritative Canonical Action Resolver & Checkout Mode
   const actionResult = resolveItemAction(item);
   const isBookable = actionResult.isBooking;
   const isDigital = actionResult.isDigital;
   const isCartable = actionResult.isCartable;
+  const checkoutMode = business.checkoutMode || 'cart';
 
   const handleAddonToggle = (addon: CatalogItemAddon) => {
     setSelectedAddons((prev) => {
@@ -76,13 +101,60 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     });
   };
 
+  const ensureVariantSelected = (): boolean => {
+    if (pricingMode === 'sizes' && variantOptions.length > 0 && !selectedVariant) {
+      setVariantError('Please pick a size above before ordering.');
+      return false;
+    }
+    if (pricingMode === 'weights' && variantOptions.length > 0 && !selectedVariant) {
+      setVariantError('Please pick a pack / weight option above.');
+      return false;
+    }
+    setVariantError(null);
+    return true;
+  };
+
   const handleAddToCart = () => {
+    if (!ensureVariantSelected()) return;
     addItem(item, quantity, selectedVariant, selectedAddons);
     setAddedSuccess(true);
     setTimeout(() => {
       setAddedSuccess(false);
       onClose();
-    }, 1000);
+    }, 900);
+  };
+
+  const handleDirectBuyWhatsApp = () => {
+    if (!ensureVariantSelected()) return;
+    const waPhone = getWhatsAppCleanNumber(business.whatsapp || business.phone || '');
+    const variantLine = selectedVariant ? ` [${selectedVariant.name}]` : '';
+    const addonsLine = selectedAddons.length > 0 ? ` (+${selectedAddons.map((a) => a.name).join(', ')})` : '';
+    const cur = business.currencySymbol || '₹';
+    const msg = encodeURIComponent(
+      `Hi *${business.name}*, I'd like to order:\n` +
+        `• *${item.name}*${variantLine}${addonsLine}\n` +
+        `• Qty: ${quantity} × ${cur}${unitPrice} = *${cur}${totalPrice}*\n\n` +
+        `Please share payment & delivery details.`
+    );
+    window.open(waPhone ? `https://wa.me/${waPhone}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
+    onClose();
+  };
+
+  const handleWalkinHold = () => {
+    if (!ensureVariantSelected()) return;
+    if (onRequestWalkinHold) {
+      onRequestWalkinHold(item, selectedVariant, quantity);
+      onClose();
+      return;
+    }
+    const waPhone = getWhatsAppCleanNumber(business.whatsapp || business.phone || '');
+    const variantLine = selectedVariant ? ` (${selectedVariant.name})` : '';
+    const cur = business.currencySymbol || '₹';
+    const msg = encodeURIComponent(
+      `Hi *${business.name}*, please hold *${item.name}*${variantLine} (${cur}${totalPrice}, Qty: ${quantity}) at your store for me. I'd like to check & pick up.`
+    );
+    window.open(waPhone ? `https://wa.me/${waPhone}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
+    onClose();
   };
 
   const handleBookNow = () => {
@@ -110,11 +182,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             {/* Image Section */}
             <div className="w-full md:w-[45%] h-[300px] md:h-auto bg-slate-50 relative shrink-0">
               {images.length > 0 ? (
-                <SafeImage 
-                  src={images[selectedImageIndex] || images[0]} 
-                  alt={item.name} 
-                  fallbackType="product" 
-                  className="w-full h-full object-cover md:object-center" 
+                <SafeImage
+                  src={images[selectedImageIndex] || images[0]}
+                  alt={item.name}
+                  fallbackType="product"
+                  className="w-full h-full object-cover md:object-center"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-300">
@@ -160,9 +232,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
 
             {/* Details Section */}
-            <div className="flex-1 p-6 sm:p-8 space-y-8">
+            <div className="flex-1 p-6 sm:p-8 space-y-6">
               {/* Header */}
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 mb-1">
                     {typeof item.isVeg === 'boolean' && (
@@ -170,6 +242,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         item.isVeg ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
                       }`}>
                         {item.isVeg ? '🟢 Veg' : '🔴 Non-Veg'}
+                      </span>
+                    )}
+                    {item.reelCode && (
+                      <span className="text-[10px] font-mono font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                        #{item.reelCode}
                       </span>
                     )}
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
@@ -181,17 +258,22 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-4 flex-wrap">
+                <div className="flex items-center gap-3 flex-wrap">
                   <div className="text-3xl font-black text-emerald-700 font-heading tracking-tight">
-                    {business.currencySymbol}{currentPrice}
-                    {item.unit && (
+                    {pricing.isFree ? 'FREE' : `${business.currencySymbol}${currentPrice}`}
+                    {selectedVariant && pricingMode === 'weights' && (
+                      <span className="text-sm font-bold text-slate-500 ml-1.5">
+                        ({selectedVariant.name})
+                      </span>
+                    )}
+                    {!selectedVariant && item.unit && pricingMode !== 'weights' && (
                       <span className="text-sm font-bold text-slate-400 ml-1">
                         / {item.unit}
                       </span>
                     )}
                   </div>
 
-                  {!selectedVariant && pricing.hasDiscount && pricing.originalPrice && (
+                  {pricing.hasDiscount && pricing.originalPrice && (
                     <div className="flex items-center gap-2">
                       <span className="text-base font-bold text-slate-400 line-through">
                         {business.currencySymbol}{pricing.originalPrice}
@@ -271,9 +353,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
               {/* Description */}
               {(item.shortDescription || item.detailedDescription) && (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    The Detail
+                    Details
                   </h4>
                   <p className="text-sm text-slate-600 leading-relaxed font-medium">
                     {item.detailedDescription || item.shortDescription}
@@ -281,36 +363,78 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 </div>
               )}
 
-              {/* Variants Selector */}
-              {item.variants && item.variants.length > 0 && (
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    Selection Options
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {item.variants.map((v) => {
+              {/* Size Pills Selector (Mode B) */}
+              {pricingMode === 'sizes' && variantOptions.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                      Select Size <span className="text-rose-500">*</span>
+                    </h4>
+                    {selectedVariant && (
+                      <span className="text-[11px] font-bold text-emerald-700">Selected: {selectedVariant.name}</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {variantOptions.map((v) => {
                       const isSelected = selectedVariant?.id === v.id;
                       return (
                         <button
                           key={v.id}
                           type="button"
-                          onClick={() => setSelectedVariant(isSelected ? undefined : v)}
-                          className={`p-4 rounded-2xl border-2 text-left transition-all flex items-center justify-between group cursor-pointer ${
+                          onClick={() => {
+                            setSelectedVariant(v);
+                            setVariantError(null);
+                          }}
+                          className={`min-h-[42px] px-4 py-2 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer ${
                             isSelected
-                              ? 'bg-emerald-50 border-emerald-600 ring-4 ring-emerald-500/10'
-                              : 'bg-white border-slate-100 hover:border-slate-200 hover:bg-slate-50/50'
+                              ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
+                              : 'bg-white border-slate-200 text-slate-800 hover:border-slate-400'
+                          }`}
+                        >
+                          {v.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {variantError && (
+                    <p className="text-xs font-bold text-rose-600">{variantError}</p>
+                  )}
+                </div>
+              )}
+
+              {/* Weight / Pack Selector (Mode C) */}
+              {pricingMode === 'weights' && variantOptions.length > 0 && (
+                <div className="space-y-3">
+                  <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                    Choose Pack / Weight
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {variantOptions.map((v) => {
+                      const isSelected = selectedVariant?.id === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedVariant(v);
+                            setVariantError(null);
+                          }}
+                          className={`p-3.5 rounded-2xl border-2 text-left transition-all flex items-center justify-between cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/15'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
                           <div className="min-w-0">
                             <span className={`text-xs block truncate ${isSelected ? 'text-emerald-950 font-black' : 'text-slate-700 font-bold'}`}>
                               {v.name}
                             </span>
-                            <span className={`text-[10px] font-bold ${isSelected ? 'text-emerald-700' : 'text-slate-400'}`}>
+                            <span className={`text-xs font-black ${isSelected ? 'text-emerald-700' : 'text-slate-500'}`}>
                               {business.currencySymbol}{v.price}
                             </span>
                           </div>
                           <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
-                            isSelected ? 'bg-emerald-600 border-emerald-600 scale-110 shadow-sm' : 'border-slate-200'
+                            isSelected ? 'bg-emerald-600 border-emerald-600' : 'border-slate-300'
                           }`}>
                             {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                           </div>
@@ -318,12 +442,15 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       );
                     })}
                   </div>
+                  {variantError && (
+                    <p className="text-xs font-bold text-rose-600">{variantError}</p>
+                  )}
                 </div>
               )}
 
               {/* Add-ons Selector */}
               {item.addons && item.addons.length > 0 && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
                     Custom Extras
                   </h4>
@@ -367,7 +494,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         </div>
 
         {/* Sticky Footer Actions */}
-        <div className="p-6 sm:p-8 border-t border-slate-100 bg-white flex flex-col sm:flex-row items-center gap-4">
+        <div className="p-5 sm:p-7 border-t border-slate-100 bg-white flex flex-col sm:flex-row items-center gap-4">
           {/* Quantity selector - for physical and cartable items */}
           {isCartable && (
             <div className="flex items-center bg-slate-100 rounded-2xl p-1 shrink-0 w-full sm:w-auto">
@@ -414,6 +541,34 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 <span>{actionResult.label}</span>
                 <div className="h-6 w-px bg-white/20 mx-1" />
                 <span className="font-mono bg-white/10 px-3 py-1 rounded-lg text-xs group-hover:bg-white/20">
+                  {business.currencySymbol}{totalPrice}
+                </span>
+              </button>
+            ) : checkoutMode === 'direct_buy' ? (
+              <button
+                type="button"
+                disabled={item.inStock === false}
+                onClick={handleDirectBuyWhatsApp}
+                className="w-full h-14 rounded-2xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-950 disabled:opacity-50 text-white font-black text-sm shadow-xl shadow-emerald-700/20 transition-all flex items-center justify-center gap-2.5 cursor-pointer group"
+              >
+                <MessageCircle className="w-5 h-5" />
+                <span>Buy Now / Order on WhatsApp</span>
+                <div className="h-6 w-px bg-white/20 mx-1" />
+                <span className="font-mono bg-white/10 px-3 py-1 rounded-lg text-xs">
+                  {business.currencySymbol}{totalPrice}
+                </span>
+              </button>
+            ) : checkoutMode === 'walkin_hold' ? (
+              <button
+                type="button"
+                disabled={item.inStock === false}
+                onClick={handleWalkinHold}
+                className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-black active:bg-slate-800 disabled:opacity-50 text-white font-black text-sm shadow-xl shadow-slate-900/20 transition-all flex items-center justify-center gap-2.5 cursor-pointer group"
+              >
+                <Store className="w-5 h-5" />
+                <span>Hold at Store / Ask on WhatsApp</span>
+                <div className="h-6 w-px bg-white/20 mx-1" />
+                <span className="font-mono bg-white/10 px-3 py-1 rounded-lg text-xs">
                   {business.currencySymbol}{totalPrice}
                 </span>
               </button>

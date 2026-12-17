@@ -43,7 +43,7 @@ const HeroWallpaperSvg: React.FC = () => (
   >
     <defs>
       <pattern
-        id="storelly-chat-doodle"
+        id="pagebee-chat-doodle"
         width="180"
         height="180"
         patternUnits="userSpaceOnUse"
@@ -81,7 +81,7 @@ const HeroWallpaperSvg: React.FC = () => (
         </g>
       </pattern>
     </defs>
-    <rect width="100%" height="100%" fill="url(#storelly-chat-doodle)" />
+    <rect width="100%" height="100%" fill="url(#pagebee-chat-doodle)" />
   </svg>
 );
 
@@ -141,7 +141,7 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             {/* Left Editorial Hero Column */}
             <div className="lg:col-span-6 space-y-5">
-              {/* Crisp Upright Kicker Line (Reference Style in Storelly Forest Green) */}
+              {/* Crisp Upright Kicker Line (Reference Style in PageBee.in Forest Green) */}
               <p className="text-sm sm:text-[15px] font-['Outfit',sans-serif] font-semibold tracking-[-0.01em] text-[#475569] flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span>Zero commission, 5-minute setup</span>
                 <span aria-hidden="true" className="text-[#94A3B8]">·</span>
@@ -152,11 +152,11 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
                 className="text-4xl sm:text-5xl lg:text-[58px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] leading-[1.06] tracking-[-0.035em]"
                 style={{ textWrap: 'balance' }}
               >
-                {heroConfig.headline && heroConfig.headline.includes('Storelly') ? (
+                {heroConfig.headline && (heroConfig.headline.includes('PageBee') || heroConfig.headline.includes('Storelly')) ? (
                   <>
-                    {heroConfig.headline.split('Storelly')[0]}
-                    <span className="text-[#14532D]">Storelly</span>
-                    {heroConfig.headline.split('Storelly')[1] || ''}
+                    {heroConfig.headline.replace(/Storelly/g, 'PageBee.in').split('PageBee.in')[0]}
+                    <span className="text-[#14532D]">PageBee.in</span>
+                    {heroConfig.headline.replace(/Storelly/g, 'PageBee.in').split('PageBee.in')[1] || ''}
                   </>
                 ) : (
                   <>
@@ -308,13 +308,13 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
       {/* 8. Interactive Voice & Text Reviews + Website Embed Widget */}
       <VoiceReviewsShowcaseSection onOpenAuth={onOpenAuth} />
 
-      {/* 9. Dynamic Storelly Pricing Section */}
+      {/* 9. Dynamic PageBee.in Pricing Section */}
       <PricingSection onOpenAuth={onOpenAuth} />
 
       {/* 10. FAQ & Contact */}
       <FAQSection />
 
-      {/* 11. Storelly Forest Green Footer */}
+      {/* 11. PageBee.in Forest Green Footer */}
       <LandingFooter
         onOpenMasterAdmin={onOpenMasterAdmin}
         onOpenAuth={onOpenAuth}

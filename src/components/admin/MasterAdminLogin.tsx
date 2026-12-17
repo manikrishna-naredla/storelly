@@ -4,6 +4,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswor
 import { auth, googleProvider } from '../../config/firebase';
 import { verifyAdminInFirestore, isUserAuthorizedAdmin, AUTHORIZED_ADMIN_EMAILS } from '../../services/adminService';
 import { getAppLogo } from '../../utils/branding';
+import { StorellyLogo } from '../common/StorellyLogo';
 
 interface MasterAdminLoginProps {
   onLoginSuccess: () => void;
@@ -182,7 +183,7 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
             onClick={onBackToApp}
             className="text-xs font-semibold text-slate-400 hover:text-white transition flex items-center gap-1 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Storelly
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to PageBee.in
           </button>
           <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
             <ShieldCheck className="w-3 h-3" /> Secure Access
@@ -191,13 +192,13 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
 
         <div className="text-center space-y-2">
           <div className="w-16 h-16 rounded-2xl overflow-hidden border border-slate-700 shadow-xl flex items-center justify-center bg-white mx-auto">
-            <img src={getAppLogo()} alt="Storelly Logo" className="w-full h-full object-cover" />
+            <StorellyLogo size="lg" variant="mark-only" logoUrl={getAppLogo()} />
           </div>
           <h1 className="text-2xl font-black text-white font-heading tracking-tight">
             Master Admin Control Center
           </h1>
           <p className="text-xs text-slate-400">
-            Authorized Storelly Platform Ownership & SaaS Management Portal
+            Authorized PageBee.in Platform Ownership & SaaS Management Portal
           </p>
         </div>
 
@@ -240,7 +241,7 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@storelly.com"
+                placeholder="owner@pagebee.in"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-3 pl-10 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition font-mono"
               />
             </div>

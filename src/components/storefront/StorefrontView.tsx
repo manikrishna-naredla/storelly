@@ -16,11 +16,16 @@ import {
   getAffiliateProducts,
   recordAnalyticsEvent,
   incrementShareCount,
+  createOrder,
+  generateSlug,
+  getCanonicalPageBeeUrl,
+  getGrowthModuleUrl,
 } from '../../services/firebaseService';
 import {
   BusinessProfile,
   Category,
   CatalogItem,
+  CatalogItemVariant,
   Offer,
   Review,
   EventItem,
@@ -74,6 +79,9 @@ import {
   ShieldCheck,
   Award,
   Youtube,
+  Pin,
+  Zap,
+  Copy,
 } from 'lucide-react';
 
 // Modals
@@ -89,15 +97,19 @@ import { CustomerOrdersModal } from './CustomerOrdersModal';
 import { CustomQuoteRequestModal } from './CustomQuoteRequestModal';
 import { EventsShowcase } from './EventsShowcase';
 import { AffiliateProductsShowcase } from './AffiliateProductsShowcase';
+import { OffersPassGrid } from './OffersPassGrid';
+import { VipOfferClubCard } from './VipOfferClubCard';
 import { resolveItemAction } from '../../utils/itemActionResolver';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
 import { normalizeSocialLinksToObject } from '../../utils/profileHelper';
-import { resolveProductPricing } from '../../utils/pricingHelper';
+import { resolveProductPricing, resolveCatalogVariantOptions } from '../../utils/pricingHelper';
 import { getWhatsAppCleanNumber } from '../../utils/phoneHelper';
+import { isSectionVisible } from '../../utils/sectionVisibility';
 
 interface StorefrontViewProps {
   business: BusinessProfile;
   initialView?: 'store' | 'events' | 'consultations' | 'quotes' | 'reviews';
+  initialCategory?: string;
   onBackToDashboard?: () => void;
   onOpenDigitalCard?: () => void;
 }
@@ -105,6 +117,7 @@ interface StorefrontViewProps {
 export const StorefrontView: React.FC<StorefrontViewProps> = ({
   business,
   initialView = 'store',
+  initialCategory,
   onBackToDashboard,
   onOpenDigitalCard,
 }) => {
@@ -203,6 +216,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setStorefrontBusinessId,
     items: cartItems,
     addItem,
+    getItemQuantity,
     totalItemsCount,
     subtotal,
     isCartOpen,
@@ -226,6 +240,24 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [foodFilter, setFoodFilter] = useState<'all' | 'veg' | 'non_veg'>('all');
   const [sortBy, setSortBy] = useState<'default' | 'price_asc' | 'price_desc'>('default');
+
+  // Card Variant & Checkout Action States
+  const [selectedVariantsByCard, setSelectedVariantsByCard] = useState<Record<string, CatalogItemVariant | undefined>>({});
+  const [sizeErrorItemId, setSizeErrorItemId] = useState<string | null>(null);
+  const [copiedAlbumSlug, setCopiedAlbumSlug] = useState(false);
+
+  // Walk-in Store Hold Modal State (no shipping address required)
+  const [walkinHoldModalState, setWalkinHoldModalState] = useState<{
+    item: CatalogItem;
+    variant?: CatalogItemVariant;
+    quantity: number;
+  } | null>(null);
+  const [holdCustomerName, setHoldCustomerName] = useState('');
+  const [holdCustomerPhone, setHoldCustomerPhone] = useState('');
+  const [holdNote, setHoldNote] = useState('');
+  const [isSubmittingHold, setIsSubmittingHold] = useState(false);
+  const [holdSuccessOrderNum, setHoldSuccessOrderNum] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<string | null>(null);
 
   // Modals
   const [selectedItemForDetail, setSelectedItemForDetail] = useState<CatalogItem | null>(null);
@@ -267,7 +299,19 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     business.modules?.table_delivery
   );
 
-  // Filter catalog items strictly based on current active module configuration
+  // Public Page Section Visibility Toggles (all default to true when undefined)
+  const secCatalog = isSectionVisible(business, 'showCatalog');
+  const secOffers = isSectionVisible(business, 'showOffers');
+  const secBioLinks = isSectionVisible(business, 'showBioLinks');
+  const secAffiliate = isSectionVisible(business, 'showAffiliate');
+  const secDigital = isSectionVisible(business, 'showDigitalProducts');
+  const secPortfolio = isSectionVisible(business, 'showPortfolio');
+  const secConsultations = isSectionVisible(business, 'showConsultations');
+  const secEvents = isSectionVisible(business, 'showEvents');
+  const secReviews = isSectionVisible(business, 'showReviews');
+  const secVipClub = isSectionVisible(business, 'showVipClub');
+
+  // Filter catalog items strictly based on current active module & section visibility configuration
   const filterCatalogItemsByModules = (items: CatalogItem[]): CatalogItem[] => {
     return items.filter((item) => {
       // 1. Digital product gating (digital files, courses, digital downloads)
@@ -277,15 +321,20 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         (item.productType !== 'physical' && Boolean(item.digitalFileUrl && item.digitalFileUrl.trim().length > 0));
 
       if (isDigitalItem) {
-        if (!isDigitalProductsEnabled) return false;
+        return isDigitalProductsEnabled && secDigital;
       }
 
       // 2. Consultation slots gating
       if (item.productType === 'consultation_slot') {
-        if (!isConsultationsEnabled) return false;
+        return isConsultationsEnabled && secConsultations;
       }
 
-      // 3. For creator profiles: physical commerce products must be gated if no commerce module is enabled
+      // 3. Physical / regular catalog products must respect showCatalog toggle
+      if (!secCatalog) {
+        return false;
+      }
+
+      // 4. For creator profiles: physical commerce products must be gated if no commerce module is enabled
       if (isCreator && (item.productType === 'physical' || !item.productType)) {
         if (!isCommerceEnabled && !isDigitalProductsEnabled) {
           return false;
@@ -385,6 +434,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     recordAnalyticsEvent(business.id, 'store_view', { slug: business.slug });
   }, [business.id, business.slug]);
 
+  const sortVisibleCategories = (cats: Category[]): Category[] => {
+    return (cats || [])
+      .filter((c) => c.isActive !== false && c.isArchived !== true)
+      .sort((a, b) => {
+        const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+        if (pinDiff !== 0) return pinDiff;
+        return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+      });
+  };
+
   // Load all public store data from Firestore with Instant LocalStorage Caching
   const loadStoreData = async () => {
     const cacheKey = `storelly_store_cache_${business.id}`;
@@ -395,7 +454,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       try {
         const parsed = JSON.parse(cachedData);
         setCatalogItems(filterCatalogItemsByModules(parsed.items || []));
-        setCategories(parsed.categories || []);
+        setCategories(sortVisibleCategories(parsed.categories || []));
         setOffers(parsed.offers || []);
         setReviews(parsed.reviews || []);
         setEvents(parsed.events || []);
@@ -434,7 +493,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         getAffiliateProducts(business.id),
       ]);
 
-      const activeCategories = fetchedCategories.filter((c) => c.isActive !== false);
+      const activeCategories = sortVisibleCategories(fetchedCategories);
       const activeOffers = fetchedOffers.filter((o) => o.isActive);
       const publishedReviews = fetchedReviews
         .filter((r) => r.status === 'published' || r.isApproved === true)
@@ -483,7 +542,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
   useEffect(() => {
     loadStoreData();
-  }, [business.id, JSON.stringify(business.modules)]);
+  }, [business.id, JSON.stringify(business.modules), JSON.stringify(business.enabledSections)]);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -506,24 +565,30 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       localStorage.setItem(`storelly_table_${business.id}`, tableParam);
     }
 
-    // Deep link to a specific item (gated by module flag)
+    // Deep link to a specific item (gated by module + section visibility flag)
     if (itemId && catalogItems.length > 0) {
       const item = catalogItems.find(i => i.id === itemId || i.slug === itemId);
       if (item) {
         if (item.productType === 'digital_file') {
-          if (isDigitalProductsEnabled) {
+          if (isDigitalProductsEnabled && secDigital) {
             setSelectedItemForDigital(item);
           }
-        } else {
+        } else if (secCatalog) {
           setSelectedItemForDetail(item);
         }
       }
     }
 
-    // Deep link to a specific category
-    if (categoryParam && categories.length > 0) {
+    // Deep link to a specific category or seasonal collection (/slug/collection/:collectionSlug or ?category=...)
+    const targetCategoryKey = categoryParam || initialCategory;
+    if (targetCategoryKey && categories.length > 0) {
+      const normalizedTarget = targetCategoryKey.trim().toLowerCase();
       const cat = categories.find(
-        c => c.id === categoryParam || c.slug === categoryParam || c.name.toLowerCase() === categoryParam.toLowerCase()
+        (c) =>
+          c.id === targetCategoryKey ||
+          (c.slug && c.slug.toLowerCase() === normalizedTarget) ||
+          generateSlug(c.name) === normalizedTarget ||
+          c.name.toLowerCase() === normalizedTarget
       );
       if (cat) {
         setSelectedCategory(cat.id);
@@ -534,22 +599,37 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     const effectiveView = viewParam || initialView;
     if (effectiveView === 'quotes') {
       setIsQuoteModalOpen(true);
-    } else if (effectiveView === 'reviews') {
+    } else if (effectiveView === 'reviews' && secReviews) {
       const el = document.getElementById('reviews-section');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
-    } else if (effectiveView === 'portfolio' && isPortfolioEnabled) {
+    } else if (effectiveView === 'portfolio' && isPortfolioEnabled && secPortfolio) {
       const el = document.getElementById('portfolio-section');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
-    } else if (effectiveView === 'events') {
+    } else if (effectiveView === 'events' && secEvents) {
       const el = document.getElementById('events-section');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
-    } else if (effectiveView === 'consultations') {
+    } else if (effectiveView === 'consultations' && isConsultationsEnabled && secConsultations) {
       const consultSlot = catalogItems.find(i => i.productType === 'consultation_slot' || i.type === 'service' || i.productType === 'service');
       if (consultSlot) {
         setSelectedItemForBooking(consultSlot);
       }
     }
-  }, [catalogItems, categories, initialView, isPortfolioEnabled, isDigitalProductsEnabled, business.id]);
+  }, [
+    catalogItems,
+    categories,
+    initialView,
+    initialCategory,
+    isPortfolioEnabled,
+    isDigitalProductsEnabled,
+    isConsultationsEnabled,
+    secCatalog,
+    secDigital,
+    secReviews,
+    secPortfolio,
+    secEvents,
+    secConsultations,
+    business.id,
+  ]);
 
   // Calculate average rating strictly from actual reviews (never invent fake 5.0)
   const averageRating =
@@ -557,19 +637,24 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
       : null;
 
-  // Filter & sort catalog items with strict module gating
+  // Filter & sort catalog items with strict module + section visibility gating
   const filteredItems = catalogItems
     .filter((item) => {
-      // 1. Explicit module gating defense
+      // 1. Explicit module & visibility gating defense
       const isDigitalItem =
         item.productType === 'digital_file' ||
         item.type === 'course' ||
         (item.productType !== 'physical' && Boolean(item.digitalFileUrl && item.digitalFileUrl.trim().length > 0));
 
-      if (isDigitalItem && !isDigitalProductsEnabled) return false;
-      if (item.productType === 'consultation_slot' && !isConsultationsEnabled) return false;
-      if (isCreator && (item.productType === 'physical' || !item.productType)) {
-        if (!isCommerceEnabled && !isDigitalProductsEnabled) return false;
+      if (isDigitalItem) {
+        if (!isDigitalProductsEnabled || !secDigital) return false;
+      } else if (item.productType === 'consultation_slot') {
+        if (!isConsultationsEnabled || !secConsultations) return false;
+      } else {
+        if (!secCatalog) return false;
+        if (isCreator && (item.productType === 'physical' || !item.productType)) {
+          if (!isCommerceEnabled && !isDigitalProductsEnabled) return false;
+        }
       }
 
       // 2. Category filter
@@ -649,7 +734,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           style={{ backgroundColor: primaryThemeColor }}
         >
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-white/90 shrink-0" />
             <span className="font-semibold text-white truncate">Customer Storefront Preview</span>
             <span className="hidden sm:inline text-white/70">({bizMeta.label})</span>
           </div>
@@ -844,9 +929,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         {/* Optional Lightweight Standalone Module Link Pills (strictly opt-in via owner toggle) */}
         {business.modules?.storefront_growth_pills === true && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-            {business.modules?.offers !== false && (
+            {secOffers && business.modules?.offers !== false && (
               <a
-                href={`/${business.slug}/offers`}
+                href={getGrowthModuleUrl(business, '/offers')}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
               >
                 <Tag className="w-3.5 h-3.5" />
@@ -855,7 +940,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             )}
             {business.modules?.stamp_card === true && (
               <a
-                href={`/${business.slug}/stamp`}
+                href={getGrowthModuleUrl(business, '/stamp')}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
               >
                 <Award className="w-3.5 h-3.5" />
@@ -864,7 +949,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             )}
             {business.modules?.counter_hub === true && (
               <a
-                href={`/${business.slug}/hub`}
+                href={getGrowthModuleUrl(business, '/hub')}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
               >
                 <QrCode className="w-3.5 h-3.5" />
@@ -873,16 +958,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             )}
             {business.modules?.reel_finder === true && (
               <a
-                href={`/${business.slug}/reels`}
+                href={getGrowthModuleUrl(business, '/reels')}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Reel Codes</span>
               </a>
             )}
-            {business.modules?.vip_club === true && (
+            {secVipClub && business.modules?.vip_club === true && (
               <a
-                href={`/${business.slug}/vip`}
+                href={getGrowthModuleUrl(business, '/vip')}
                 className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -892,8 +977,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           </div>
         )}
 
-        {/* Search, Filter & Categories Navigation Bar (shown only when items exist) */}
-        {catalogItems.length > 0 && (
+        {/* Search, Filter & Categories Navigation Bar (shown only when catalog/digital items are enabled & present) */}
+        {(secCatalog || secDigital || secConsultations) && catalogItems.length > 0 && (
           <div className={`sticky ${onBackToDashboard ? 'top-12 sm:top-14' : 'top-0'} z-30 bg-slate-50/80 backdrop-blur-xl border-b border-slate-200/60 -mx-4 sm:-mx-6 px-4 sm:px-6 py-4 transition-all duration-300`}>
             <div className="max-w-6xl mx-auto space-y-4">
               {/* Search bar & Sort Controls */}
@@ -968,7 +1053,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </div>
               </div>
 
-              {/* Categories Navigation */}
+              {/* Categories & Pinned Reel Collections Navigation */}
               {categories.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar touch-pan-x border-t border-slate-200/60 pt-4">
                   <button
@@ -992,14 +1077,28 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         key={cat.id}
                         type="button"
                         onClick={() => setSelectedCategory(cat.id)}
-                        className={`min-h-[40px] px-5 py-2.5 rounded-2xl text-xs font-black shrink-0 transition-all flex items-center gap-2 cursor-pointer border-2 ${
+                        className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs font-black shrink-0 transition-all flex items-center gap-2 cursor-pointer border-2 ${
                           isSelected
                             ? 'text-white shadow-lg'
+                            : cat.isPinned
+                            ? 'bg-amber-50/70 border-amber-200/80 text-slate-800 hover:border-amber-300'
                             : 'bg-white border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-200'
                         }`}
                         style={isSelected ? { backgroundColor: primaryThemeColor, borderColor: primaryThemeColor } : {}}
                       >
+                        {cat.isPinned && (
+                          <Pin className={`w-3 h-3 shrink-0 ${isSelected ? 'text-white' : 'text-amber-600'}`} />
+                        )}
                         <span>{cat.name}</span>
+                        {cat.seasonTag && (
+                          <span
+                            className={`text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                              isSelected ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {cat.seasonTag}
+                          </span>
+                        )}
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded-lg font-bold ${
                             isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-400'
@@ -1016,7 +1115,91 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           </div>
         )}
 
-        {/* Catalog Items Grid */}
+        {/* Active Collection Album Header (shown when catalog is enabled & filtering a specific category/collection) */}
+        {(secCatalog || secDigital) && selectedCategory !== 'all' && (() => {
+          const activeCollection = categories.find((c) => c.id === selectedCategory);
+          if (!activeCollection) return null;
+          const collectionSlug = activeCollection.slug || generateSlug(activeCollection.name);
+          const collectionShareUrl = getCanonicalPageBeeUrl(business, `/collection/${collectionSlug}`);
+
+          return (
+            <section className="rounded-3xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
+              {activeCollection.image && (
+                <div className="h-32 sm:h-44 w-full bg-slate-100 overflow-hidden">
+                  <SafeImage
+                    src={activeCollection.image}
+                    alt={activeCollection.name}
+                    fallbackType="banner"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+              <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeCollection.isPinned && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-wider">
+                        <Pin className="w-3 h-3" />
+                        <span>Pinned Drop</span>
+                      </span>
+                    )}
+                    {activeCollection.seasonTag && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
+                        <Sparkles className="w-3 h-3" />
+                        <span>{activeCollection.seasonTag}</span>
+                      </span>
+                    )}
+                    <span className="text-[11px] font-bold text-slate-400">
+                      {filteredItems.length} {filteredItems.length === 1 ? 'Item' : 'Items'}
+                    </span>
+                  </div>
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 font-heading truncate">
+                    {activeCollection.name}
+                  </h2>
+                  {activeCollection.description && (
+                    <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+                      {activeCollection.description}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(collectionShareUrl).catch(() => {});
+                      setCopiedAlbumSlug(true);
+                      setTimeout(() => setCopiedAlbumSlug(false), 2000);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedAlbumSlug ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Album Link Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Share Album</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory('all')}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    All Items
+                  </button>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
+
+        {/* Catalog Items Grid (cleanly hidden when owner disables Catalog + no enabled Digital/Consultation items) */}
+        {(secCatalog || filteredItems.length > 0) && (
         <div>
           {filteredItems.length === 0 ? (
             isCreator && !isDigitalProductsEnabled ? (
@@ -1086,15 +1269,57 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 const isBookable = actionResult.isBooking;
                 const isDigital = actionResult.isDigital;
                 const isCartable = actionResult.isCartable && business.modules?.cart_ordering !== false;
+                const checkoutMode = business.checkoutMode || 'cart';
 
-                const pricing = resolveProductPricing(item);
+                const { mode: pricingMode, options: variantOptions } = resolveCatalogVariantOptions(item);
+                const hasVariants = variantOptions.length > 0;
+                // Weight/Pack variants auto-pick first option for instant live pricing; Sizes require manual customer tap
+                const chosenVariant =
+                  selectedVariantsByCard[item.id] ||
+                  (pricingMode === 'weights' && variantOptions.length > 0 ? variantOptions[0] : undefined);
+
+                const pricing = resolveProductPricing(item, chosenVariant);
                 const displayPrice = pricing.sellingPrice;
                 const hasDiscount = pricing.hasDiscount;
                 const originalPrice = pricing.originalPrice;
-                const inCart = cartItems.find((c) => c.catalogItem.id === item.id);
-                const hasVariants = Boolean(item.variants && item.variants.length > 0);
-                const variantItemsInCart = hasVariants ? cartItems.filter((c) => c.catalogItem.id === item.id) : [];
-                const totalVariantQty = variantItemsInCart.reduce((sum, c) => sum + c.quantity, 0);
+
+                const activeQty = chosenVariant
+                  ? getItemQuantity(item.id, chosenVariant.id)
+                  : getItemQuantity(item.id);
+                const waCleanPhone = getWhatsAppCleanNumber(business.whatsapp || business.phone || '');
+
+                const ensureSizeChosenIfRequired = (): boolean => {
+                  if (pricingMode === 'sizes' && variantOptions.length > 0 && !chosenVariant) {
+                    setSizeErrorItemId(item.id);
+                    return false;
+                  }
+                  setSizeErrorItemId((prev) => (prev === item.id ? null : prev));
+                  return true;
+                };
+
+                const triggerDirectBuyWhatsApp = () => {
+                  if (!ensureSizeChosenIfRequired()) return;
+                  const optionSuffix = chosenVariant ? ` [${chosenVariant.name}]` : '';
+                  const msg = encodeURIComponent(
+                    `Hi ${business.name}, I would like to buy:\n• ${item.name}${optionSuffix} — ${business.currencySymbol}${displayPrice}\nPlease share payment & delivery details.\n\n— Powered by PageBee.in • ${getCanonicalPageBeeUrl(business)}`
+                  );
+                  if (waCleanPhone) {
+                    window.open(`https://wa.me/${waCleanPhone}?text=${msg}`, '_blank', 'noopener,noreferrer');
+                  } else {
+                    setSelectedItemForDetail(item);
+                  }
+                };
+
+                const triggerWalkinHoldModal = () => {
+                  if (!ensureSizeChosenIfRequired()) return;
+                  setHoldSuccessOrderNum(null);
+                  setHoldError(null);
+                  setWalkinHoldModalState({
+                    item,
+                    variant: chosenVariant,
+                    quantity: 1,
+                  });
+                };
 
                 return (
                   <div
@@ -1165,10 +1390,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         </div>
                       )}
 
-                      {/* Quick Add Hover Button (Desktop only, for cartable physical products without variants) */}
-                      {isCartable && item.inStock !== false && !hasVariants && (
+                      {/* Quick Add Hover Button (Desktop only, when cart mode active & single-price product without options) */}
+                      {checkoutMode === 'cart' && isCartable && item.inStock !== false && !hasVariants && (
                         <div className="absolute bottom-3 right-3 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 hidden md:block">
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               addItem(item, 1);
@@ -1183,7 +1409,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     </div>
 
                     {/* Content Card Body */}
-                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
                       <div
                         onClick={() => setSelectedItemForDetail(item)}
                         className="cursor-pointer space-y-2"
@@ -1223,12 +1449,66 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         )}
                       </div>
 
+                      {/* Interactive Size / Weight Variant Pills right on Card */}
+                      {isCartable && hasVariants && item.inStock !== false && (
+                        <div
+                          className="space-y-1.5 pt-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              {pricingMode === 'sizes' ? 'Pick Size' : pricingMode === 'weights' ? 'Select Pack' : 'Options'}
+                            </span>
+                            {sizeErrorItemId === item.id && (
+                              <span className="text-[10px] font-bold text-rose-600 animate-pulse">
+                                Select a size first
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {variantOptions.map((opt) => {
+                              const isPicked = chosenVariant?.id === opt.id || chosenVariant?.name === opt.name;
+                              return (
+                                <button
+                                  key={opt.id || opt.name}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedVariantsByCard((prev) => ({
+                                      ...prev,
+                                      [item.id]: opt,
+                                    }));
+                                    if (sizeErrorItemId === item.id) {
+                                      setSizeErrorItemId(null);
+                                    }
+                                  }}
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                    isPicked
+                                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                      : sizeErrorItemId === item.id
+                                      ? 'bg-rose-50 text-rose-700 border-rose-300 hover:border-rose-400'
+                                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                                  }`}
+                                >
+                                  <span>{opt.name}</span>
+                                  {pricingMode === 'weights' && typeof opt.price === 'number' && (
+                                    <span className={`ml-1 text-[10px] ${isPicked ? 'text-emerald-300' : 'text-slate-400'}`}>
+                                      {business.currencySymbol}{opt.price}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Price & Action Row */}
-                      <div className="pt-3 border-t border-slate-50 flex items-center justify-between gap-4">
-                        <div className="space-y-0.5">
+                      <div className="pt-3 border-t border-slate-50 flex items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
                           <div className="text-base sm:text-xl font-black text-slate-900 font-heading leading-none">
                             {business.currencySymbol}{displayPrice}
-                            {item.unit && (
+                            {item.unit && pricingMode !== 'weights' && (
                               <span className="text-[10px] font-bold text-slate-400 ml-1">
                                 /{item.unit}
                               </span>
@@ -1241,7 +1521,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           )}
                         </div>
 
-                        {/* Order / Book / Digital / Add to Cart Action */}
+                        {/* Order / Book / Digital / Checkout Mode Action */}
                         {isDigital ? (
                           <button
                             type="button"
@@ -1249,7 +1529,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                                e.stopPropagation();
                                handleDigitalPurchase(item);
                             }}
-                            className="min-h-[44px] px-4 py-2.5 text-white text-xs font-bold rounded-[var(--r12)] shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90"
+                            className="min-h-[44px] px-4 py-2.5 text-white text-xs font-bold rounded-[var(--r12)] shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90 shrink-0"
                             style={{ backgroundColor: primaryThemeColor }}
                           >
                             <Download className="w-4 h-4" />
@@ -1262,47 +1542,57 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                               e.stopPropagation();
                               setSelectedItemForBooking(item);
                             }}
-                            className="min-h-[44px] px-4 py-2.5 text-white text-xs font-bold rounded-[var(--r12)] shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90"
+                            className="min-h-[44px] px-4 py-2.5 text-white text-xs font-bold rounded-[var(--r12)] shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90 shrink-0"
                             style={{ backgroundColor: primaryThemeColor }}
                           >
                             <CalendarCheck className="w-4 h-4" />
                             <span className="hidden sm:inline">{actionResult.buttonText}</span>
                           </button>
                         ) : isCartable ? (
-                          <div className="flex items-center">
-                            {hasVariants ? (
+                          <div className="flex items-center shrink-0">
+                            {checkoutMode === 'direct_buy' ? (
                               <button
                                 type="button"
                                 disabled={item.inStock === false}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setSelectedItemForDetail(item);
+                                  triggerDirectBuyWhatsApp();
                                 }}
-                                className={`min-h-[44px] px-4 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 ${
+                                className={`min-h-[44px] px-3.5 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 ${
                                   item.inStock === false
                                     ? 'bg-[var(--g100)] text-[var(--t3)] cursor-not-allowed shadow-none'
-                                    : totalVariantQty > 0
-                                    ? 'bg-[var(--g100)] text-[var(--g700)] border-2 border-[var(--g600)] hover:bg-[var(--g200)]'
                                     : 'text-white hover:opacity-90'
                                 }`}
-                                style={item.inStock !== false && totalVariantQty === 0 ? { backgroundColor: primaryThemeColor } : {}}
+                                style={item.inStock !== false ? { backgroundColor: primaryThemeColor } : {}}
                               >
-                                {totalVariantQty > 0 ? (
-                                  <span>In Cart ({totalVariantQty})</span>
-                                ) : (
-                                  <>
-                                    <Plus className="w-4 h-4" />
-                                    <span>Add to Cart</span>
-                                  </>
-                                )}
+                                <Zap className="w-3.5 h-3.5" />
+                                <span>Buy Now</span>
                               </button>
-                            ) : inCart && inCart.quantity > 0 ? (
-                              <div className="flex items-center bg-[var(--g100)] rounded-[var(--r12)] p-1 gap-2 border border-[var(--border)]">
+                            ) : checkoutMode === 'walkin_hold' ? (
+                              <button
+                                type="button"
+                                disabled={item.inStock === false}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  triggerWalkinHoldModal();
+                                }}
+                                className={`min-h-[44px] px-3.5 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                                  item.inStock === false
+                                    ? 'bg-[var(--g100)] text-[var(--t3)] cursor-not-allowed shadow-none'
+                                    : 'text-white hover:opacity-90'
+                                }`}
+                                style={item.inStock !== false ? { backgroundColor: primaryThemeColor } : {}}
+                              >
+                                <Store className="w-3.5 h-3.5" />
+                                <span>Hold / Ask</span>
+                              </button>
+                            ) : activeQty > 0 ? (
+                              <div className="flex items-center bg-[var(--g100)] rounded-[var(--r12)] p-1 gap-1.5 border border-[var(--border)]">
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    addItem(item, -1);
+                                    addItem(item, -1, chosenVariant);
                                   }}
                                   className="w-8 h-8 flex items-center justify-center text-[var(--t1)] hover:bg-[var(--card)] rounded-[var(--r8)] transition cursor-pointer font-bold text-sm"
                                   title="Decrease quantity"
@@ -1310,13 +1600,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                                   -
                                 </button>
                                 <span className="w-6 text-center text-xs font-bold text-[var(--t1)]">
-                                  {inCart.quantity}
+                                  {activeQty}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    addItem(item, 1);
+                                    if (!ensureSizeChosenIfRequired()) return;
+                                    addItem(item, 1, chosenVariant);
                                   }}
                                   className="w-8 h-8 flex items-center justify-center text-[var(--t1)] hover:bg-[var(--card)] rounded-[var(--r8)] transition cursor-pointer font-bold text-sm"
                                   title="Increase quantity"
@@ -1330,7 +1621,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                                 disabled={item.inStock === false}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  addItem(item, 1);
+                                  if (!ensureSizeChosenIfRequired()) return;
+                                  addItem(item, 1, chosenVariant);
                                 }}
                                 className={`min-h-[44px] px-4 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 ${
                                   item.inStock === false
@@ -1349,11 +1641,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              const waPhone = (business.whatsapp || business.phone || '').replace(/\D/g, '');
                               const msg = encodeURIComponent(`Hi ${business.name}, I'm interested in "${item.name}" (${business.currencySymbol}${displayPrice}). Please share more details.`);
-                              window.open(`https://wa.me/${waPhone}?text=${msg}`, '_blank');
+                              window.open(`https://wa.me/${waCleanPhone}?text=${msg}`, '_blank', 'noopener,noreferrer');
                             }}
-                            className="min-h-[44px] px-4 py-2.5 text-white rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 hover:opacity-90"
+                            className="min-h-[44px] px-4 py-2.5 text-white rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 hover:opacity-90 shrink-0"
                             style={{ backgroundColor: primaryThemeColor }}
                             title="Inquire on WhatsApp"
                           >
@@ -1369,21 +1660,166 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
           )}
         </div>
+        )}
 
-        {/* Live Events, Workshops & Masterclasses Showcase (strictly gated by active events module) */}
-        {Boolean((business.modules?.events_tickets || business.modules?.events_ticketing) && events.length > 0) && (
+        {/* Exclusive Offers & Digital Gift Passes (gated by showOffers & offers module) */}
+        {secOffers && business.modules?.offers !== false && offers.length > 0 && (
+          <OffersPassGrid business={business} offers={offers} />
+        )}
+
+        {/* Bio Links Section (gated by showBioLinks when owner published links) */}
+        {secBioLinks && bioLinks.length > 0 && (
+          <section id="biolinks-section" className="rounded-[var(--r24)] bg-[var(--card)] border border-[var(--border)] p-6 sm:p-8 shadow-[var(--shadow-xs)] space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-[var(--r12)] bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center">
+                  <LinkIcon className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-[var(--t1)] font-heading">
+                    Quick Links &amp; Resources
+                  </h3>
+                  <p className="text-xs text-[var(--t2)]">
+                    Direct destinations curated by {business.name}
+                  </p>
+                </div>
+              </div>
+              <a
+                href={`/@${business.username || business.slug}`}
+                className="text-xs font-bold text-[var(--g700)] hover:underline inline-flex items-center gap-1"
+              >
+                <span>All Links</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {bioLinks.map((link) => {
+                const rawUrl = String(link.url || '').trim();
+                const href = rawUrl.startsWith('/') || /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('mailto:') || rawUrl.startsWith('tel:')
+                  ? rawUrl
+                  : `https://${rawUrl}`;
+                return (
+                  <a
+                    key={link.id}
+                    href={href}
+                    target={rawUrl.startsWith('/') ? undefined : '_blank'}
+                    rel={rawUrl.startsWith('/') ? undefined : 'noopener noreferrer'}
+                    className="p-3.5 rounded-[var(--r16)] bg-[var(--bg)] hover:bg-[var(--g50)] border border-[var(--border)] hover:border-[var(--g500)]/50 transition flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-[var(--t1)] truncate">{link.title}</div>
+                      {link.subtitle && (
+                        <div className="text-[11px] text-[var(--t2)] truncate">{link.subtitle}</div>
+                      )}
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--t3)] shrink-0" />
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Work Portfolio Showcase Preview (gated by showPortfolio & portfolio module) */}
+        {secPortfolio && isPortfolioEnabled && portfolioItems.length > 0 && (
+          <section id="portfolio-section" className="rounded-[var(--r24)] bg-[var(--card)] border border-[var(--border)] p-6 sm:p-8 shadow-[var(--shadow-xs)] space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-[var(--r12)] bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Briefcase className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-[var(--t1)] font-heading">
+                    Selected Work &amp; Portfolio
+                  </h3>
+                  <p className="text-xs text-[var(--t2)]">
+                    Explore featured projects and case studies
+                  </p>
+                </div>
+              </div>
+              <a
+                href={`/portfolio/${business.slug}`}
+                className="min-h-[40px] px-3.5 py-2 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-xs font-bold text-[var(--t1)] inline-flex items-center gap-1.5"
+              >
+                <span>Open Full Portfolio</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {portfolioItems.slice(0, 3).map((proj: any) => (
+                <a
+                  key={proj.id}
+                  href={proj.externalUrl || `/portfolio/${business.slug}`}
+                  target={proj.externalUrl ? '_blank' : undefined}
+                  rel={proj.externalUrl ? 'noopener noreferrer' : undefined}
+                  className="rounded-[var(--r16)] bg-[var(--bg)] border border-[var(--border)] overflow-hidden hover:border-[var(--g500)]/50 transition flex flex-col"
+                >
+                  {proj.coverImage && (
+                    <div className="h-36 bg-slate-100 overflow-hidden">
+                      <SafeImage src={proj.coverImage} alt={proj.title} className="w-full h-full object-cover" />
+                    </div>
+                  )}
+                  <div className="p-3.5 space-y-1">
+                    {proj.category && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--g700)]">{proj.category}</span>
+                    )}
+                    <h4 className="text-xs sm:text-sm font-black text-[var(--t1)] line-clamp-1">{proj.title}</h4>
+                    {proj.description && (
+                      <p className="text-[11px] text-[var(--t2)] line-clamp-2">{proj.description}</p>
+                    )}
+                  </div>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 1:1 Consultations Booking Banner (gated by showConsultations) */}
+        {secConsultations && isConsultationsEnabled && (
+          <section className="rounded-[var(--r24)] bg-[var(--card)] border border-[var(--border)] p-5 sm:p-6 shadow-[var(--shadow-xs)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[var(--r12)] bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                <CalendarCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-[var(--t1)] font-heading">
+                  Book a 1:1 Session or Appointment
+                </h3>
+                <p className="text-xs text-[var(--t2)]">
+                  Pick a date and time directly with {business.name}.
+                </p>
+              </div>
+            </div>
+            <a
+              href={`/consult/${business.slug}`}
+              className="min-h-[44px] px-5 py-2.5 rounded-[var(--r12)] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 transition hover:opacity-90"
+              style={{ backgroundColor: primaryThemeColor }}
+            >
+              <CalendarCheck className="w-4 h-4" />
+              <span>Book Consultation</span>
+            </a>
+          </section>
+        )}
+
+        {/* Live Events, Workshops & Masterclasses Showcase (gated by showEvents & active events module) */}
+        {secEvents && Boolean((business.modules?.events_tickets || business.modules?.events_ticketing) && events.length > 0) && (
           <div id="events-section">
             <EventsShowcase events={events} business={business} />
           </div>
         )}
 
-        {/* Affiliate & Recommended Products Showcase */}
-        {affiliateProducts.length > 0 && (
+        {/* Affiliate & Recommended Products Showcase (gated by showAffiliate) */}
+        {secAffiliate && affiliateProducts.length > 0 && (
           <AffiliateProductsShowcase items={affiliateProducts} business={business} />
         )}
 
-        {/* Customer Reviews & Trust Section (strictly gated by reviews module) */}
-        {business.modules?.reviews !== false && (
+        {/* VIP Customer Offer Club (gated by showVipClub & vip_club module) */}
+        {secVipClub && business.modules?.vip_club === true && (
+          <VipOfferClubCard business={business} variant="storefront" />
+        )}
+
+        {/* Customer Reviews & Trust Section (gated by showReviews & reviews module) */}
+        {secReviews && business.modules?.reviews !== false && (
           <section id="reviews-section" className="rounded-[var(--r24)] bg-[var(--card)] border border-[var(--border)] p-6 sm:p-8 shadow-[var(--shadow-xs)] space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -1640,7 +2076,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
             
             <div className="p-3.5 rounded-2xl bg-white border border-emerald-100 flex items-center gap-2.5 shadow-xs">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
               <div className="space-y-0.5">
                 <span className="text-[9px] font-black text-emerald-700 uppercase tracking-wider block">Operational Status</span>
                 <span className="text-xs font-black text-emerald-950">Accepting Orders Now</span>
@@ -1666,8 +2102,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         </div>
       </main>
 
-      {/* Floating Bottom Cart Bar (if items in cart) */}
-      {totalItemsCount > 0 && isOrderable && (
+      {/* Floating Bottom Cart Bar (only shown when Catalog is visible and Cart mode active) */}
+      {secCatalog && totalItemsCount > 0 && isOrderable && (business.checkoutMode || 'cart') === 'cart' && (
         <aside aria-label="Cart summary" className="fixed bottom-6 left-4 right-4 max-w-lg mx-auto z-50 animate-in slide-in-from-bottom-10 duration-500">
           <button
             onClick={() => setIsCartOpen(true)}
@@ -1782,9 +2218,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 );
               })()}
 
-              <div className="text-center md:text-right space-y-0.5">
+              <div className="text-center md:text-right space-y-1">
                 <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">© {new Date().getFullYear()} {business.name}</p>
-                <p className="text-[9px] text-slate-400">All rights reserved</p>
+                <p className="text-[10px] text-slate-400">
+                  Powered by <a href="https://pagebee.in" target="_blank" rel="noopener noreferrer" className="font-bold text-[#14532D] hover:underline">PageBee.in</a>
+                </p>
               </div>
             </div>
           </div>
@@ -1796,6 +2234,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         item={selectedItemForDetail}
         business={business}
         isOpen={!!selectedItemForDetail}
+        initialVariant={selectedItemForDetail ? selectedVariantsByCard[selectedItemForDetail.id] : undefined}
         onClose={() => setSelectedItemForDetail(null)}
         onBookItem={(item) => {
           setSelectedItemForDetail(null);
@@ -1805,7 +2244,219 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           setSelectedItemForDetail(null);
           handleDigitalPurchase(item);
         }}
+        onRequestWalkinHold={(itm, variant, qty) => {
+          setHoldSuccessOrderNum(null);
+          setHoldError(null);
+          setWalkinHoldModalState({
+            item: itm,
+            variant,
+            quantity: qty || 1,
+          });
+        }}
       />
+
+      {/* Walk-in Store Hold / Ask on WhatsApp Modal (No shipping address required) */}
+      {walkinHoldModalState && (() => {
+        const holdPricing = resolveProductPricing(walkinHoldModalState.item, walkinHoldModalState.variant);
+        const holdUnitPrice = holdPricing.sellingPrice;
+        const holdQty = Math.max(1, walkinHoldModalState.quantity || 1);
+        const holdTotal = holdUnitPrice * holdQty;
+        const variantLabel = walkinHoldModalState.variant ? walkinHoldModalState.variant.name : '';
+        const waClean = getWhatsAppCleanNumber(business.whatsapp || business.phone || '');
+
+        const handleConfirmWalkinHold = async (e: React.FormEvent) => {
+          e.preventDefault();
+          if (!holdCustomerName.trim() || !holdCustomerPhone.trim()) {
+            setHoldError('Please enter your name and mobile number to reserve this item.');
+            return;
+          }
+          try {
+            setIsSubmittingHold(true);
+            setHoldError(null);
+            const created = await createOrder(business.id, {
+              customerName: holdCustomerName.trim(),
+              customerPhone: holdCustomerPhone.trim(),
+              orderType: 'pickup',
+              items: [
+                {
+                  itemId: walkinHoldModalState.item.id,
+                  name: walkinHoldModalState.item.name,
+                  quantity: holdQty,
+                  price: holdUnitPrice,
+                  variantId: walkinHoldModalState.variant?.id || undefined,
+                  variantName: variantLabel || undefined,
+                  image: walkinHoldModalState.item.images?.[0] || undefined,
+                  unit: walkinHoldModalState.item.unit || undefined,
+                },
+              ],
+              subtotal: holdTotal,
+              discount: 0,
+              deliveryFee: 0,
+              tax: 0,
+              total: holdTotal,
+              paymentStatus: 'pending',
+              paymentMethod: 'cash_at_counter',
+              status: 'pending',
+              notes: holdNote.trim()
+                ? `[Store Hold] ${holdNote.trim()}`
+                : '[Store Hold / Walk-in Reservation]',
+            });
+            setHoldSuccessOrderNum(created.orderNumber);
+            if (waClean) {
+              const optionStr = variantLabel ? ` (${variantLabel})` : '';
+              const waText = encodeURIComponent(
+                `Hi ${business.name}, please hold this item at store for me!\n\nRef: ${created.orderNumber}\nItem: ${walkinHoldModalState.item.name}${optionStr} x ${holdQty}\nPrice: ${business.currencySymbol}${holdTotal}\nName: ${holdCustomerName.trim()}\nPhone: ${holdCustomerPhone.trim()}${holdNote.trim() ? `\nNote: ${holdNote.trim()}` : ''}\n\n— Powered by PageBee.in • ${getCanonicalPageBeeUrl(business)}`
+              );
+              window.open(`https://wa.me/${waClean}?text=${waText}`, '_blank', 'noopener,noreferrer');
+            }
+          } catch (err: any) {
+            setHoldError(err?.message || 'Could not place store hold right now. Try WhatsApp instead.');
+          } finally {
+            setIsSubmittingHold(false);
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
+            <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Store className="w-4 h-4 text-emerald-600" />
+                  <h3 className="text-sm font-black text-slate-900">Hold at Store / Ask</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWalkinHoldModalState(null)}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {holdSuccessOrderNum ? (
+                <div className="p-6 text-center space-y-4">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="text-base font-black text-slate-900">
+                      Store Hold Confirmed ({holdSuccessOrderNum})
+                    </h4>
+                    <p className="text-xs text-slate-600">
+                      We have reserved {walkinHoldModalState.item.name}
+                      {variantLabel ? ` (${variantLabel})` : ''} for your walk-in visit at {business.name}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setWalkinHoldModalState(null)}
+                    className="w-full py-2.5 bg-slate-900 text-white text-xs font-bold rounded-xl cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleConfirmWalkinHold} className="p-6 space-y-4">
+                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                    {walkinHoldModalState.item.images?.[0] && (
+                      <SafeImage
+                        src={walkinHoldModalState.item.images[0]}
+                        alt={walkinHoldModalState.item.name}
+                        fallbackType="product"
+                        className="w-14 h-14 rounded-xl object-cover shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-black text-slate-900 truncate">
+                        {walkinHoldModalState.item.name}
+                      </p>
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        {variantLabel ? `${variantLabel} • ` : ''}Qty {holdQty}
+                      </p>
+                      <p className="text-sm font-black text-emerald-700 mt-0.5">
+                        {business.currencySymbol}{holdTotal}
+                      </p>
+                    </div>
+                  </div>
+
+                  {holdError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                      {holdError}
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Your Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={holdCustomerName}
+                      onChange={(e) => setHoldCustomerName(e.target.value)}
+                      placeholder="Enter your name"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Mobile / WhatsApp Number *
+                    </label>
+                    <input
+                      type="tel"
+                      value={holdCustomerPhone}
+                      onChange={(e) => setHoldCustomerPhone(e.target.value)}
+                      placeholder="10-digit mobile number"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Visit Time / Question (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={holdNote}
+                      onChange={(e) => setHoldNote(e.target.value)}
+                      placeholder="e.g. Coming at 6 PM today, check colour availability"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={isSubmittingHold}
+                      className="w-full py-3 rounded-xl text-white text-xs font-black shadow-md transition flex items-center justify-center gap-2 cursor-pointer hover:opacity-90"
+                      style={{ backgroundColor: primaryThemeColor }}
+                    >
+                      {isSubmittingHold && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>Confirm Store Hold{waClean ? ' & WhatsApp' : ''}</span>
+                    </button>
+
+                    {waClean && (
+                      <a
+                        href={`https://wa.me/${waClean}?text=${encodeURIComponent(
+                          `Hi ${business.name}, can you hold "${walkinHoldModalState.item.name}${variantLabel ? ` (${variantLabel})` : ''}" (${business.currencySymbol}${holdTotal}) for me or share more photos?`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Just Ask on WhatsApp Instead</span>
+                      </a>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Specialized Booking Modals */}
       {selectedItemForBooking && (

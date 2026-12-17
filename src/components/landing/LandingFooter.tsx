@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Store,
   Mail,
   ShieldCheck,
   ArrowRight,
@@ -8,6 +7,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { getAppLogo, getAppName } from '../../utils/branding';
+import { StorellyLogo } from '../common/StorellyLogo';
 
 interface LandingFooterProps {
   onOpenMasterAdmin?: () => void;
@@ -70,18 +70,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
           {/* Col 1: Brand */}
           <div className="col-span-2 space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl overflow-hidden border border-emerald-400/30 shadow-sm flex items-center justify-center bg-[#FFFFFF] text-[#14532D]">
-                {!logoError && appLogo ? (
-                  <img
-                    src={appLogo}
-                    alt={`${appName} Logo`}
-                    className="w-full h-full object-cover"
-                    onError={() => setLogoError(true)}
-                  />
-                ) : (
-                  <Store className="w-5 h-5" />
-                )}
-              </div>
+              <StorellyLogo size="md" variant="mark-only" logoUrl={!logoError ? appLogo : ''} />
               <span className="text-xl font-['Plus_Jakarta_Sans',sans-serif] font-extrabold text-white tracking-[-0.03em]">
                 {appName}
               </span>
@@ -177,10 +166,10 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               </li>
               <li>
                 <a
-                  href="mailto:support@storelly.com"
+                  href="mailto:support@pagebee.in"
                   className="hover:text-white transition-colors"
                 >
-                  support@storelly.com
+                  support@pagebee.in
                 </a>
               </li>
             </ul>
@@ -194,11 +183,11 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
           </p>
           <div className="flex items-center gap-5 flex-wrap justify-center">
             <a
-              href="mailto:support@storelly.com"
+              href="mailto:support@pagebee.in"
               className="flex items-center gap-1.5 hover:text-white transition-colors"
             >
               <Mail className="w-3.5 h-3.5 text-emerald-300" />
-              <span>support@storelly.com</span>
+              <span>support@pagebee.in</span>
             </a>
             {onOpenMasterAdmin && (
               <button

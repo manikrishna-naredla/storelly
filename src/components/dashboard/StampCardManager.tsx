@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BusinessProfile } from '../../types';
-import { updateBusinessProfile } from '../../services/firebaseService';
+import { updateBusinessProfile, getCanonicalPageBeeUrl, getGrowthModuleUrl } from '../../services/firebaseService';
 import {
   buildWhatsAppLink,
   DEFAULT_STAMP_CARD_SETTINGS,
@@ -75,32 +75,37 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
     setTimeout(() => setToast(null), 3800);
   };
 
-  const publicStampUrl = useMemo(() => {
-    const origin =
-      typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
-        : 'https://storelly.in';
-    return `${origin}/${business.slug}/stamp`;
-  }, [business.slug]);
+  const publicStampUrl = useMemo(
+    () => getGrowthModuleUrl(business, '/stamp'),
+    [business]
+  );
+  const canonicalStampUrl = useMemo(
+    () => getCanonicalPageBeeUrl(business, '/stamp'),
+    [business]
+  );
 
   const loadAll = async () => {
     setIsLoading(true);
     try {
-      const [{ settings: loadedSettings, exists }, loadedMembers] = await Promise.all([
-        getStampCardSettings(business.id),
-        listStampMembers(business.id),
-      ]);
+      const { settings: loadedSettings, exists } = await getStampCardSettings(business.id);
       const resolvedSettings =
         business.modules?.stamp_card === false
           ? { ...loadedSettings, isEnabled: false }
-          : !exists
+          : business.modules?.stamp_card === true || !exists
             ? { ...loadedSettings, isEnabled: true }
             : loadedSettings;
       setSettings(resolvedSettings);
-      setMembers(loadedMembers);
-    } catch (err) {
+
+      try {
+        const loadedMembers = await listStampMembers(business.id);
+        setMembers(loadedMembers);
+      } catch (memberErr: any) {
+        console.warn('Stamp members load notice:', memberErr);
+        setMembers([]);
+      }
+    } catch (err: any) {
       console.error(err);
-      showToast('Failed to load stamp card data.', 'error');
+      showToast(err?.message || 'Failed to load stamp card data.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -884,8 +889,8 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
           <style>{`
             @media print {
               body * { visibility: hidden !important; }
-              #storelly-stamp-a4-poster, #storelly-stamp-a4-poster * { visibility: visible !important; }
-              #storelly-stamp-a4-poster {
+              #pagebee-stamp-a4-poster, #pagebee-stamp-a4-poster * { visibility: visible !important; }
+              #pagebee-stamp-a4-poster {
                 position: fixed !important;
                 inset: 0 !important;
                 width: 100% !important;
@@ -921,7 +926,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
             </div>
 
             <div
-              id="storelly-stamp-a4-poster"
+              id="pagebee-stamp-a4-poster"
               className="p-8 sm:p-10 bg-white text-center space-y-6"
             >
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] text-xs font-extrabold uppercase tracking-wider">
@@ -959,7 +964,10 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
                 <p className="text-base font-bold text-[#0F172A]">
                   Scan at the Billing Counter to Collect Your +1 Stamp
                 </p>
-                <p className="text-xs font-mono text-slate-500 break-all">{publicStampUrl}</p>
+                <p className="text-xs font-mono text-slate-500 break-all">{canonicalStampUrl.replace(/^https?:\/\//, '')}</p>
+                <p className="text-[11px] font-semibold text-slate-400 pt-1">
+                  Powered by <span className="font-extrabold text-[#14532D]">PageBee.in</span>
+                </p>
               </div>
             </div>
           </div>

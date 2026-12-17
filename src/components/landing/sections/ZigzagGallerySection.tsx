@@ -18,7 +18,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
     {
       title: "Designed for Everyday Business Owners",
       subtitle: "SIMPLE & INTUITIVE",
-      description: "Whether you run a local retail shop, boutique, homemade food service, or artisan store, Storelly is built to be extremely user-friendly with zero technical hurdles.",
+      description: "Whether you run a local retail shop, boutique, homemade food service, or artisan store, PageBee.in is built to be extremely user-friendly with zero technical hurdles.",
       badge: "Merchant Friendly",
       bullets: ["No coding required", "Mobile & desktop friendly", "Multi-staff support"],
       isCustomComponent: "multibusiness"
@@ -85,7 +85,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" /> Complete Platform Showcase
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight">
-            Explore All Features & Visuals of <span className="text-emerald-600">Storelly</span>
+            Explore All Features & Visuals of <span className="text-emerald-600">PageBee.in</span>
           </h2>
           <p className="text-slate-600 text-base sm:text-lg">
             Every image and module crafted to provide the ultimate digital business operating system for your enterprise.
@@ -368,7 +368,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
                       onClick={() => onOpenAuth('signup')}
                       className="inline-flex items-center gap-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-6 py-3.5 rounded-full shadow-lg shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer"
                     >
-                      <span>Try Storelly Free</span> <ArrowRight className="w-4 h-4" />
+                      <span>Try PageBee.in Free</span> <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

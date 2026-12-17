@@ -405,7 +405,7 @@ export const PortfolioItemEditor: React.FC<PortfolioItemEditorProps> = ({
                 value={title}
                 maxLength={120}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g., Vogue Editorial Fashion Shoot, Storelly Mobile App UI, 4K Travel Film"
+                placeholder="e.g., Vogue Editorial Fashion Shoot, PageBee.in Mobile App UI, 4K Travel Film"
                 className="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-2xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-semibold"
               />
             </div>

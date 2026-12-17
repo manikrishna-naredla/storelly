@@ -41,8 +41,8 @@ export function evaluatePublicAvailability(
       status: 'NOT_FOUND',
       isAvailable: false,
       title: 'Page not found',
-      message: "We couldn't find a public Storelly page at this address.",
-      helperNote: 'Please verify the handle in the URL or visit the Storelly homepage.',
+      message: "We couldn't find a public PageBee.in page at this address.",
+      helperNote: 'Please verify the handle in the URL or visit the PageBee.in homepage.',
       business: null,
     };
   }
@@ -53,8 +53,8 @@ export function evaluatePublicAvailability(
       status: 'DELETED',
       isAvailable: false,
       title: 'Page not found',
-      message: "We couldn't find a public Storelly page at this address.",
-      helperNote: 'Please verify the handle in the URL or visit the Storelly homepage.',
+      message: "We couldn't find a public PageBee.in page at this address.",
+      helperNote: 'Please verify the handle in the URL or visit the PageBee.in homepage.',
       business: null,
     };
   }
@@ -65,7 +65,7 @@ export function evaluatePublicAvailability(
       status: 'SUSPENDED',
       isAvailable: false,
       title: 'Page currently unavailable',
-      message: 'This Storelly page is not available right now.',
+      message: 'This PageBee.in page is not available right now.',
       helperNote: 'This page may be temporarily offline.',
       business,
     };
@@ -94,7 +94,7 @@ export function evaluatePublicAvailability(
       status: 'SUBSCRIPTION_EXPIRED',
       isAvailable: false,
       title: 'Page currently unavailable',
-      message: 'This Storelly page is not available right now.',
+      message: 'This PageBee.in page is not available right now.',
       helperNote: 'This page may have been unpublished or is temporarily unavailable.',
       business,
     };
@@ -111,7 +111,7 @@ export function evaluatePublicAvailability(
       status: 'UNPUBLISHED',
       isAvailable: false,
       title: 'Page currently unavailable',
-      message: 'This Storelly profile is in draft mode and has not yet been published.',
+      message: 'This PageBee.in profile is in draft mode and has not yet been published.',
       helperNote: 'Please check back soon once the owner publishes their page.',
       business,
     };

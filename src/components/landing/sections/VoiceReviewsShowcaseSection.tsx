@@ -58,7 +58,7 @@ const TEXT_REVIEWS = [
     role: 'Founder, Ananya Handloom Boutique · Pune',
     metric: '0% commission on festive orders',
     quote:
-      'Before Storelly, I spent two hours every night sending individual saree photos on WhatsApp. Now buyers browse sizes, pay via direct UPI, and send ready-to-pack orders automatically.',
+      'Before PageBee.in, I spent two hours every night sending individual saree photos on WhatsApp. Now buyers browse sizes, pay via direct UPI, and send ready-to-pack orders automatically.',
     photo: testimonialAnanyaImg,
   },
   {
@@ -74,7 +74,7 @@ const TEXT_REVIEWS = [
     role: 'Owner, Spice & Crumbs Bakery · Kochi',
     metric: 'Repeat orders from Counter QR',
     quote:
-      'We printed our A4 Counter QR poster right from Storelly. Walk-in buyers claim our weekend offer pass, join our VIP WhatsApp list, and reorder directly for birthdays.',
+      'We printed our A4 Counter QR poster right from PageBee.in. Walk-in buyers claim our weekend offer pass, join our VIP WhatsApp list, and reorder directly for birthdays.',
     photo: testimonialPriyaImg,
   },
 ];
@@ -162,7 +162,7 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
   };
 
   const handleCopyEmbed = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://storelly.in';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
     const snippet = `<script src="${origin}/widget.js" data-brand="your-store" data-theme="${embedStyle}" async></script>`;
     navigator.clipboard?.writeText(snippet).catch(() => {});
     setCopiedCode(true);
@@ -361,7 +361,7 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
                 </button>
               </div>
               <pre className="font-mono text-[11px] text-slate-200 overflow-x-auto whitespace-nowrap">
-                {`<script src="${typeof window !== 'undefined' ? window.location.origin : 'https://storelly.in'}/widget.js" data-brand="your-store" data-theme="${embedStyle}" async></script>`}
+                {`<script src="${typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in'}/widget.js" data-brand="your-store" data-theme="${embedStyle}" async></script>`}
               </pre>
             </div>
           </div>

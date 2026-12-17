@@ -40,15 +40,13 @@ service cloud.firestore {
       );
     }
 
-    // Shared owner matcher supporting UID, email-keyed ownerId, and verified ownerEmail/email
+    // Shared owner matcher supporting UID, email-keyed ownerId, and ownerEmail/email
     function matchesBusinessOwnerData(data) {
       return data.ownerId == request.auth.uid ||
         (request.auth.token.email != null && (
           ('ownerId' in data && data.ownerId is string && data.ownerId.lower() == request.auth.token.email.lower()) ||
-          (request.auth.token.email_verified == true && (
-            ('ownerEmail' in data && data.ownerEmail is string && data.ownerEmail.lower() == request.auth.token.email.lower()) ||
-            ('email' in data && data.email is string && data.email.lower() == request.auth.token.email.lower())
-          ))
+          ('ownerEmail' in data && data.ownerEmail is string && data.ownerEmail.lower() == request.auth.token.email.lower()) ||
+          ('email' in data && data.email is string && data.email.lower() == request.auth.token.email.lower())
         ));
     }
 
@@ -295,6 +293,8 @@ service cloud.firestore {
           allow read: if true;
           allow create: if request.resource.data.businessId == businessId;
           allow update: if isBusinessOwner(businessId) || (
+            isSignedIn() &&
+            'holderId' in resource.data &&
             resource.data.holderId == request.auth.uid &&
             request.resource.data.status in ['released', 'cancelled']
           );
@@ -354,7 +354,10 @@ service cloud.firestore {
         allow read: if true;
         allow create: if request.resource.data.businessId == businessId;
         allow update, delete: if isBusinessOwner(businessId) || (
-          (resource.data.customerId == request.auth.uid || resource.data.reserverId == request.auth.uid) &&
+          isSignedIn() && (
+            ('customerId' in resource.data && resource.data.customerId == request.auth.uid) ||
+            ('reserverId' in resource.data && resource.data.reserverId == request.auth.uid)
+          ) &&
           request.resource.data.status in ['cancelled', 'released']
         );
       }

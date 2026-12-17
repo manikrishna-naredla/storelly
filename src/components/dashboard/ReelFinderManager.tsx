@@ -28,6 +28,7 @@ import {
   updateBioLink,
   updateBusinessProfile,
   updateCatalogItem,
+  getGrowthModuleUrl,
 } from '../../services/firebaseService';
 import {
   checkReelCodeConflict,
@@ -68,11 +69,7 @@ export const ReelFinderManager: React.FC<ReelFinderManagerProps> = ({
     setTimeout(() => setToast(null), 3500);
   };
 
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://storelly.in';
-  const standaloneUrl = `${origin}/${business.slug}/reels`;
+  const standaloneUrl = getGrowthModuleUrl(business, '/reels');
 
   useEffect(() => {
     setIsEnabled(business.modules?.reel_finder !== false);

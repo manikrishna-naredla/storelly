@@ -568,7 +568,7 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
 
             {/* Footer Watermark */}
             <div className="pt-2 text-center text-[9px] opacity-50 font-bold">
-              Powered by Storelly Creator Suite
+              Powered by PageBee.in Creator Suite
             </div>
           </div>
         </div>
@@ -585,7 +585,7 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
               <div className="w-3 h-3 rounded-full bg-emerald-500" />
             </div>
             <div className="px-4 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-300 truncate max-w-xs">
-              https://storelly.com/portfolio/{business.slug || business.id}
+              https://{business.slug || business.id}.pagebee.in/portfolio
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />

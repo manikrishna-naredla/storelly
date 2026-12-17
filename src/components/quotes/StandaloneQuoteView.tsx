@@ -367,7 +367,7 @@ export const StandaloneQuoteView: React.FC<StandaloneQuoteViewProps> = ({
 
       {/* Footer */}
       <footer className="border-t border-slate-200 mt-16 py-6 text-center text-xs text-slate-400">
-        <p>© {new Date().getFullYear()} {business.name}. Hosted on Storelly Creator Studio.</p>
+        <p>© {new Date().getFullYear()} {business.name}. Hosted on PageBee.in.</p>
       </footer>
     </div>
   );

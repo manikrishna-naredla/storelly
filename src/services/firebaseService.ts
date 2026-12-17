@@ -140,20 +140,62 @@ export const CANONICAL_APP_DOMAIN =
   (typeof process !== 'undefined' && process.env?.APP_BASE_URL) ||
   'http://localhost:3000';
 
-/**
- * Get dynamic, accurate storefront URL for any environment
- */
-export function getStorefrontUrl(businessOrSlug: any): string {
-  const slug = typeof businessOrSlug === 'object' && businessOrSlug !== null ? businessOrSlug.slug : (businessOrSlug || '');
-  return getDigitalStoreUrl(slug);
+export const CANONICAL_PRODUCTION_URL = 'https://pagebee.in';
+export const PAGEBEE_ROOT_DOMAIN = 'pagebee.in';
+
+function normalizeDomainHost(domain?: string | null): string {
+  return (domain || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split(':')[0]
+    .replace(/\.$/, '');
 }
 
-export const CANONICAL_PRODUCTION_URL = 'https://storelly.app';
+function isRunningOnPageBeeProduction(): boolean {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === PAGEBEE_ROOT_DOMAIN || host.endsWith(`.${PAGEBEE_ROOT_DOMAIN}`);
+}
+
+function isRunningOnTenantHost(slug?: string, customDomain?: string): boolean {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+  const host = normalizeDomainHost(window.location.hostname);
+  if (customDomain && normalizeDomainHost(customDomain) === host) return true;
+  if (slug && host === `${slug.toLowerCase()}.${PAGEBEE_ROOT_DOMAIN}`) return true;
+  return false;
+}
+
+/**
+ * Always builds the canonical PageBee.in share URL (`https://{slug}.pagebee.in{subpath}` or verified custom domain)
+ * for QR standees, copy-to-clipboard share badges, and WhatsApp order message footers.
+ */
+export function getCanonicalPageBeeUrl(businessOrSlug: any, subpath = ''): string {
+  const cleanSubpath = subpath
+    ? subpath.startsWith('/') || subpath.startsWith('?')
+      ? subpath
+      : `/${subpath}`
+    : '';
+  if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
+    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
+    if (customDomain && businessOrSlug.customDomainVerified !== false) {
+      return `https://${customDomain}${cleanSubpath}`;
+    }
+    const slug = (businessOrSlug.slug || businessOrSlug.username || businessOrSlug.id || '')
+      .toString()
+      .trim()
+      .replace(/^@/, '');
+    return slug ? `https://${encodeURIComponent(slug)}.${PAGEBEE_ROOT_DOMAIN}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
+  }
+  const slug = (businessOrSlug || '').toString().trim().replace(/^@/, '');
+  return slug ? `https://${encodeURIComponent(slug)}.${PAGEBEE_ROOT_DOMAIN}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
+}
 
 /**
  * Resolves the authoritative base URL for public links, QR codes, and sharing.
- * Always resolves to window.location.origin in the browser so that links, new tabs, and QR codes
- * immediately load on the current deployment host without ERR_NAME_NOT_RESOLVED DNS errors.
+ * Uses window.location.origin on localhost/preview so links open immediately in preview browsers,
+ * and resolves cleanly to https://pagebee.in / *.pagebee.in in production.
  */
 export function getBaseUrl(_allowLocalDev = true): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
@@ -165,32 +207,61 @@ export function getBaseUrl(_allowLocalDev = true): string {
   return CANONICAL_PRODUCTION_URL;
 }
 
+/**
+ * Get dynamic, accurate storefront URL for any environment
+ */
+export function getStorefrontUrl(businessOrSlug: any): string {
+  const slug = typeof businessOrSlug === 'object' && businessOrSlug !== null ? businessOrSlug.slug : (businessOrSlug || '');
+  return getDigitalStoreUrl(businessOrSlug || slug);
+}
+
 export function getBioLinkUrl(businessOrSlug: any): string {
   if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    if (businessOrSlug.customDomain) {
-      return `https://${businessOrSlug.customDomain}`;
+    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
+    if (customDomain && businessOrSlug.customDomainVerified !== false) {
+      return `https://${customDomain}/bio`;
+    }
+    if (isRunningOnPageBeeProduction() || isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) {
+      return getCanonicalPageBeeUrl(businessOrSlug, '/bio');
     }
     return `${getBaseUrl()}/@${encodeURIComponent(businessOrSlug.slug || '')}`;
+  }
+  if (isRunningOnPageBeeProduction()) {
+    return getCanonicalPageBeeUrl(businessOrSlug, '/bio');
   }
   return `${getBaseUrl()}/@${encodeURIComponent(businessOrSlug || '')}`;
 }
 
 export function getPortfolioUrl(businessOrSlug: any): string {
   if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    if (businessOrSlug.customDomain) {
-      return `https://${businessOrSlug.customDomain}`;
+    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
+    if (customDomain && businessOrSlug.customDomainVerified !== false) {
+      return `https://${customDomain}/portfolio`;
+    }
+    if (isRunningOnPageBeeProduction() || isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) {
+      return getCanonicalPageBeeUrl(businessOrSlug, '/portfolio');
     }
     return `${getBaseUrl()}/portfolio/${encodeURIComponent(businessOrSlug.slug || '')}`;
+  }
+  if (isRunningOnPageBeeProduction()) {
+    return getCanonicalPageBeeUrl(businessOrSlug, '/portfolio');
   }
   return `${getBaseUrl()}/portfolio/${encodeURIComponent(businessOrSlug || '')}`;
 }
 
 export function getDigitalStoreUrl(businessOrSlug: any): string {
   if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    if (businessOrSlug.customDomain) {
-      return `https://${businessOrSlug.customDomain}`;
+    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
+    if (customDomain && businessOrSlug.customDomainVerified !== false) {
+      return `https://${customDomain}`;
+    }
+    if (isRunningOnPageBeeProduction() || isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) {
+      return getCanonicalPageBeeUrl(businessOrSlug);
     }
     return `${getBaseUrl()}/store/${encodeURIComponent(businessOrSlug.slug || '')}`;
+  }
+  if (isRunningOnPageBeeProduction()) {
+    return getCanonicalPageBeeUrl(businessOrSlug);
   }
   return `${getBaseUrl()}/store/${encodeURIComponent(businessOrSlug || '')}`;
 }
@@ -226,10 +297,28 @@ export function getModuleDeepUrl(
     | 'card'
     | 'biolink'
 ): string {
-  const handle =
-    typeof businessOrSlug === 'object' && businessOrSlug !== null
-      ? (businessOrSlug.username || businessOrSlug.slug || businessOrSlug.id || '')
-      : (businessOrSlug || '');
+  const isObj = typeof businessOrSlug === 'object' && businessOrSlug !== null;
+  const handle = isObj
+    ? (businessOrSlug.username || businessOrSlug.slug || businessOrSlug.id || '')
+    : (businessOrSlug || '');
+  const useSubdomain =
+    isRunningOnPageBeeProduction() ||
+    (isObj && isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) ||
+    (isObj && Boolean(businessOrSlug.customDomain && businessOrSlug.customDomainVerified !== false));
+
+  if (useSubdomain) {
+    const subpathMap: Record<string, string> = {
+      biolink: '/bio',
+      portfolio: '/portfolio',
+      consultations: '/consult',
+      bookings: '/consult',
+      events: '/events',
+      quotes: '/quote',
+      reviews: '/reviews',
+      card: '/card',
+    };
+    return getCanonicalPageBeeUrl(businessOrSlug, subpathMap[moduleType] || '');
+  }
 
   if (moduleType === 'biolink') {
     return `${getBaseUrl()}/@${encodeURIComponent(handle)}`;
@@ -255,8 +344,31 @@ export function getModuleDeepUrl(
   return `${getBaseUrl()}/store/${encodeURIComponent(handle)}`;
 }
 
+export function getGrowthModuleUrl(
+  businessOrSlug: any,
+  subpath: string
+): string {
+  const isObj = typeof businessOrSlug === 'object' && businessOrSlug !== null;
+  const slug = isObj ? (businessOrSlug.slug || businessOrSlug.id || '') : (businessOrSlug || '');
+  const cleanSubpath = subpath.startsWith('/') ? subpath : `/${subpath}`;
+  if (
+    isRunningOnPageBeeProduction() ||
+    (isObj && (isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain) || Boolean(businessOrSlug.customDomain && businessOrSlug.customDomainVerified !== false)))
+  ) {
+    return getCanonicalPageBeeUrl(businessOrSlug, cleanSubpath);
+  }
+  return `${getBaseUrl()}/${encodeURIComponent(slug)}${cleanSubpath}`;
+}
+
 export function getTrustCardUrl(businessOrSlug: any): string {
-  const slug = typeof businessOrSlug === 'object' && businessOrSlug !== null ? businessOrSlug.slug : (businessOrSlug || '');
+  const isObj = typeof businessOrSlug === 'object' && businessOrSlug !== null;
+  const slug = isObj ? businessOrSlug.slug : (businessOrSlug || '');
+  if (
+    isRunningOnPageBeeProduction() ||
+    (isObj && (isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain) || Boolean(businessOrSlug.customDomain && businessOrSlug.customDomainVerified !== false)))
+  ) {
+    return getCanonicalPageBeeUrl(businessOrSlug, '/card');
+  }
   return `${getBaseUrl()}/card/${encodeURIComponent(slug)}`;
 }
 
@@ -691,9 +803,117 @@ export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfil
   return result.business;
 }
 
+const customDomainMemoryCache = new Map<string, { business: BusinessProfile; expiresAt: number }>();
+
+/**
+ * Resolves a verified custom domain hostname (e.g. `shop.brand.in` or `www.shop.brand.in`)
+ * against `businesses.customDomain` OR `platform_settings/custom_domains`.
+ */
+export async function resolveBusinessByCustomDomainWithStatus(rawHost: string): Promise<{
+  business: BusinessProfile | null;
+  quotaExceeded: boolean;
+}> {
+  const cleanHost = normalizeDomainHost(rawHost);
+  if (!cleanHost) return { business: null, quotaExceeded: false };
+
+  const altHost = cleanHost.startsWith('www.') ? cleanHost.slice(4) : `www.${cleanHost}`;
+  const candidates = Array.from(new Set([cleanHost, altHost]));
+
+  // 0. Fast memory hit
+  for (const cand of candidates) {
+    const mem = customDomainMemoryCache.get(cand);
+    if (mem && Date.now() < mem.expiresAt && mem.business.status !== 'deleted') {
+      return { business: mem.business, quotaExceeded: false };
+    }
+  }
+
+  // 1. Local cache match
+  const localMatch = getLocalBusinesses().find((b) => {
+    const bizDomain = normalizeDomainHost(b.customDomain);
+    return (
+      b.status !== 'deleted' &&
+      b.customDomainVerified !== false &&
+      Boolean(bizDomain) &&
+      candidates.includes(bizDomain)
+    );
+  });
+  if (localMatch && isQuotaCooldownActive()) {
+    customDomainMemoryCache.set(cleanHost, { business: localMatch, expiresAt: Date.now() + 60_000 });
+    return { business: localMatch, quotaExceeded: false };
+  }
+
+  let quotaHit = false;
+
+  // 2. Direct Firestore lookup on businesses.customDomain (supports verified custom domains stored on business records)
+  for (const cand of candidates) {
+    try {
+      const q = query(collection(db, 'businesses'), where('customDomain', '==', cand), limit(1));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const data = { ...snap.docs[0].data(), id: snap.docs[0].id } as BusinessProfile;
+        if (data.status !== 'deleted' && data.customDomainVerified !== false) {
+          saveLocalBusiness(data);
+          cacheSlugInMemory(data, data.slug);
+          customDomainMemoryCache.set(cleanHost, { business: data, expiresAt: Date.now() + 60_000 });
+          return { business: data, quotaExceeded: false };
+        }
+      }
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('resolveBusinessByCustomDomain');
+        break;
+      }
+    }
+  }
+
+  // 3. Fallback to admin-mapped custom domains (`platform_settings/custom_domains`)
+  if (!quotaHit) {
+    try {
+      const settingsSnap = await getDoc(doc(db, 'platform_settings', 'custom_domains'));
+      if (settingsSnap.exists()) {
+        const domains = (settingsSnap.data()?.domains || []) as Array<{
+          domain?: string;
+          slug?: string;
+          status?: string;
+        }>;
+        const matched = domains.find((entry) => {
+          const d = normalizeDomainHost(entry.domain);
+          const isActive = !entry.status || entry.status.toLowerCase() === 'active' || entry.status.toLowerCase() === 'verified';
+          return isActive && Boolean(d) && candidates.includes(d) && Boolean(entry.slug);
+        });
+        if (matched?.slug) {
+          const slugRes = await resolveBusinessBySlugWithStatus(matched.slug);
+          if (slugRes.business) {
+            customDomainMemoryCache.set(cleanHost, { business: slugRes.business, expiresAt: Date.now() + 60_000 });
+            return { business: slugRes.business, quotaExceeded: false };
+          }
+          if (slugRes.quotaExceeded) {
+            quotaHit = true;
+          }
+        }
+      }
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('resolveBusinessByCustomDomainSettings');
+      }
+    }
+  }
+
+  if (quotaHit && localMatch) {
+    return { business: localMatch, quotaExceeded: false };
+  }
+
+  return { business: null, quotaExceeded: quotaHit };
+}
+
 const PLATFORM_ADMIN_EMAILS = new Set([
   'localride369@gmail.com',
   'maninaredla218@gmail.com',
+  'nani@pagebee.in',
+  'admin@pagebee.in',
+  'superadmin@pagebee.in',
   'nani@storelly.in',
   'admin@storelly.com',
   'superadmin@storelly.com',
@@ -2342,16 +2562,14 @@ export function subscribeToNotifications(
     return onSnapshot(
       q,
       (snap) => {
-        const currentUserId = auth?.currentUser?.uid;
-        let list = snap.docs.map((d) => d.data() as Notification);
-
-        // Strict tenant + profile + owner isolation
-        list = list.filter((n) => {
-          if (n.businessId !== businessId) return false;
-          if (n.ownerId && currentUserId && n.ownerId !== currentUserId) return false;
-          if (profileType && n.profileType && n.profileType !== profileType) return false;
-          return true;
-        });
+        // Strict tenant + profile isolation (Firestore security rules already enforce owner/admin authorization)
+        const list = snap.docs
+          .map((d) => d.data() as Notification)
+          .filter((n) => {
+            if (n.businessId !== businessId) return false;
+            if (profileType && n.profileType && n.profileType !== profileType) return false;
+            return true;
+          });
 
         callback(list);
       },

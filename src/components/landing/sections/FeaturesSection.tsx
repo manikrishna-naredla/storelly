@@ -13,12 +13,12 @@ export const FeaturesSection: React.FC = () => {
       <section id="about" className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
           <div>
-            <h4 className="text-emerald-600 font-bold uppercase tracking-wider text-sm mb-3">About Storelly</h4>
+            <h4 className="text-emerald-600 font-bold uppercase tracking-wider text-sm mb-3">About PageBee.in</h4>
             <h2 className="text-4xl font-black text-slate-900 leading-tight mb-6">
               Empowering Local Businesses <span className="text-emerald-600">Digitally</span>
             </h2>
             <p className="text-slate-600 leading-relaxed mb-8">
-              Storelly is designed to help local businesses, homemade brands, and service providers go online, reach more customers, and grow faster with powerful tools and simple interfaces. No coding required.
+              PageBee.in is designed to help local businesses, homemade brands, and service providers go online, reach more customers, and grow faster with powerful tools and simple interfaces. No coding required.
             </p>
             
             <div className="space-y-6">
@@ -70,7 +70,7 @@ export const FeaturesSection: React.FC = () => {
       <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="text-center mb-16">
           <h4 className="text-emerald-600 font-bold uppercase tracking-wider text-sm mb-3">Simple Process</h4>
-          <h2 className="text-4xl font-black text-slate-900">How Storelly Works</h2>
+          <h2 className="text-4xl font-black text-slate-900">How PageBee.in Works</h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {[
@@ -95,7 +95,7 @@ export const FeaturesSection: React.FC = () => {
       <section className="bg-white py-24 border-y border-slate-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 text-center">
           <h2 className="text-3xl font-black text-slate-900 mb-4">Built for Every Local Business</h2>
-          <p className="text-slate-500 mb-12 max-w-2xl mx-auto">From retail shops to homemade bakeries, Storelly adapts to your unique business needs.</p>
+          <p className="text-slate-500 mb-12 max-w-2xl mx-auto">From retail shops to homemade bakeries, PageBee.in adapts to your unique business needs.</p>
           
           <div className="flex flex-wrap justify-center gap-4">
             {['Retail Stores', 'Grocery & Supermarts', 'Restaurants & Cafes', 'Homemade Food', 'Pickles & Spices', 'Fashion & Boutiques', 'Beauty Salons', 'Electronics', 'Home Decor', 'Service Providers', 'Freelancers', 'Bakeries', 'Clinics'].map(type => (
@@ -171,7 +171,7 @@ export const FeaturesSection: React.FC = () => {
                 Turn your business into a shareable digital identity.
               </h2>
               <p className="text-slate-400 leading-relaxed mb-8 text-lg">
-                Stop printing paper visiting cards. Storelly generates a rich, interactive digital business card for you automatically. 
+                Stop printing paper visiting cards. PageBee.in generates a rich, interactive digital business card for you automatically. 
               </p>
               <ul className="space-y-4 mb-8 text-slate-300">
                 <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-emerald-400" /> Share on WhatsApp & Social Media</li>

@@ -99,7 +99,7 @@ export const SeoManager: React.FC<SeoManagerProps> = ({ business }) => {
                   onChange={(e) => setTitle(e.target.value)}
                   maxLength={60}
                   className="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all"
-                  placeholder="e.g. Best Handmade Sweets in Jaipur | Storelly"
+                  placeholder="e.g. Best Handmade Sweets in Jaipur | PageBee.in"
                 />
                 <div className="mt-1 flex justify-end">
                   <span className={`text-[10px] font-bold ${title.length > 55 ? 'text-amber-600' : 'text-slate-400'}`}>

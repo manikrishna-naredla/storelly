@@ -23,6 +23,8 @@ export type CanonicalPublicView =
 export interface PublicRouteInfo {
   isPublicRoute: boolean;
   slug: string | null;
+  customDomainHost?: string | null;
+  isSubdomainRoute?: boolean;
   explicitView: CanonicalPublicView;
   quotePayInfo: { businessId: string; requestId: string } | null;
   isExplicitPreview: boolean;
@@ -30,6 +32,19 @@ export interface PublicRouteInfo {
   itemDeepLink: string | null;
   categoryDeepLink: string | null;
 }
+
+export const RESERVED_SUBDOMAINS = new Set([
+  'www',
+  'app',
+  'admin',
+  'api',
+  'mail',
+  'cdn',
+  'staging',
+  'dev',
+  'static',
+  'assets',
+]);
 
 export const RESERVED_SYSTEM_PATHS = new Set([
   '',
@@ -77,16 +92,172 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'hub',
   'reels',
   'vip',
+  'collection',
+  'collections',
   'widget.js',
 ]);
 
 /**
- * Parses current URL and extracts canonical public routing parameters.
+ * Extracts tenant slug from wildcard subdomain hostnames like `<slug>.pagebee.in`.
+ * Excludes platform hosts (`www.pagebee.in`, `app.pagebee.in`, `admin.pagebee.in`, etc.).
+ */
+export function extractSubdomainSlug(hostname?: string | null): string | null {
+  if (!hostname) return null;
+  const host = hostname.toLowerCase().trim().split(':')[0].replace(/\.$/, '');
+  if (!host.endsWith('.pagebee.in')) return null;
+  const prefix = host.slice(0, -'.pagebee.in'.length);
+  if (!prefix || prefix.includes('.') || RESERVED_SUBDOMAINS.has(prefix)) {
+    return null;
+  }
+  return prefix;
+}
+
+/**
+ * Determines whether a hostname is a potential merchant custom domain
+ * (never localhost, preview hosting domains, or pagebee.in itself).
+ */
+export function isCustomDomainCandidate(hostname?: string | null): boolean {
+  if (!hostname) return false;
+  const host = hostname.toLowerCase().trim().split(':')[0].replace(/\.$/, '');
+  if (!host || !host.includes('.')) return false;
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host)
+  ) {
+    return false;
+  }
+  if (
+    host === 'pagebee.in' ||
+    host.endsWith('.pagebee.in') ||
+    host === 'storelly.in' ||
+    host.endsWith('.storelly.in') ||
+    host === 'storelly.com' ||
+    host.endsWith('.storelly.com') ||
+    host === 'storelly.app' ||
+    host.endsWith('.storelly.app') ||
+    host.endsWith('.run.app') ||
+    host.endsWith('.vercel.app') ||
+    host.endsWith('.web.app') ||
+    host.endsWith('.firebaseapp.com') ||
+    host.endsWith('.aistudio.google.com') ||
+    host.endsWith('.googleusercontent.com') ||
+    host.endsWith('.netlify.app') ||
+    host.endsWith('.github.dev') ||
+    host.endsWith('.gitpod.io')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Maps explicit subpaths on `<slug>.pagebee.in/...` or verified custom domains `https://brand.in/...`
+ * to a canonical public view + optional collection deep-link.
+ */
+function parseTenantSubdomainSubpath(
+  pathname: string,
+  queryView: string | null,
+  initialCategoryDeepLink: string | null
+): {
+  explicitView: CanonicalPublicView;
+  categoryDeepLink: string | null;
+  canonicalPath: string;
+} {
+  const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
+
+  // Collection deep link on subdomain: /collection/:collectionSlug or /collections/:collectionSlug
+  const colMatch = cleanPath.match(/^\/(?:collection|collections)\/([^/?#]+)$/i);
+  if (colMatch && colMatch[1]) {
+    const colSlug = decodeURIComponent(colMatch[1]).trim();
+    return {
+      explicitView: 'store',
+      categoryDeepLink: colSlug,
+      canonicalPath: `/collection/${colSlug}`,
+    };
+  }
+
+  // Subpaths on wildcard subdomain / custom domain
+  const segmentMatch = cleanPath.match(/^\/([^/?#]+)$/i);
+  const seg = segmentMatch?.[1]?.toLowerCase() || '';
+
+  if (seg === 'offers' || seg === 'offer') {
+    return { explicitView: 'offers', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/offers' };
+  }
+  if (seg === 'stamp') {
+    return { explicitView: 'stamp', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/stamp' };
+  }
+  if (seg === 'hub') {
+    return { explicitView: 'hub', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/hub' };
+  }
+  if (seg === 'reels' || seg === 'reel') {
+    return { explicitView: 'reels', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/reels' };
+  }
+  if (seg === 'vip') {
+    return { explicitView: 'vip', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/vip' };
+  }
+  if (seg === 'reviews' || seg === 'review' || seg === 'testimonials') {
+    return { explicitView: 'reviews', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/reviews' };
+  }
+  if (seg === 'store' || seg === 'digital' || seg === 'shop') {
+    return { explicitView: 'store', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/store' };
+  }
+  if (seg === 'bio' || seg === 'links') {
+    return { explicitView: 'bio', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/bio' };
+  }
+  if (seg === 'portfolio' || seg === 'p') {
+    return { explicitView: 'portfolio', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/portfolio' };
+  }
+  if (seg === 'card') {
+    return { explicitView: 'card', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/card' };
+  }
+  if (seg === 'consult' || seg === 'consultations' || seg === 'book') {
+    return { explicitView: 'consultations', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/consult' };
+  }
+  if (seg === 'events' || seg === 'event') {
+    return { explicitView: 'events', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/events' };
+  }
+  if (seg === 'quote' || seg === 'quotes') {
+    return { explicitView: 'quotes', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/quote' };
+  }
+  if (seg === 'recommendations' || seg === 'affiliate') {
+    return { explicitView: 'recommendations', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/recommendations' };
+  }
+
+  // Root `/` on subdomain/custom domain (honoring optional ?view=...)
+  let explicitView: CanonicalPublicView = null;
+  if (queryView === 'offers') explicitView = 'offers';
+  else if (queryView === 'stamp') explicitView = 'stamp';
+  else if (queryView === 'hub') explicitView = 'hub';
+  else if (queryView === 'reels') explicitView = 'reels';
+  else if (queryView === 'vip') explicitView = 'vip';
+  else if (queryView === 'reviews' || queryView === 'testimonials') explicitView = 'reviews';
+  else if (queryView === 'store' || queryView === 'digital' || queryView === 'shop') explicitView = 'store';
+  else if (queryView === 'bio') explicitView = 'bio';
+  else if (queryView === 'portfolio') explicitView = 'portfolio';
+  else if (queryView === 'card') explicitView = 'card';
+  else if (queryView === 'consult' || queryView === 'consultations' || queryView === 'bookings') explicitView = 'consultations';
+  else if (queryView === 'events' || queryView === 'event') explicitView = 'events';
+  else if (queryView === 'quote' || queryView === 'quotes') explicitView = 'quotes';
+  else if (queryView === 'recommendations' || queryView === 'affiliate') explicitView = 'recommendations';
+
+  return {
+    explicitView,
+    categoryDeepLink: initialCategoryDeepLink,
+    canonicalPath: '/',
+  };
+}
+
+/**
+ * Parses current URL (including wildcard `<slug>.pagebee.in` subdomains & custom domains)
+ * and extracts canonical public routing parameters.
  * Single source of truth for public routing resolution.
  */
 export function resolvePublicRouteFromUrl(
   pathname = typeof window !== 'undefined' ? window.location.pathname : '',
-  search = typeof window !== 'undefined' ? window.location.search : ''
+  search = typeof window !== 'undefined' ? window.location.search : '',
+  hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 ): PublicRouteInfo {
   const urlParams = new URLSearchParams(search);
   const previewParam = urlParams.get('preview') || urlParams.get('mode');
@@ -95,12 +266,14 @@ export function resolvePublicRouteFromUrl(
   const categoryDeepLink = urlParams.get('category');
   const queryView = urlParams.get('view') || urlParams.get('tab');
 
-  // 1. Quote Payment Route: /quote-pay/:businessId/:requestId
+  // 0. Quote Payment Route always resolves identically on any host: /quote-pay/:businessId/:requestId
   const quotePayMatch = pathname.match(/^\/quote-pay\/([^/?#]+)\/([^/?#]+)/i);
   if (quotePayMatch && quotePayMatch[1] && quotePayMatch[2]) {
     return {
       isPublicRoute: true,
       slug: null,
+      customDomainHost: null,
+      isSubdomainRoute: false,
       explicitView: 'quote_pay',
       quotePayInfo: {
         businessId: decodeURIComponent(quotePayMatch[1]).trim(),
@@ -110,6 +283,44 @@ export function resolvePublicRouteFromUrl(
       canonicalPath: `/quote-pay/${quotePayMatch[1]}/${quotePayMatch[2]}`,
       itemDeepLink,
       categoryDeepLink,
+    };
+  }
+
+  // 0b. Wildcard PageBee.in Subdomain (`<slug>.pagebee.in`) or Custom Domain (`brand.in`)
+  // Note: `www.pagebee.in` and `app.pagebee.in` are excluded by `extractSubdomainSlug`.
+  const subdomainSlug = extractSubdomainSlug(hostname);
+  const cleanHost = (hostname || '').toLowerCase().trim().split(':')[0].replace(/\.$/, '');
+  const isCustomHost = !subdomainSlug && isCustomDomainCandidate(cleanHost);
+
+  if (subdomainSlug || isCustomHost) {
+    // Allow /admin even if accidentally accessed, without hijacking it as a storefront view
+    if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+      return {
+        isPublicRoute: false,
+        slug: null,
+        customDomainHost: null,
+        isSubdomainRoute: false,
+        explicitView: null,
+        quotePayInfo: null,
+        isExplicitPreview: false,
+        canonicalPath: null,
+        itemDeepLink: null,
+        categoryDeepLink: null,
+      };
+    }
+
+    const parsedSubpath = parseTenantSubdomainSubpath(pathname, queryView, categoryDeepLink);
+    return {
+      isPublicRoute: true,
+      slug: subdomainSlug,
+      customDomainHost: isCustomHost ? cleanHost : null,
+      isSubdomainRoute: true,
+      explicitView: parsedSubpath.explicitView,
+      quotePayInfo: null,
+      isExplicitPreview,
+      canonicalPath: parsedSubpath.canonicalPath,
+      itemDeepLink,
+      categoryDeepLink: parsedSubpath.categoryDeepLink,
     };
   }
 
@@ -322,6 +533,27 @@ export function resolvePublicRouteFromUrl(
       itemDeepLink,
       categoryDeepLink,
     };
+  }
+
+  // 10b2. Collection Deep-Link Route: /:slug/collection/:collectionSlug (or /store/:slug/collection/:collectionSlug)
+  const collectionMatch = pathname.match(/^(?:\/store)?\/([a-zA-Z0-9_.@-]+)\/collection\/([^/?#]+)\/?$/i);
+  if (collectionMatch && collectionMatch[1] && collectionMatch[2]) {
+    const rawCandidate = collectionMatch[1].replace(/^@/, '');
+    const candidate = rawCandidate.toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(rawCandidate).trim();
+      const collectionSlug = decodeURIComponent(collectionMatch[2]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'store',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/collection/${collectionSlug}`,
+        itemDeepLink,
+        categoryDeepLink: collectionSlug,
+      };
+    }
   }
 
   // 10c. Standalone Public Module Sub-Routes: /:slug/:module
@@ -546,6 +778,8 @@ export function resolvePublicRouteFromUrl(
   return {
     isPublicRoute: false,
     slug: null,
+    customDomainHost: null,
+    isSubdomainRoute: false,
     explicitView: null,
     quotePayInfo: null,
     isExplicitPreview: false,
@@ -557,7 +791,7 @@ export function resolvePublicRouteFromUrl(
 
 /**
  * Resolves the target view mode and canonical URL path for a loaded business profile.
- * Respects explicit view requests and prevents silent unwanted fallbacks.
+ * Respects explicit view requests, wildcard subdomain routes, and custom domain routes.
  */
 export function resolveTargetViewForBusiness(
   route: PublicRouteInfo,
@@ -568,137 +802,127 @@ export function resolveTargetViewForBusiness(
 } {
   const isCreator = isCreatorProfile(business);
   const slug = business.slug || route.slug || business.id;
+  const isSubdomainOrCustom = Boolean(route.isSubdomainRoute || route.customDomainHost);
+
+  const subPathFor = (view: Exclude<CanonicalPublicView, null | 'quote_pay'>): string => {
+    if (!isSubdomainOrCustom) {
+      if (view === 'bio') return `/@${slug}`;
+      if (view === 'portfolio') return `/portfolio/${slug}`;
+      if (view === 'consultations') return `/consult/${slug}`;
+      if (view === 'events') return `/events/${slug}`;
+      if (view === 'quotes') return `/quote/${slug}`;
+      if (view === 'recommendations') return `/recommendations/${slug}`;
+      if (view === 'card') return `/card/${slug}`;
+      if (view === 'store') {
+        return route.categoryDeepLink ? `/${slug}/collection/${route.categoryDeepLink}` : `/store/${slug}`;
+      }
+      return `/${slug}/${view}`;
+    }
+    if (view === 'store') {
+      return route.categoryDeepLink ? `/collection/${route.categoryDeepLink}` : '/';
+    }
+    if (view === 'consultations') return '/consult';
+    if (view === 'quotes') return '/quote';
+    return `/${view}`;
+  };
 
   // 1. Explicit module view requests:
-  if (route.explicitView === 'offers') {
-    return { targetView: 'offers', canonicalPath: `/${slug}/offers` };
+  if (route.explicitView && route.explicitView !== 'quote_pay' && route.explicitView !== 'store') {
+    return {
+      targetView: route.explicitView,
+      canonicalPath: subPathFor(route.explicitView),
+    };
   }
-  if (route.explicitView === 'reels') {
-    return { targetView: 'reels', canonicalPath: `/${slug}/reels` };
-  }
-  if (route.explicitView === 'vip') {
-    return { targetView: 'vip', canonicalPath: `/${slug}/vip` };
-  }
-  if (route.explicitView === 'stamp') {
-    return { targetView: 'stamp', canonicalPath: `/${slug}/stamp` };
-  }
-  if (route.explicitView === 'hub') {
-    return { targetView: 'hub', canonicalPath: `/${slug}/hub` };
-  }
-  if (route.explicitView === 'consultations') {
-    return { targetView: 'consultations', canonicalPath: `/consult/${slug}` };
-  }
-  if (route.explicitView === 'events') {
-    return { targetView: 'events', canonicalPath: `/events/${slug}` };
-  }
-  if (route.explicitView === 'quotes') {
-    return { targetView: 'quotes', canonicalPath: `/quote/${slug}` };
-  }
-  if (route.explicitView === 'reviews') {
-    return { targetView: 'reviews', canonicalPath: `/${slug}/reviews` };
-  }
-  if (route.explicitView === 'recommendations') {
-    return { targetView: 'recommendations', canonicalPath: `/recommendations/${slug}` };
-  }
-  if (route.explicitView === 'bio') {
-    return { targetView: 'bio', canonicalPath: `/@${slug}` };
-  }
-  if (route.explicitView === 'portfolio') {
-    return { targetView: 'portfolio', canonicalPath: `/portfolio/${slug}` };
-  }
-  if (route.explicitView === 'card') {
-    return { targetView: 'card', canonicalPath: `/card/${slug}` };
-  }
+
   if (route.explicitView === 'store') {
     // Creator smart resolution:
     // If a creator hasn't enabled the digital products module, gracefully route visitors
     // to their active creator experience (Portfolio, Bio Link, Consultations, Events, etc.)
-    if (isCreator && !route.isExplicitPreview) {
+    if (isCreator && !route.isExplicitPreview && !route.categoryDeepLink) {
       const hasDigitalStore = isCreatorModuleEnabled(business, 'digital_products');
       if (!hasDigitalStore) {
         if (isCreatorModuleEnabled(business, 'portfolio')) {
-          return { targetView: 'portfolio', canonicalPath: `/portfolio/${slug}` };
+          return { targetView: 'portfolio', canonicalPath: subPathFor('portfolio') };
         }
         if (isCreatorModuleEnabled(business, 'universal_links')) {
-          return { targetView: 'bio', canonicalPath: `/@${slug}` };
+          return { targetView: 'bio', canonicalPath: subPathFor('bio') };
         }
         if (isCreatorModuleEnabled(business, 'booking_appointments')) {
-          return { targetView: 'consultations', canonicalPath: `/consult/${slug}` };
+          return { targetView: 'consultations', canonicalPath: subPathFor('consultations') };
         }
         if (isCreatorModuleEnabled(business, 'events_tickets')) {
-          return { targetView: 'events', canonicalPath: `/events/${slug}` };
+          return { targetView: 'events', canonicalPath: subPathFor('events') };
         }
         if (isCreatorModuleEnabled(business, 'custom_quotes')) {
-          return { targetView: 'quotes', canonicalPath: `/quote/${slug}` };
+          return { targetView: 'quotes', canonicalPath: subPathFor('quotes') };
         }
         if (isCreatorModuleEnabled(business, 'reviews')) {
-          return { targetView: 'reviews', canonicalPath: `/reviews/${slug}` };
+          return { targetView: 'reviews', canonicalPath: subPathFor('reviews') };
         }
         if (isCreatorModuleEnabled(business, 'affiliate_products')) {
-          return { targetView: 'recommendations', canonicalPath: `/recommendations/${slug}` };
+          return { targetView: 'recommendations', canonicalPath: subPathFor('recommendations') };
         }
       }
     }
-    return { targetView: 'store', canonicalPath: `/store/${slug}` };
+    return { targetView: 'store', canonicalPath: subPathFor('store') };
   }
 
-  // 2. Handle Root Handle /{slug} (no explicit view specified in path):
+  // 2. Handle Root Handle `/{slug}` or Subdomain Root `/`:
   if (!isCreator) {
-    // Vendors canonical route is /store/{slug}
-    return { targetView: 'store', canonicalPath: `/store/${slug}` };
+    return { targetView: 'store', canonicalPath: subPathFor('store') };
   }
 
   // For Creators, root handle resolves according to their configured primary destination:
   const preferred = business.primaryDestination;
   if (preferred === 'biolink') {
-    return { targetView: 'bio', canonicalPath: `/@${slug}` };
+    return { targetView: 'bio', canonicalPath: isSubdomainOrCustom ? '/' : `/@${slug}` };
   }
   if (preferred === 'portfolio') {
-    return { targetView: 'portfolio', canonicalPath: `/portfolio/${slug}` };
+    return { targetView: 'portfolio', canonicalPath: isSubdomainOrCustom ? '/' : `/portfolio/${slug}` };
   }
   if (preferred === 'store') {
-    return { targetView: 'store', canonicalPath: `/store/${slug}` };
+    return { targetView: 'store', canonicalPath: subPathFor('store') };
   }
   if (preferred === 'consultations') {
-    return { targetView: 'consultations', canonicalPath: `/consult/${slug}` };
+    return { targetView: 'consultations', canonicalPath: isSubdomainOrCustom ? '/' : `/consult/${slug}` };
   }
   if (preferred === 'events') {
-    return { targetView: 'events', canonicalPath: `/events/${slug}` };
+    return { targetView: 'events', canonicalPath: isSubdomainOrCustom ? '/' : `/events/${slug}` };
   }
   if (preferred === 'quotes') {
-    return { targetView: 'quotes', canonicalPath: `/quote/${slug}` };
+    return { targetView: 'quotes', canonicalPath: isSubdomainOrCustom ? '/' : `/quote/${slug}` };
   }
   if (preferred === 'reviews') {
-    return { targetView: 'reviews', canonicalPath: `/reviews/${slug}` };
+    return { targetView: 'reviews', canonicalPath: isSubdomainOrCustom ? '/' : `/reviews/${slug}` };
   }
   if (preferred === 'recommendations') {
-    return { targetView: 'recommendations', canonicalPath: `/recommendations/${slug}` };
+    return { targetView: 'recommendations', canonicalPath: isSubdomainOrCustom ? '/' : `/recommendations/${slug}` };
   }
 
   // Default creator fallback priority if preferred is not set:
   if (isCreatorModuleEnabled(business, 'portfolio')) {
-    return { targetView: 'portfolio', canonicalPath: `/portfolio/${slug}` };
+    return { targetView: 'portfolio', canonicalPath: isSubdomainOrCustom ? '/' : `/portfolio/${slug}` };
   }
   if (isCreatorModuleEnabled(business, 'universal_links')) {
-    return { targetView: 'bio', canonicalPath: `/@${slug}` };
+    return { targetView: 'bio', canonicalPath: isSubdomainOrCustom ? '/' : `/@${slug}` };
   }
   if (isCreatorModuleEnabled(business, 'digital_products')) {
-    return { targetView: 'store', canonicalPath: `/store/${slug}` };
+    return { targetView: 'store', canonicalPath: subPathFor('store') };
   }
   if (isCreatorModuleEnabled(business, 'events_tickets')) {
-    return { targetView: 'events', canonicalPath: `/events/${slug}` };
+    return { targetView: 'events', canonicalPath: isSubdomainOrCustom ? '/' : `/events/${slug}` };
   }
   if (isCreatorModuleEnabled(business, 'booking_appointments')) {
-    return { targetView: 'consultations', canonicalPath: `/consult/${slug}` };
+    return { targetView: 'consultations', canonicalPath: isSubdomainOrCustom ? '/' : `/consult/${slug}` };
   }
   if (isCreatorModuleEnabled(business, 'reviews')) {
-    return { targetView: 'reviews', canonicalPath: `/reviews/${slug}` };
+    return { targetView: 'reviews', canonicalPath: isSubdomainOrCustom ? '/' : `/reviews/${slug}` };
   }
   if (isCreatorModuleEnabled(business, 'affiliate_products')) {
-    return { targetView: 'recommendations', canonicalPath: `/recommendations/${slug}` };
+    return { targetView: 'recommendations', canonicalPath: isSubdomainOrCustom ? '/' : `/recommendations/${slug}` };
   }
 
-  return { targetView: 'bio', canonicalPath: `/@${slug}` };
+  return { targetView: 'bio', canonicalPath: isSubdomainOrCustom ? '/' : `/@${slug}` };
 }
 
 export interface ModuleStatusResult {

@@ -23,12 +23,24 @@ import {
   Briefcase,
   Ticket,
   FileText,
+  Eye,
+  EyeOff,
+  Crown,
+  Gift,
+  Users,
 } from "lucide-react";
-import { BusinessProfile, BusinessModules } from "../../types";
+import { BusinessProfile, BusinessModules, EnabledSectionsConfig } from "../../types";
 import { updateBusinessProfile } from "../../services/firebaseService";
 import { ConfirmActionModal } from "../common/ConfirmActionModal";
 import { isCreatorProfile } from "../../utils/profileHelper";
 import { getRelevantModulesForVertical } from "../../services/businessConfig";
+import {
+  EnabledSectionKey,
+  SECTION_VISIBILITY_OPTIONS,
+  ALL_SECTIONS_ENABLED,
+  resolveEnabledSections,
+  countVisibleSections,
+} from "../../utils/sectionVisibility";
 
 interface ModuleManagerProps {
   business: BusinessProfile;
@@ -167,6 +179,254 @@ const COMMERCE_MODULE_DEFINITIONS: ModuleDefinition[] = [
   },
 ];
 
+export const PublicSectionsVisibilityPanel: React.FC<{
+  business: BusinessProfile;
+  onBusinessUpdated: (updated: BusinessProfile) => void;
+}> = ({ business, onBusinessUpdated }) => {
+  const [sections, setSections] = useState<Required<EnabledSectionsConfig>>(() =>
+    resolveEnabledSections(business)
+  );
+  const [savingSectionKey, setSavingSectionKey] = useState<string | null>(null);
+  const [sectionError, setSectionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSections(resolveEnabledSections(business));
+  }, [business.id, business.enabledSections]);
+
+  const getSectionIcon = (key: EnabledSectionKey) => {
+    switch (key) {
+      case "showCatalog":
+        return <ShoppingBag className="w-4 h-4 text-emerald-600" />;
+      case "showOffers":
+        return <Gift className="w-4 h-4 text-amber-600" />;
+      case "showBioLinks":
+        return <LinkIcon className="w-4 h-4 text-purple-600" />;
+      case "showAffiliate":
+        return <Tag className="w-4 h-4 text-teal-600" />;
+      case "showDigitalProducts":
+        return <FileText className="w-4 h-4 text-indigo-600" />;
+      case "showPortfolio":
+        return <Briefcase className="w-4 h-4 text-blue-600" />;
+      case "showConsultations":
+        return <CalendarCheck className="w-4 h-4 text-sky-600" />;
+      case "showEvents":
+        return <Ticket className="w-4 h-4 text-rose-600" />;
+      case "showReviews":
+        return <Star className="w-4 h-4 text-amber-500" />;
+      case "showVipClub":
+        return <Crown className="w-4 h-4 text-amber-600" />;
+      default:
+        return <Eye className="w-4 h-4 text-emerald-600" />;
+    }
+  };
+
+  const persistSections = async (
+    next: Required<EnabledSectionsConfig>,
+    savingId: string
+  ) => {
+    const previous = sections;
+    setSectionError(null);
+    setSections(next);
+    setSavingSectionKey(savingId);
+
+    try {
+      await updateBusinessProfile(
+        business.id,
+        { enabledSections: next },
+        business
+      );
+      onBusinessUpdated({
+        ...business,
+        enabledSections: next,
+      });
+    } catch (err: any) {
+      console.error("Error updating enabledSections:", err);
+      setSectionError(
+        err?.message || "Could not save public section visibility. Please try again."
+      );
+      setSections(previous);
+    } finally {
+      setSavingSectionKey(null);
+    }
+  };
+
+  const handleToggleSection = (key: EnabledSectionKey) => {
+    const next: Required<EnabledSectionsConfig> = {
+      ...sections,
+      [key]: !sections[key],
+    };
+    persistSections(next, key);
+  };
+
+  const applyPreset = (
+    presetName: string,
+    overrides: Partial<Required<EnabledSectionsConfig>>
+  ) => {
+    const next: Required<EnabledSectionsConfig> = {
+      ...ALL_SECTIONS_ENABLED,
+      ...overrides,
+    };
+    persistSections(next, presetName);
+  };
+
+  const visibleCount = Object.values(sections).filter(Boolean).length;
+
+  return (
+    <section className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--r8)] bg-[var(--g100)] border border-[var(--g200)] text-[var(--g700)] text-[11px] font-bold uppercase tracking-wider">
+              <Eye className="w-3.5 h-3.5 text-[var(--g600)]" />
+              Public Page Sections
+            </span>
+            <span className="px-2.5 py-0.5 rounded-[var(--r8)] bg-[var(--bg)] border border-[var(--border)] text-[var(--t2)] text-[11px] font-bold tabular-nums">
+              {visibleCount} / {SECTION_VISIBILITY_OPTIONS.length} Visible
+            </span>
+          </div>
+          <h3 className="text-base sm:text-lg font-black font-heading text-[var(--t1)]">
+            Show or Hide Sections on Your Public Page
+          </h3>
+          <p className="text-xs text-[var(--t2)] max-w-2xl">
+            Turn off any section without deleting your items, links, or offers. Only enabled sections render on your live PageBee page.
+          </p>
+        </div>
+
+        {/* Quick Layout Presets */}
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <button
+            type="button"
+            disabled={savingSectionKey !== null}
+            onClick={() => applyPreset("preset_all", ALL_SECTIONS_ENABLED)}
+            className="px-3 py-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer disabled:opacity-50"
+          >
+            Show All
+          </button>
+          <button
+            type="button"
+            disabled={savingSectionKey !== null}
+            onClick={() =>
+              applyPreset("preset_offers_reviews", {
+                showCatalog: false,
+                showOffers: true,
+                showBioLinks: false,
+                showAffiliate: false,
+                showDigitalProducts: false,
+                showPortfolio: false,
+                showConsultations: false,
+                showEvents: false,
+                showReviews: true,
+                showVipClub: true,
+              })
+            }
+            className="px-3 py-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer disabled:opacity-50"
+          >
+            Offers + Reviews Only
+          </button>
+          <button
+            type="button"
+            disabled={savingSectionKey !== null}
+            onClick={() =>
+              applyPreset("preset_bio_pdfs", {
+                showCatalog: false,
+                showOffers: false,
+                showBioLinks: true,
+                showAffiliate: true,
+                showDigitalProducts: true,
+                showPortfolio: false,
+                showConsultations: false,
+                showEvents: false,
+                showReviews: false,
+                showVipClub: false,
+              })
+            }
+            className="px-3 py-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer disabled:opacity-50"
+          >
+            Bio Links + PDFs Only
+          </button>
+        </div>
+      </div>
+
+      {sectionError && (
+        <div className="p-3 rounded-[var(--r12)] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span>{sectionError}</span>
+          <button
+            type="button"
+            onClick={() => setSectionError(null)}
+            className="text-rose-700 font-bold underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {SECTION_VISIBILITY_OPTIONS.map((opt) => {
+          const isVisible = sections[opt.key];
+          const isSaving = savingSectionKey === opt.key;
+
+          return (
+            <div
+              key={opt.key}
+              className={`p-3.5 sm:p-4 rounded-[var(--r12)] border transition-all flex items-center justify-between gap-3 ${
+                isVisible
+                  ? "bg-[var(--card)] border-[var(--g500)]/40 shadow-[var(--shadow-xs)]"
+                  : "bg-[var(--bg)] border-[var(--border)] opacity-75"
+              }`}
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-[var(--r8)] bg-[var(--g100)] flex items-center justify-center shrink-0 mt-0.5">
+                  {getSectionIcon(opt.key)}
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-xs font-bold text-[var(--t1)]">
+                      {opt.label}
+                    </h4>
+                    <span
+                      className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-[var(--r4)] border ${
+                        isVisible
+                          ? "bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)]"
+                          : "bg-slate-100 text-slate-500 border-slate-200"
+                      }`}
+                    >
+                      {isVisible ? "Visible" : "Hidden"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--t2)] leading-snug">
+                    {opt.description}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isVisible}
+                aria-label={`Toggle ${opt.label}`}
+                disabled={isSaving || savingSectionKey?.startsWith("preset_")}
+                onClick={() => handleToggleSection(opt.key)}
+                className={`p-1 rounded-[var(--r8)] transition cursor-pointer shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center ${
+                  isVisible ? "text-[var(--g600)]" : "text-[var(--t3)] hover:text-[var(--t2)]"
+                }`}
+                title={isVisible ? `Hide ${opt.label} on public page` : `Show ${opt.label} on public page`}
+              >
+                {isSaving ? (
+                  <Loader2 className="w-6 h-6 animate-spin text-[var(--g600)]" />
+                ) : isVisible ? (
+                  <ToggleRight className="w-8 h-8" />
+                ) : (
+                  <ToggleLeft className="w-8 h-8" />
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
 export const ModuleManager: React.FC<ModuleManagerProps> = ({
   business,
   onBusinessUpdated,
@@ -175,6 +435,7 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
   const [modules, setModules] = useState<BusinessModules>(business.modules || {});
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [moduleToDisable, setModuleToDisable] = useState<ModuleDefinition | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setModules(business.modules || {});
@@ -193,6 +454,7 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
       updated.digitalProducts = nextValue;
     }
 
+    setErrorMsg(null);
     setModules(updated);
     setSavingKey(key);
 
@@ -202,10 +464,11 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
         ...business,
         modules: updated,
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error updating modules:", err);
+      setErrorMsg(err?.message || "Could not update module status. Please try again.");
       // Revert on error
-      setModules(business.modules);
+      setModules(business.modules || {});
     } finally {
       setSavingKey(null);
     }
@@ -281,6 +544,12 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
         </div>
       )}
 
+      {/* Public Page Section Visibility Toggles (10 independent ON/OFF switches) */}
+      <PublicSectionsVisibilityPanel
+        business={business}
+        onBusinessUpdated={onBusinessUpdated}
+      />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
         <div className="space-y-1">
@@ -296,6 +565,19 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
           </p>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-[var(--r12)] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-rose-700 font-bold underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Module Categories */}
       <div className="space-y-6">

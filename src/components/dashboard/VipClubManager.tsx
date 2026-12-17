@@ -12,7 +12,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { BusinessProfile, PageLeadRecord, VipLead } from '../../types';
-import { updateBusinessProfile } from '../../services/firebaseService';
+import { updateBusinessProfile, getGrowthModuleUrl } from '../../services/firebaseService';
 import {
   getPageLeads,
   getVipLeads,
@@ -47,11 +47,7 @@ export const VipClubManager: React.FC<VipClubManagerProps> = ({
     setTimeout(() => setToast(null), 3500);
   };
 
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://storelly.in';
-  const standaloneUrl = `${origin}/${business.slug}/vip`;
+  const standaloneUrl = getGrowthModuleUrl(business, '/vip');
 
   useEffect(() => {
     setIsEnabled(business.modules?.vip_club !== false);

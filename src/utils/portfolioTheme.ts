@@ -151,7 +151,7 @@ export function getDefaultPortfolioBlocks(business?: BusinessProfile): Portfolio
 }
 
 export const DEFAULT_PORTFOLIO_THEME: PortfolioThemeConfig = {
-  primaryColor: '#2d8a45', // Storelly Signature Emerald
+  primaryColor: '#2d8a45', // PageBee.in Signature Emerald
   accentColor: '#059669',
   backgroundColor: '#f2f7f3',
   fontFamily: 'sans',
@@ -177,7 +177,7 @@ export const PORTFOLIO_THEME_PALETTES: Array<{
   primary: string;
   bg: string;
 }> = [
-  { id: 'default', name: 'Storelly Emerald', primary: '#2d8a45', bg: '#f2f7f3' },
+  { id: 'default', name: 'PageBee Emerald', primary: '#2d8a45', bg: '#f2f7f3' },
   { id: 'emerald', name: 'Growth Green', primary: '#059669', bg: '#F0FDF4' },
   { id: 'minimal', name: 'Warm Ivory', primary: '#18181b', bg: '#F9F9F8' },
   { id: 'dark', name: 'Modern Dark', primary: '#38bdf8', bg: '#0b0f17' },

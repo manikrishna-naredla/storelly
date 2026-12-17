@@ -10,7 +10,7 @@ export async function requestFcmNotificationPermission(): Promise<boolean> {
     if (permission === 'granted') {
       // Register standard notification permission (Service Worker registration removed for PWA-free SaaS architecture)
       try {
-        new Notification('Storelly Notifications Enabled!', {
+        new Notification('PageBee.in Notifications Enabled!', {
           body: 'You will now receive instant browser alerts for orders and bookings.',
           icon: '/icons/icon.svg',
           badge: '/icons/icon.svg',

@@ -313,7 +313,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   const [whatsappMessage, setWhatsappMessage] = useState(
     initialSettings.whatsappMessage ||
       PORTFOLIO_PRESETS[selectedProfession]?.whatsappMessage ||
-      `Hi ${business.name}, I checked your portfolio on Storelly and would love to enquire about working together!`
+      `Hi ${business.name}, I checked your portfolio on PageBee.in and would love to enquire about working together!`
   );
   const [ctaMode, setCtaMode] = useState<'whatsapp' | 'booking' | 'custom_quote'>(
     initialSettings.ctaMode || 'whatsapp'

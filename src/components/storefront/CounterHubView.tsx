@@ -31,9 +31,15 @@ import { PublicModuleUnavailableView } from '../common/PublicModuleUnavailableVi
 
 interface CounterHubViewProps {
   business: BusinessProfile;
+  isExplicitPreview?: boolean;
+  onBackToDashboard?: () => void;
 }
 
-export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
+export const CounterHubView: React.FC<CounterHubViewProps> = ({
+  business,
+  isExplicitPreview = false,
+  onBackToDashboard,
+}) => {
   const [hub, setHub] = useState<CounterHubSettings | null>(null);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [stampCard, setStampCard] = useState<StampCardSettings | null>(null);
@@ -60,13 +66,13 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
         const effectiveHub =
           business.modules?.counter_hub === false
             ? { ...hubSettings, isEnabled: false }
-            : !hubExists
+            : business.modules?.counter_hub === true || !hubExists
               ? { ...hubSettings, isEnabled: true }
               : hubSettings;
         const effectiveStamp =
           stampSettings && business.modules?.stamp_card === false
             ? { ...stampSettings, isEnabled: false }
-            : stampSettings && !stampExists
+            : stampSettings && (business.modules?.stamp_card === true || !stampExists)
               ? { ...stampSettings, isEnabled: true }
               : stampSettings;
         setHub(effectiveHub);
@@ -92,13 +98,15 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({ business }) => {
     );
   }
 
-  if (!hub || !hub.isEnabled) {
+  if (!hub || (!hub.isEnabled && !isExplicitPreview)) {
     return (
       <PublicModuleUnavailableView
         business={business}
         moduleType="hub"
         title="Smart Counter Hub Paused"
         message={`The 1-Scan Smart Counter Hub for ${business.name} is currently paused.`}
+        isExplicitPreview={isExplicitPreview}
+        onBackToDashboard={onBackToDashboard}
       />
     );
   }

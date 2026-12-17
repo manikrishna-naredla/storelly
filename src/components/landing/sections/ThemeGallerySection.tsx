@@ -51,14 +51,14 @@ interface RealBioThemeCard {
 }
 
 /**
- * 12 REAL STORELLY BIO_THEME_PRESETS rendered with authentic BioProfileView layout
+ * 12 REAL PAGEBEE.IN BIO_THEME_PRESETS rendered with authentic BioProfileView layout
  * (centered avatar + verified badge + handle + social icons + real link cards with chevron + footer)
  */
 const ROW_ONE_THEMES: RealBioThemeCard[] = [
   {
     id: 'classic_green',
     presetName: 'Emerald Forest',
-    category: 'Signature Storelly',
+    category: 'Signature PageBee.in',
     displayName: 'Ananya Handlooms',
     handle: '@ananya.silks',
     profession: 'Festive Silks · Direct UPI Store',
@@ -463,7 +463,7 @@ const RealBioPreviewCard: React.FC<{
     {/* Authentic BioProfileView Footer */}
     <div className="pt-2 flex items-center justify-between text-[9px] font-bold opacity-80">
       <span>{theme.handle}</span>
-      <span>Powered by Storelly</span>
+      <span>Powered by PageBee.in</span>
     </div>
   </button>
 );
@@ -522,7 +522,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
             <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
-              Portrait Bio Theme Gallery · 12 Live Storelly Presets
+              Portrait Bio Theme Gallery · 12 Live PageBee.in Presets
             </p>
             <h2
               className="text-3xl sm:text-4xl lg:text-[46px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.035em] leading-[1.06]"
@@ -534,7 +534,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
               </span>
             </h2>
             <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-              Every card below mirrors Storelly&apos;s real Bio Link output — centered verified avatar, social icons, stacked link tiles, and instant theme switching with zero coding.
+              Every card below mirrors PageBee.in&apos;s real Bio Link output — centered verified avatar, social icons, stacked link tiles, and instant theme switching with zero coding.
             </p>
           </div>
 

@@ -99,7 +99,7 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
   };
 
   const getEventShareUrl = (event: EventItem) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://storelly.com';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
     const eventPath = business.slug ? `/events/${encodeURIComponent(business.slug)}` : `/events/${business.id}`;
     return `${origin}${eventPath}?event=${encodeURIComponent(event.id)}#event-${event.id}`;
   };
@@ -594,7 +594,7 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
 
       {/* Footer */}
       <footer className="border-t border-slate-200 mt-16 py-8 text-center text-xs text-slate-500">
-        <p>© {new Date().getFullYear()} {business.name}. Powered by Storelly Creator Studio.</p>
+        <p>© {new Date().getFullYear()} {business.name}. Powered by PageBee.in Creator Studio.</p>
       </footer>
     </div>
   );

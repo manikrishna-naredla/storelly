@@ -86,7 +86,7 @@ export const EventsShowcase: React.FC<EventsShowcaseProps> = ({
   };
 
   const getEventShareUrl = (event: EventItem) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://storelly.com';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
     const storePath = business.slug ? `/store/${encodeURIComponent(business.slug)}` : `/store/${business.id}`;
     return `${origin}${storePath}?event=${encodeURIComponent(event.id)}#event-${event.id}`;
   };

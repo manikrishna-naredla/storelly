@@ -323,7 +323,7 @@ export const StandaloneReviewsView: React.FC<StandaloneReviewsViewProps> = ({
       </main>
 
       <footer className="border-t border-emerald-900/10 bg-white mt-12 py-5 text-center text-xs text-slate-500">
-        Powered by <span className="font-bold text-[#14532D]">Storelly</span>
+        Powered by <span className="font-bold text-[#14532D]">PageBee.in</span>
       </footer>
 
       <ReviewSubmitModal

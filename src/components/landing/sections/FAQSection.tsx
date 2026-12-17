@@ -8,12 +8,12 @@ export const FAQSection: React.FC = () => {
 
   const faqs = [
     {
-      q: 'Does Storelly charge any commission on my sales or bookings?',
-      a: 'Never. Storelly charges 0% commission across every plan. Customers pay you directly via your own UPI ID (GPay, PhonePe, Paytm, BHIM) and send itemized orders straight to your WhatsApp.',
+      q: 'Does PageBee.in charge any commission on my sales or bookings?',
+      a: 'Never. PageBee.in charges 0% commission across every plan. Customers pay you directly via your own UPI ID (GPay, PhonePe, Paytm, BHIM) and send itemized orders straight to your WhatsApp.',
     },
     {
       q: 'How does Reel Code (#12) instant search work for Instagram creators?',
-      a: 'Assign short numeric codes like #12 or #07 to any product, affiliate outfit, PDF guide, or consultation link inside your dashboard. Mention the code in your Reel, and followers type #12 on your Storelly page to jump straight to that item.',
+      a: 'Assign short numeric codes like #12 or #07 to any product, affiliate outfit, PDF guide, or consultation link inside your dashboard. Mention the code in your Reel, and followers type #12 on your PageBee.in page to jump straight to that item.',
     },
     {
       q: 'How do 2-Column Offers & Billing Counter QR Passes prevent misuse?',
@@ -25,7 +25,7 @@ export const FAQSection: React.FC = () => {
     },
     {
       q: 'Do my customers need to download an app, and can I connect my own domain?',
-      a: 'No app download is required — your Storelly storefront loads instantly in any mobile browser. You can start free right away and connect your own custom domain whenever you upgrade to Pro.',
+      a: 'No app download is required — your PageBee.in storefront loads instantly in any mobile browser. You can start free right away and connect your own custom domain whenever you upgrade to Pro.',
     },
   ];
 
@@ -134,7 +134,7 @@ export const FAQSection: React.FC = () => {
                 </a>
 
                 <a
-                  href="mailto:support@storelly.com"
+                  href="mailto:support@pagebee.in"
                   className="flex items-center gap-4 p-3 rounded-2xl hover:bg-[#F6FAF7] transition-colors"
                 >
                   <div className="w-11 h-11 rounded-xl bg-[#EDF7F0] border border-[#D4E9DA] flex items-center justify-center shrink-0">
@@ -145,7 +145,7 @@ export const FAQSection: React.FC = () => {
                       Email Us
                     </p>
                     <p className="font-bold text-sm text-[#0F172A]">
-                      support@storelly.com
+                      support@pagebee.in
                     </p>
                   </div>
                 </a>
@@ -172,7 +172,7 @@ export const FAQSection: React.FC = () => {
                 Merchant &amp; Creator Playbook
               </h3>
               <p className="text-sm text-slate-600 mb-4">
-                Get monthly WhatsApp growth tips and new Storelly template drops.
+                Get monthly WhatsApp growth tips and new PageBee.in template drops.
               </p>
               {subscribed ? (
                 <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#EDF7F0] border border-[#CFE3D5] text-[#14532D] text-sm font-bold">

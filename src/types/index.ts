@@ -100,12 +100,27 @@ export interface CreatorModuleState {
 
 export type CreatorModulesConfig = Record<string, CreatorModuleState>;
 
+export interface EnabledSectionsConfig {
+  showCatalog?: boolean;
+  showOffers?: boolean;
+  showBioLinks?: boolean;
+  showAffiliate?: boolean;
+  showDigitalProducts?: boolean;
+  showPortfolio?: boolean;
+  showConsultations?: boolean;
+  showEvents?: boolean;
+  showReviews?: boolean;
+  showVipClub?: boolean;
+}
+
 export interface BusinessProfile {
   id: string;
   ownerId: string;
   name: string;
   slug: string;
   username?: string; // For @username URLs
+  customDomain?: string; // Verified custom domain (e.g. shop.mybrand.in)
+  customDomainVerified?: boolean;
   template?: string; // Active layout template id
   profileType?: ProfileType; // Explicit 'vendor' vs 'creator' separation
   storeType?: ProfileType; // Backward-compatible alias
@@ -156,6 +171,7 @@ export interface BusinessProfile {
     branchName?: string;
   };
   paymentInstructions?: string;
+  checkoutMode?: 'cart' | 'direct_buy' | 'walkin_hold';
   primaryDestination?: 'portfolio' | 'biolink' | 'store' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations';
   socialLinks?:
     | {
@@ -182,6 +198,7 @@ export interface BusinessProfile {
   seoMetaKeywords?: string;
   seoMetaImage?: string;
   modules: BusinessModuleConfig;
+  enabledSections?: EnabledSectionsConfig;
   status: 'active' | 'inactive' | 'draft' | 'suspended' | 'maintenance' | 'deleted';
   subscriptionStatus?: 'trial' | 'active' | 'inactive' | 'pending' | 'expired';
   subscriptionPlan?: 'free' | 'starter' | 'trial' | 'pro' | 'growth';
@@ -238,6 +255,9 @@ export interface Category {
   badgeColor?: string;
   sortOrder: number;
   isActive: boolean;
+  isPinned?: boolean;
+  isArchived?: boolean;
+  seasonTag?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -280,8 +300,11 @@ export interface CatalogItem {
   categoryId: string;
   shortDescription?: string;
   detailedDescription?: string;
+  pricingMode?: 'single' | 'sizes' | 'weights';
   price: number;
+  mrpPrice?: number;
   salePrice?: number;
+  sizeOptions?: string[];
   unit?: string; // "kg", "pcs", "night", "hour", "day", "session", "plate"
   sku?: string;
   reelCode?: string; // Short numeric/alphanumeric reel code e.g. "12", "45"

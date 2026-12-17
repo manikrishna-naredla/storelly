@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getAppLogo, getAppName } from '../../utils/branding';
-import { Store, Menu, X } from 'lucide-react';
+import { StorellyLogo } from '../common/StorellyLogo';
+import { Menu, X } from 'lucide-react';
 
 interface Props {
   onOpenAuth: (mode: 'login' | 'signup') => void;
@@ -8,12 +9,10 @@ interface Props {
 
 export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [logoError, setLogoError] = useState(false);
   const [, setBrandingTick] = useState(0);
 
   useEffect(() => {
     const handleBrandingChanged = () => {
-      setLogoError(false);
       setBrandingTick((t) => t + 1);
     };
     window.addEventListener('storelly_branding_changed', handleBrandingChanged);
@@ -32,6 +31,7 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
 
   const appLogo = getAppLogo();
   const appName = getAppName();
+  const hasCustomName = Boolean(appName && appName.trim() !== 'PageBee.in');
 
   return (
     <header className="fixed top-0 left-0 right-0 h-[72px] z-50 bg-white/95 backdrop-blur border-b border-slate-200/80">
@@ -42,21 +42,16 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
           className="flex items-center gap-2.5 cursor-pointer text-left shrink-0 whitespace-nowrap"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          <div className="w-9 h-9 rounded-xl overflow-hidden border border-[#DCE8DF] shadow-xs flex items-center justify-center bg-[#14532D] text-white shrink-0">
-            {!logoError && appLogo ? (
-              <img
-                src={appLogo}
-                alt={`${appName} Logo`}
-                className="w-full h-full object-cover"
-                onError={() => setLogoError(true)}
-              />
-            ) : (
-              <Store className="w-4 h-4" />
-            )}
-          </div>
-          <span className="text-lg font-['Plus_Jakarta_Sans',sans-serif] font-extrabold tracking-[-0.03em] text-[#0F172A] whitespace-nowrap">
-            {appName}
-          </span>
+          {hasCustomName ? (
+            <>
+              <StorellyLogo size="md" variant="mark-only" logoUrl={appLogo} />
+              <span className="text-lg font-['Plus_Jakarta_Sans',sans-serif] font-extrabold tracking-[-0.03em] text-[#0F172A] whitespace-nowrap">
+                {appName}
+              </span>
+            </>
+          ) : (
+            <StorellyLogo size="md" logoUrl={appLogo} />
+          )}
         </button>
 
         {/* Zone 2: Clean Single-Line Nav Links */}

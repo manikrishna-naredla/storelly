@@ -1234,11 +1234,11 @@ export interface PlatformConfigData {
 
 export const DEFAULT_PLATFORM_CONFIG: PlatformConfigData = {
   announcements: [
-    { id: 'ann_1', title: 'Welcome to Storelly OS', message: 'Platform v2.0 is now live with enhanced storefront performance and instant UPI settlements.', type: 'info', active: true, createdAt: Date.now() },
+    { id: 'ann_1', title: 'Welcome to PageBee.in', message: 'Platform v2.0 is now live with custom *.pagebee.in subdomains, enhanced storefront performance, and instant UPI settlements.', type: 'info', active: true, createdAt: Date.now() },
   ],
   faqs: [
-    { id: 'faq_1', question: 'How do I publish my storefront?', answer: 'Complete onboarding, add your products or services, and share your unique store link or QR code instantly.', category: 'Getting Started' },
-    { id: 'faq_2', question: 'Are there any transaction fees?', answer: 'Storelly charges 0% commission on your direct WhatsApp and UPI customer orders.', category: 'Payments' },
+    { id: 'faq_1', question: 'How do I publish my storefront?', answer: 'Complete onboarding, add your products or services, and share your unique PageBee.in link or QR code instantly.', category: 'Getting Started' },
+    { id: 'faq_2', question: 'Are there any transaction fees?', answer: 'PageBee.in charges 0% commission on your direct WhatsApp and UPI customer orders.', category: 'Payments' },
   ],
   businessTypes: [
     { id: 'bt_1', name: 'Retail Store', slug: 'retail', mode: 'vendor', active: true },
@@ -1253,8 +1253,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfigData = {
   },
   supportConfig: {
     whatsapp: '+919876543210',
-    email: 'support@storelly.com',
-    helpCenterUrl: 'https://storelly.com/help',
+    email: 'support@pagebee.in',
+    helpCenterUrl: 'https://pagebee.in/help',
   },
   updatedAt: Date.now(),
 };

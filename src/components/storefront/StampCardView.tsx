@@ -32,9 +32,15 @@ import { PublicModuleUnavailableView } from '../common/PublicModuleUnavailableVi
 
 interface StampCardViewProps {
   business: BusinessProfile;
+  isExplicitPreview?: boolean;
+  onBackToDashboard?: () => void;
 }
 
-export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
+export const StampCardView: React.FC<StampCardViewProps> = ({
+  business,
+  isExplicitPreview = false,
+  onBackToDashboard,
+}) => {
   const [settings, setSettings] = useState<StampCardSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -67,7 +73,7 @@ export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
         const effectiveSettings =
           business.modules?.stamp_card === false
             ? { ...loaded, isEnabled: false }
-            : !exists
+            : business.modules?.stamp_card === true || !exists
               ? { ...loaded, isEnabled: true }
               : loaded;
         setSettings(effectiveSettings);
@@ -230,13 +236,15 @@ export const StampCardView: React.FC<StampCardViewProps> = ({ business }) => {
     );
   }
 
-  if (!settings || !settings.isEnabled) {
+  if (!settings || (!settings.isEnabled && !isExplicitPreview)) {
     return (
       <PublicModuleUnavailableView
         business={business}
         moduleType="stamp"
         title="Digital Stamp Card Paused"
         message={`The Digital Loyalty Stamp Card for ${business.name} is currently paused. Check back on your next visit!`}
+        isExplicitPreview={isExplicitPreview}
+        onBackToDashboard={onBackToDashboard}
       />
     );
   }

@@ -184,7 +184,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ business }) => {
         <div className="p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-3">
           <div className="flex items-center gap-2 text-[var(--g600)] font-bold text-xs font-heading">
             <MessageCircle className="w-4 h-4" />
-            <span>Storelly Growth Engine</span>
+            <span>PageBee.in Growth Engine</span>
           </div>
 
           <h4 className="text-base font-bold font-heading text-[var(--t1)]">

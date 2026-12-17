@@ -63,7 +63,7 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
     name: '',
     category: 'Fashion Boutique',
     logoUrl: PRESET_LOGOS[0].url,
-    storeUrl: 'https://storelly.com/my-store',
+    storeUrl: 'https://my-store.pagebee.in',
     tagline: 'Delivering exceptional craft and products across India',
     rating: 5.0,
     highlightMetric: '₹12.5L Monthly GMV',
@@ -250,7 +250,7 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
-            Manage the scrolling logo marquee displayed prominently on the Storelly landing page. Add high-growth brands,
+            Manage the scrolling logo marquee displayed prominently on the PageBee.in landing page. Add high-growth brands,
             upload custom logos, set highlight metrics (e.g. GMV or WhatsApp orders), and reorder items seamlessly.
           </p>
         </div>
@@ -531,7 +531,7 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
                     type="text"
                     value={form.storeUrl || ''}
                     onChange={(e) => setForm({ ...form, storeUrl: e.target.value })}
-                    placeholder="https://storelly.com/brand"
+                    placeholder="https://brand.pagebee.in"
                     className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
@@ -542,7 +542,7 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
                 <textarea
                   value={form.reviewText || ''}
                   onChange={(e) => setForm({ ...form, reviewText: e.target.value })}
-                  placeholder="e.g. 'Storelly completely transformed how we sell online!'"
+                  placeholder="e.g. 'PageBee.in completely transformed how we sell online!'"
                   className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[60px]"
                 />
               </div>
@@ -604,7 +604,7 @@ export const AdminClientsManager: React.FC<AdminClientsManagerProps> = ({ onNoti
       <ConfirmActionModal
         isOpen={showResetConfirm}
         title="Reset Happy Clients?"
-        message="Reset all Happy Clients & Brands to the official Storelly curated list?"
+        message="Reset all Happy Clients & Brands to the official PageBee.in curated list?"
         confirmText="Reset to Defaults"
         isDestructive={false}
         isLoading={isConfirmLoading}

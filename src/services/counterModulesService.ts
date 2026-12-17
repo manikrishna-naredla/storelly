@@ -58,7 +58,7 @@ export interface StampMember {
 }
 
 export const DEFAULT_STAMP_CARD_SETTINGS: StampCardSettings = {
-  isEnabled: false,
+  isEnabled: true,
   cardTitle: 'VIP Loyalty Stamp Card',
   rewardTitle: 'Get ₹200 OFF or a Free Signature Gift',
   totalStampsRequired: 10,
@@ -118,7 +118,7 @@ export function buildDefaultCounterHubSettings(
 ): CounterHubSettings {
   const defaultPhone = normalizeIndianPhone(business?.whatsapp || business?.phone || '');
   return {
-    isEnabled: false,
+    isEnabled: true,
     headline: business?.name
       ? `Welcome to ${business.name} — Exclusive Counter Perks`
       : 'Welcome! Claim Exclusive Offers & Perks',

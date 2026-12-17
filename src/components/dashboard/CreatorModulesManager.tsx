@@ -38,6 +38,7 @@ import {
   getCreatorModuleState,
   setCreatorModuleState,
 } from '../../utils/creatorModuleManager';
+import { PublicSectionsVisibilityPanel } from './ModuleManager';
 
 interface Props {
   business: BusinessProfile;
@@ -296,6 +297,12 @@ export const CreatorModulesManager: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Public Page Section Visibility Controls */}
+      <PublicSectionsVisibilityPanel
+        business={business}
+        onBusinessUpdated={onBusinessUpdated}
+      />
+
       {/* SECTION: Active Modules */}
       <div>
         <div className="flex items-center justify-between mb-4">
@@ -362,7 +369,7 @@ export const CreatorModulesManager: React.FC<Props> = ({
                   {/* Status Badge */}
                   {isPublished ? (
                     <div className="absolute top-0 right-0 px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded-bl-[var(--r12)] border-l border-b bg-emerald-100 text-emerald-800 border-emerald-300 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                       <span>Live</span>
                     </div>
                   ) : (

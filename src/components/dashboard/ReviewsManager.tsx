@@ -248,9 +248,9 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     return base.sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0));
   }, [reviews, statusFilter]);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://storelly.in';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
   const embedBrandSlug = business.slug || business.id;
-  const standaloneReviewsUrl = `${origin}/${embedBrandSlug}/reviews`;
+  const standaloneReviewsUrl = getModuleDeepUrl(business, 'reviews');
   const embedSnippet = `<script src="${origin}/widget.js" data-brand="${embedBrandSlug}" data-theme="${embedStyle}" async></script>`;
 
   const handleCopyEmbed = () => {

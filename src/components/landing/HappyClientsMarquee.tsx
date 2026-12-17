@@ -50,7 +50,7 @@ export const HappyClientsMarquee: React.FC = () => {
           Powering India’s Next Generation of D2C Stores & Micro-Enterprises
         </h2>
         <p className="text-base sm:text-lg text-[var(--t2)] max-w-3xl mx-auto mt-3 font-medium">
-          From boutique handlooms and specialty roasters to tech educators and organic farms, see who grows with Storelly.
+          From boutique handlooms and specialty roasters to tech educators and organic farms, see who grows with PageBee.in.
         </p>
       </div>
 
@@ -159,7 +159,7 @@ export const HappyClientsMarquee: React.FC = () => {
                 {/* Card Footer: Store URL Link */}
                 <div className="mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-between text-xs">
                   <span className="font-mono text-[11px] font-semibold text-[var(--t3)] truncate">
-                    {brand.storeUrl ? brand.storeUrl.replace('https://', '') : `storelly.com/${brand.id}`}
+                    {brand.storeUrl ? brand.storeUrl.replace('https://', '') : `${brand.id}.pagebee.in`}
                   </span>
                   <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 shrink-0 group-hover:translate-x-1 transition-transform">
                     Visit Store <ExternalLink className="w-3.5 h-3.5" />

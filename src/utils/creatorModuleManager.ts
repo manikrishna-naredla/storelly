@@ -295,7 +295,7 @@ export function getCreatorModuleState(
       isEnabled = Boolean(modules.work_portfolio || modules.portfolio);
       break;
     case 'universal_links':
-      isEnabled = Boolean(modules.universal_links || modules.bio_links || modules.biolink);
+      isEnabled = Boolean(modules.universal_links || modules.universal_bio_link || modules.bio_links || modules.biolink);
       break;
     case 'digital_products':
       isEnabled = Boolean(modules.digital_products || modules.digitalProducts || modules.digital_store);
