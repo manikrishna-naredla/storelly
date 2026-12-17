@@ -338,6 +338,39 @@ export function evaluatePublicAvailability(
         business,
       };
     }
+  } else if (targetView === 'passes') {
+    const isPassesEnabled = modules.membership_passes !== false;
+    if (!isPassesEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Membership Passes Paused',
+        message: `Service & Membership Passes for ${business.name} are currently paused.`,
+        business,
+      };
+    }
+  } else if (targetView === 'form') {
+    const isFormEnabled = modules.custom_forms !== false;
+    if (!isFormEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Custom Form Paused',
+        message: `Enquiry & collab forms for ${business.name} are currently paused.`,
+        business,
+      };
+    }
+  } else if (targetView === 'menu') {
+    const isMenuEnabled = modules.rate_card !== false;
+    if (!isMenuEnabled && !isExplicitOwnerPreview) {
+      return {
+        status: 'DISABLED',
+        isAvailable: false,
+        title: 'Rate Card & Price List Paused',
+        message: `The digital rate card for ${business.name} is currently paused.`,
+        business,
+      };
+    }
   } else if (targetView === 'card') {
     const isCardEnabled = business.trustCardSettings?.enabled !== false;
     if (!isCardEnabled && !isExplicitOwnerPreview) {

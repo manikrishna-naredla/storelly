@@ -52,11 +52,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resolved = !authLoading && (!currentUser || (!businessLoading && (businessesLoaded || Boolean(businessError))));
   const hasExistingBusiness = businessesLoaded && !businessError && userBusinesses.length > 0;
 
-  const resolveUserBusinesses = async (uid: string, email?: string | null, retryCount = 0): Promise<BusinessProfile[]> => {
-    setBusinessLoading(true);
-    setBusinessError(null);
+  const getCachedMatchingBusinesses = (uid: string, email?: string | null): BusinessProfile[] => {
     try {
-      // Authoritative Firestore lookup by ownerId & email
+      const raw = localStorage.getItem('storelly_cached_businesses');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as BusinessProfile[];
+      if (!Array.isArray(parsed)) return [];
+      const lowerEmail = email ? email.trim().toLowerCase() : '';
+      return parsed.filter(
+        (b) =>
+          b &&
+          b.id &&
+          b.status !== 'deleted' &&
+          (b.ownerId === uid ||
+            (lowerEmail &&
+              (b.email?.toLowerCase() === lowerEmail ||
+                b.ownerEmail?.toLowerCase() === lowerEmail ||
+                b.ownerId?.toLowerCase() === lowerEmail)))
+      );
+    } catch {
+      return [];
+    }
+  };
+
+  const resolveUserBusinesses = async (uid: string, email?: string | null, retryCount = 0): Promise<BusinessProfile[]> => {
+    const cachedMatches = retryCount === 0 ? getCachedMatchingBusinesses(uid, email) : [];
+    const hydratedFromCache = cachedMatches.length > 0;
+
+    if (hydratedFromCache) {
+      const savedId = localStorage.getItem('storelly_active_biz');
+      const found = cachedMatches.find((b) => b.id === savedId) || cachedMatches[0];
+      setUserBusinesses(cachedMatches);
+      setCurrentBusiness(found);
+      localStorage.setItem('storelly_active_biz', found.id);
+      setBusinessesLoaded(true);
+      setBusinessLoading(false);
+    } else {
+      setBusinessLoading(true);
+    }
+    setBusinessError(null);
+
+    try {
+      // Authoritative parallel Firestore lookup by ownerId & email
       const allBiz = await getUserBusinesses(uid, email || undefined);
       const businesses = (allBiz || []).filter((b) => b.status !== 'deleted');
       setUserBusinesses(businesses);
@@ -78,6 +115,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return businesses;
     } catch (err: any) {
       console.error('Error fetching businesses in AuthContext:', err);
+      if (hydratedFromCache) {
+        return cachedMatches;
+      }
       if (retryCount < 2) {
         await new Promise((r) => setTimeout(r, 600));
         return resolveUserBusinesses(uid, email, retryCount + 1);

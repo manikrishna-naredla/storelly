@@ -103,6 +103,8 @@ const CRM_SOURCE_FILTERS: Array<{ id: 'all' | LeadSourceKey; label: string }> = 
   { id: 'vip_club', label: 'VIP Club' },
   { id: 'reviews', label: 'Reviews' },
   { id: 'store_order', label: 'Store Orders' },
+  { id: 'membership_pass', label: 'Membership Passes' },
+  { id: 'custom_form', label: 'Custom Forms' },
 ];
 
 export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) => {

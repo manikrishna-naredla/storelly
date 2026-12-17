@@ -692,78 +692,41 @@ export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<
     }
   }
 
-  // 2. Try lowercase slug in Firestore if different
-  if (!quotaHit && slug !== lowerSlug) {
-    try {
-      const qLower = query(collection(db, 'businesses'), where('slug', '==', lowerSlug), limit(1));
-      const snapLower = await getDocs(qLower);
-      if (!snapLower.empty) {
-        const data = { ...snapLower.docs[0].data(), id: snapLower.docs[0].id } as BusinessProfile;
-        if (data.status === 'deleted') {
-          removeLocalBusiness(data.id);
-          return { business: null, quotaExceeded: false, blocked: false };
-        }
-        saveLocalBusiness(data);
-        cacheSlugInMemory(data, slug);
-        return { business: data, quotaExceeded: false, blocked: false };
-      }
-    } catch (err) {
-      if (isFirestoreQuotaError(err)) {
-        quotaHit = true;
-        markQuotaExceeded('getBusinessBySlug');
-      } else {
-        console.warn('Firestore slug lookup (lower) warning:', err);
-      }
-    }
-  }
-
-  // 3. Try matching by username field (Creators often use handle as username)
+  // 2. Parallel fallback lookups (lowercase slug, username handle, direct document ID)
   if (!quotaHit) {
-    try {
-      const qUser = query(collection(db, 'businesses'), where('username', '==', lowerSlug), limit(1));
-      const snapUser = await getDocs(qUser);
-      if (!snapUser.empty) {
-        const data = { ...snapUser.docs[0].data(), id: snapUser.docs[0].id } as BusinessProfile;
-        if (data.status === 'deleted') {
-          removeLocalBusiness(data.id);
-          return { business: null, quotaExceeded: false, blocked: false };
-        }
-        saveLocalBusiness(data);
-        cacheSlugInMemory(data, slug);
-        return { business: data, quotaExceeded: false, blocked: false };
-      }
-    } catch (err) {
+    const handleFallbackErr = (err: unknown, label: string) => {
       if (isFirestoreQuotaError(err)) {
         quotaHit = true;
         markQuotaExceeded('getBusinessBySlug');
       } else {
-        console.warn('Firestore username lookup warning:', err);
+        console.warn(`Firestore ${label} lookup warning:`, err);
       }
-    }
-  }
+      return null;
+    };
 
-  // 4. Try fetching by ID directly (in case slug is business document ID)
-  if (!quotaHit) {
-    try {
-      const docRef = doc(db, 'businesses', slug);
-      const snap = await getDoc(docRef);
-      if (snap.exists()) {
-        const data = { ...snap.data(), id: snap.id } as BusinessProfile;
-        if (data.status === 'deleted') {
-          removeLocalBusiness(data.id);
-          return { business: null, quotaExceeded: false, blocked: false };
-        }
-        saveLocalBusiness(data);
-        cacheSlugInMemory(data, slug);
-        return { business: data, quotaExceeded: false, blocked: false };
+    const candidates = await Promise.all([
+      slug !== lowerSlug
+        ? getDocs(query(collection(db, 'businesses'), where('slug', '==', lowerSlug), limit(1)))
+            .then((s) => (!s.empty ? ({ ...s.docs[0].data(), id: s.docs[0].id } as BusinessProfile) : null))
+            .catch((err) => handleFallbackErr(err, 'slug (lower)'))
+        : Promise.resolve(null),
+      getDocs(query(collection(db, 'businesses'), where('username', '==', lowerSlug), limit(1)))
+        .then((s) => (!s.empty ? ({ ...s.docs[0].data(), id: s.docs[0].id } as BusinessProfile) : null))
+        .catch((err) => handleFallbackErr(err, 'username')),
+      getDoc(doc(db, 'businesses', slug))
+        .then((s) => (s.exists() ? ({ ...s.data(), id: s.id } as BusinessProfile) : null))
+        .catch((err) => handleFallbackErr(err, 'ID')),
+    ]);
+
+    const matched = candidates.find(Boolean) || null;
+    if (matched) {
+      if (matched.status === 'deleted') {
+        removeLocalBusiness(matched.id);
+        return { business: null, quotaExceeded: false, blocked: false };
       }
-    } catch (err) {
-      if (isFirestoreQuotaError(err)) {
-        quotaHit = true;
-        markQuotaExceeded('getBusinessBySlug');
-      } else {
-        console.warn('Firestore ID lookup warning:', err);
-      }
+      saveLocalBusiness(matched);
+      cacheSlugInMemory(matched, slug);
+      return { business: matched, quotaExceeded: false, blocked: false };
     }
   }
 
@@ -958,17 +921,15 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
 
   let quotaHit = false;
 
-  // 1. Direct Firestore equality query on ownerId (UID)
-  if (ownerId) {
+  // 1 & 2. Run ownerId, email, ownerEmail, and admin-check lookups IN PARALLEL
+  const cleanEmail = userEmail ? userEmail.trim() : '';
+  const lowerEmail = cleanEmail.toLowerCase();
+
+  const collectBusinessesFromQuery = async (q: ReturnType<typeof query>, contextLabel: string) => {
     try {
-      const q = query(
-        collection(db, 'businesses'),
-        where('ownerId', '==', ownerId),
-        limit(25)
-      );
       const snap = await getDocs(q);
       snap.docs.forEach((d) => {
-        const data = { ...d.data(), id: d.id } as BusinessProfile;
+        const data = { ...(d.data() as Record<string, any>), id: d.id } as BusinessProfile;
         if (data.status !== 'deleted') {
           foundMap.set(data.id, data);
         }
@@ -976,110 +937,68 @@ export async function getUserBusinesses(ownerId: string, email?: string): Promis
     } catch (err) {
       if (isFirestoreQuotaError(err)) {
         quotaHit = true;
-        markQuotaExceeded('getUserBusinesses');
-      } else {
-        console.warn('Direct Firestore query for user businesses by ownerId failed:', err);
+        markQuotaExceeded(contextLabel);
       }
     }
+  };
+
+  const parallelLookups: Promise<any>[] = [];
+
+  if (ownerId) {
+    parallelLookups.push(
+      collectBusinessesFromQuery(
+        query(collection(db, 'businesses'), where('ownerId', '==', ownerId), limit(25)),
+        'getUserBusinesses:ownerId'
+      )
+    );
   }
 
-  // 2. Always check email / ownerEmail / legacy email-keyed ownerId so linked or migrated stores appear
-  if (!quotaHit && userEmail && userEmail.trim()) {
-    const cleanEmail = userEmail.trim();
-    const lowerEmail = cleanEmail.toLowerCase();
-
-    try {
-      const qEmail = query(
-        collection(db, 'businesses'),
-        where('email', '==', cleanEmail),
-        limit(25)
-      );
-      const snapEmail = await getDocs(qEmail);
-      snapEmail.docs.forEach((d) => {
-        const data = { ...d.data(), id: d.id } as BusinessProfile;
-        if (data.status !== 'deleted') {
-          foundMap.set(data.id, data);
-        }
-      });
-    } catch {}
+  if (cleanEmail) {
+    parallelLookups.push(
+      collectBusinessesFromQuery(
+        query(collection(db, 'businesses'), where('email', '==', cleanEmail), limit(25)),
+        'getUserBusinesses:email'
+      ),
+      collectBusinessesFromQuery(
+        query(collection(db, 'businesses'), where('ownerEmail', '==', cleanEmail), limit(25)),
+        'getUserBusinesses:ownerEmail'
+      ),
+      collectBusinessesFromQuery(
+        query(collection(db, 'businesses'), where('ownerId', '==', cleanEmail), limit(25)),
+        'getUserBusinesses:ownerAsEmail'
+      )
+    );
 
     if (cleanEmail !== lowerEmail) {
-      try {
-        const qEmailLower = query(
-          collection(db, 'businesses'),
-          where('email', '==', lowerEmail),
-          limit(25)
-        );
-        const snapEmailLower = await getDocs(qEmailLower);
-        snapEmailLower.docs.forEach((d) => {
-          const data = { ...d.data(), id: d.id } as BusinessProfile;
-          if (data.status !== 'deleted') {
-            foundMap.set(data.id, data);
-          }
-        });
-      } catch {}
-    }
-
-    try {
-      const qOwnerEmail = query(
-        collection(db, 'businesses'),
-        where('ownerEmail', '==', cleanEmail),
-        limit(25)
+      parallelLookups.push(
+        collectBusinessesFromQuery(
+          query(collection(db, 'businesses'), where('email', '==', lowerEmail), limit(25)),
+          'getUserBusinesses:emailLower'
+        ),
+        collectBusinessesFromQuery(
+          query(collection(db, 'businesses'), where('ownerEmail', '==', lowerEmail), limit(25)),
+          'getUserBusinesses:ownerEmailLower'
+        )
       );
-      const snapOwnerEmail = await getDocs(qOwnerEmail);
-      snapOwnerEmail.docs.forEach((d) => {
-        const data = { ...d.data(), id: d.id } as BusinessProfile;
-        if (data.status !== 'deleted') {
-          foundMap.set(data.id, data);
-        }
-      });
-    } catch {}
-
-    if (cleanEmail !== lowerEmail) {
-      try {
-        const qOwnerEmailLower = query(
-          collection(db, 'businesses'),
-          where('ownerEmail', '==', lowerEmail),
-          limit(25)
-        );
-        const snapOwnerEmailLower = await getDocs(qOwnerEmailLower);
-        snapOwnerEmailLower.docs.forEach((d) => {
-          const data = { ...d.data(), id: d.id } as BusinessProfile;
-          if (data.status !== 'deleted') {
-            foundMap.set(data.id, data);
-          }
-        });
-      } catch {}
     }
-
-    try {
-      const qOwnerAsEmail = query(
-        collection(db, 'businesses'),
-        where('ownerId', '==', cleanEmail),
-        limit(25)
-      );
-      const snapOwnerAsEmail = await getDocs(qOwnerAsEmail);
-      snapOwnerAsEmail.docs.forEach((d) => {
-        const data = { ...d.data(), id: d.id } as BusinessProfile;
-        if (data.status !== 'deleted') {
-          foundMap.set(data.id, data);
-        }
-      });
-    } catch {}
   }
 
-  // 3. For authorized platform admins (e.g. maninaredla218@gmail.com), also load platform stores
-  //    so they can immediately manage & switch into any store from the Workspace Switcher.
   let hasAdminAccess = isAdminUser;
-  if (!hasAdminAccess && !quotaHit && ownerId) {
-    try {
-      const adminSnap = await getDoc(doc(db, 'admins', ownerId));
-      if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
-        hasAdminAccess = true;
-      }
-    } catch {}
+  if (!hasAdminAccess && ownerId) {
+    parallelLookups.push(
+      getDoc(doc(db, 'admins', ownerId))
+        .then((adminSnap) => {
+          if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
+            hasAdminAccess = true;
+          }
+        })
+        .catch(() => {})
+    );
   }
 
+  await Promise.all(parallelLookups);
+
+  // 3. For authorized platform admins, also load platform stores
   if (!quotaHit && hasAdminAccess) {
     try {
       const allSnap = await getDocs(query(collection(db, 'businesses'), limit(100)));
@@ -3233,39 +3152,68 @@ const saveLocalBioLinks = (businessId: string, links: any[]) => {
 
 // BIO LINKS
 export const getBioLinks = async (businessId: string) => {
-  let items: any[] = [];
-  try {
-    // 1. Try compound query
-    try {
+  if (!businessId) return [];
+  return cachedFirestoreRead<any[]>({
+    cacheKey: `biolinks:${businessId}`,
+    ttlMs: 15_000,
+    localStorageKey: `storelly_biolinks_${businessId}`,
+    defaultValue: [],
+    context: 'getBioLinks',
+    fetcher: async () => {
       const q = query(
         collection(db, 'biolinks'),
         where('businessId', '==', businessId),
-        orderBy('order', 'asc')
+        limit(100)
       );
       const snapshot = await getDocs(q);
-      items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (indexError) {
-      // Fallback query without compound orderBy in case composite index is missing
-      const fallbackQuery = query(
-        collection(db, 'biolinks'),
-        where('businessId', '==', businessId)
-      );
-      const snapshot = await getDocs(fallbackQuery);
-      items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      items.sort((a, b) => (a.order || 0) - (b.order || 0));
-    }
+      const items = snapshot.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
 
-    if (items.length > 0) {
-      saveLocalBioLinks(businessId, items);
+      if (items.length > 0) {
+        saveLocalBioLinks(businessId, items);
+      }
       return items;
-    }
-  } catch (error) {
-    console.warn('Error fetching bio links from Firestore, using local cache:', error);
+    },
+  });
+};
+
+export const subscribeToBioLinks = (
+  businessId: string,
+  onData: (links: any[]) => void,
+  onError?: (err: unknown) => void
+): (() => void) => {
+  if (!businessId || isQuotaCooldownActive()) {
+    onData(getLocalBioLinks(businessId).sort((a: any, b: any) => (a.order || 0) - (b.order || 0)));
+    return () => {};
   }
 
-  // Fallback to local storage cache
-  const localItems = getLocalBioLinks(businessId);
-  return localItems.sort((a, b) => (a.order || 0) - (b.order || 0));
+  const q = query(
+    collection(db, 'biolinks'),
+    where('businessId', '==', businessId),
+    limit(100)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+      saveLocalBioLinks(businessId, items);
+      onData(items);
+    },
+    (err) => {
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceeded('subscribeToBioLinks');
+      }
+      const localItems = getLocalBioLinks(businessId).sort(
+        (a: any, b: any) => (a.order || 0) - (b.order || 0)
+      );
+      if (localItems.length > 0) onData(localItems);
+      onError?.(err);
+    }
+  );
 };
 
 export const createBioLink = async (businessId: string, data: any) => {
@@ -3279,40 +3227,55 @@ export const createBioLink = async (businessId: string, data: any) => {
 
   const tempDocRef = doc(collection(db, 'biolinks'));
   const tempId = tempDocRef.id;
-  // Optimistically save locally
   const current = getLocalBioLinks(businessId);
   saveLocalBioLinks(businessId, [...current, { ...newLink, id: tempId }]);
+  invalidateReadCache(`biolinks:${businessId}`);
 
   try {
     await setDoc(tempDocRef, sanitizeForFirestore(newLink));
     return tempId;
   } catch (err) {
-    console.warn('Firestore setDoc warning for createBioLink, preserved locally:', err);
-    return tempId;
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceeded('createBioLink');
+      return tempId;
+    }
+    throw err;
   }
 };
 
 export const updateBioLink = async (linkId: string, data: any) => {
-  // Update local caches across businesses
+  let matchedBusinessId: string | null = data?.businessId || null;
   const localList = getLocalBusinesses();
   for (const b of localList) {
     const bLinks = getLocalBioLinks(b.id);
-    const target = bLinks.find(l => l.id === linkId);
+    const target = bLinks.find((l) => l.id === linkId);
     if (target) {
-      const updatedList = bLinks.map(l => l.id === linkId ? { ...l, ...data, updatedAt: Date.now() } : l);
+      matchedBusinessId = b.id;
+      const updatedList = bLinks.map((l) =>
+        l.id === linkId ? { ...l, ...data, updatedAt: Date.now() } : l
+      );
       saveLocalBioLinks(b.id, updatedList);
       break;
     }
   }
+  if (matchedBusinessId) invalidateReadCache(`biolinks:${matchedBusinessId}`);
+  else invalidateReadCache('biolinks:');
 
   try {
     const docRef = doc(db, 'biolinks', linkId);
-    await updateDoc(docRef, sanitizeForFirestore({
-      ...data,
-      updatedAt: Date.now()
-    }));
-  } catch (err) {
-    console.warn('Firestore updateBioLink warning:', err);
+    await updateDoc(
+      docRef,
+      sanitizeForFirestore({
+        ...data,
+        updatedAt: Date.now(),
+      })
+    );
+  } catch (err: any) {
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceeded('updateBioLink');
+      return;
+    }
+    throw err;
   }
 };
 
@@ -3320,8 +3283,12 @@ export const deleteBioLink = async (linkId: string) => {
   const localList = getLocalBusinesses();
   for (const b of localList) {
     const bLinks = getLocalBioLinks(b.id);
-    if (bLinks.some(l => l.id === linkId)) {
-      saveLocalBioLinks(b.id, bLinks.filter(l => l.id !== linkId));
+    if (bLinks.some((l) => l.id === linkId)) {
+      saveLocalBioLinks(
+        b.id,
+        bLinks.filter((l) => l.id !== linkId)
+      );
+      invalidateReadCache(`biolinks:${b.id}`);
       break;
     }
   }
@@ -3330,24 +3297,42 @@ export const deleteBioLink = async (linkId: string) => {
     const docRef = doc(db, 'biolinks', linkId);
     await deleteDoc(docRef);
   } catch (err) {
-    console.warn('Firestore deleteBioLink warning:', err);
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceeded('deleteBioLink');
+      return;
+    }
+    throw err;
   }
 };
 
 export const updateBioLinksOrder = async (links: any[]) => {
   if (links.length > 0 && links[0].businessId) {
     saveLocalBioLinks(links[0].businessId, links);
+    invalidateReadCache(`biolinks:${links[0].businessId}`);
   }
 
   try {
     const batch = writeBatch(db);
     links.forEach((link, index) => {
       const ref = doc(db, 'biolinks', link.id);
-      batch.update(ref, { order: index, updatedAt: Date.now() });
+      batch.set(
+        ref,
+        sanitizeForFirestore({
+          order: index,
+          updatedAt: Date.now(),
+          businessId: link.businessId,
+          ownerId: link.ownerId || auth.currentUser?.uid || '',
+        }),
+        { merge: true }
+      );
     });
     await batch.commit();
   } catch (err) {
-    console.warn('Firestore updateBioLinksOrder batch warning:', err);
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceeded('updateBioLinksOrder');
+      return;
+    }
+    throw err;
   }
 };
 
@@ -3355,13 +3340,16 @@ export const recordBioLinkClick = async (businessId: string, linkId: string) => 
   if (!businessId || isQuotaCooldownActive()) return;
   try {
     const eventDocRef = doc(collection(db, 'businesses', businessId, 'analyticsEvents'));
-    await setDoc(eventDocRef, sanitizeForFirestore({
-      id: eventDocRef.id,
-      businessId,
-      eventType: 'biolink_click',
-      metadata: { linkId },
-      timestamp: Date.now()
-    }));
+    await setDoc(
+      eventDocRef,
+      sanitizeForFirestore({
+        id: eventDocRef.id,
+        businessId,
+        eventType: 'bio_click',
+        metadata: { linkId },
+        timestamp: Date.now(),
+      })
+    );
   } catch (e) {
     if (isFirestoreQuotaError(e)) markQuotaExceeded('recordBioLinkClick');
     else console.warn('BioLink click tracking notice:', (e as any)?.message || e);
@@ -3372,56 +3360,177 @@ export const recordBioLinkView = async (businessId: string) => {
   if (!businessId || isQuotaCooldownActive()) return;
   try {
     const eventDocRef = doc(collection(db, 'businesses', businessId, 'analyticsEvents'));
-    await setDoc(eventDocRef, sanitizeForFirestore({
-      id: eventDocRef.id,
-      businessId,
-      eventType: 'biolink_view',
-      metadata: {},
-      timestamp: Date.now()
-    }));
+    await setDoc(
+      eventDocRef,
+      sanitizeForFirestore({
+        id: eventDocRef.id,
+        businessId,
+        eventType: 'bio_view',
+        metadata: {},
+        timestamp: Date.now(),
+      })
+    );
   } catch (e) {
     if (isFirestoreQuotaError(e)) markQuotaExceeded('recordBioLinkView');
     else console.warn('BioLink view tracking notice:', (e as any)?.message || e);
   }
 };
 
-export const getBioLinkAnalytics = async (businessId: string) => {
-  const fallback = { views: 0, clicks: 0, clicksPerLink: {} as Record<string, number> };
+export interface BioDailyPoint {
+  dateStr: string;
+  label: string;
+  views: number;
+  clicks: number;
+}
+
+export interface BioLinkAnalyticsData {
+  views: number;
+  clicks: number;
+  clicksPerLink: Record<string, number>;
+  socialClicks: Record<string, number>;
+  growthPct: number | null;
+  dailySeries: BioDailyPoint[];
+  recentClicks: Array<{ id: string; title: string; type: string; timestamp: number }>;
+}
+
+const isBioViewType = (t: string) => t === 'bio_view' || t === 'biolink_view' || t === 'bio_views';
+const isBioClickType = (t: string) =>
+  t === 'bio_click' || t === 'biolink_click' || t === 'bio_clicks' || t === 'bio_link_click';
+
+export function computeBioLinkAnalytics(events: any[]): BioLinkAnalyticsData {
+  let views = 0;
+  let clicks = 0;
+  const clicksPerLink: Record<string, number> = {};
+  const socialClicks: Record<string, number> = {};
+  const clickItems: Array<{ id: string; title: string; type: string; timestamp: number }> = [];
+
+  const now = new Date();
+  const dayBuckets = new Map<string, BioDailyPoint>();
+  const orderedKeys: string[] = [];
+
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const label = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    orderedKeys.push(key);
+    dayBuckets.set(key, { dateStr: key, label, views: 0, clicks: 0 });
+  }
+
+  const last7Start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+  const prev7Start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13).getTime();
+  let last7Total = 0;
+  let prev7Total = 0;
+
+  events.forEach((ev: any) => {
+    const type = String(ev?.eventType || '');
+    const ts = typeof ev?.timestamp === 'number' ? ev.timestamp : Number(ev?.timestamp) || 0;
+    let dayKey = '';
+    if (ts > 0) {
+      const d = new Date(ts);
+      dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (ts >= last7Start) last7Total++;
+      else if (ts >= prev7Start) prev7Total++;
+    }
+
+    if (isBioViewType(type)) {
+      views++;
+      const bucket = dayBuckets.get(dayKey);
+      if (bucket) bucket.views++;
+    } else if (isBioClickType(type)) {
+      clicks++;
+      const bucket = dayBuckets.get(dayKey);
+      if (bucket) bucket.clicks++;
+
+      const linkId = ev?.metadata?.linkId;
+      if (linkId) {
+        clicksPerLink[linkId] = (clicksPerLink[linkId] || 0) + 1;
+        if (String(linkId).startsWith('social_')) {
+          const platform = String(linkId).replace(/^social_/, '');
+          socialClicks[platform] = (socialClicks[platform] || 0) + 1;
+        }
+      }
+      clickItems.push({
+        id: ev?.id || `clk_${ts}_${clickItems.length}`,
+        title: ev?.metadata?.title || ev?.metadata?.type || 'Link Click',
+        type: ev?.metadata?.type || 'custom',
+        timestamp: ts,
+      });
+    }
+  });
+
+  const growthPct =
+    prev7Total > 0 ? Math.round(((last7Total - prev7Total) / prev7Total) * 100) : null;
+
+  clickItems.sort((a, b) => b.timestamp - a.timestamp);
+
+  return {
+    views,
+    clicks,
+    clicksPerLink,
+    socialClicks,
+    growthPct,
+    dailySeries: orderedKeys.map((k) => dayBuckets.get(k)!),
+    recentClicks: clickItems.slice(0, 8),
+  };
+}
+
+export const getBioLinkAnalytics = async (
+  businessId: string,
+  forceRefresh = false
+): Promise<BioLinkAnalyticsData> => {
+  const fallback = computeBioLinkAnalytics([]);
   if (!businessId || !auth?.currentUser) return fallback;
 
-  return cachedFirestoreRead({
+  if (forceRefresh) {
+    invalidateReadCache(`biolink_analytics:${businessId}`);
+  }
+
+  return cachedFirestoreRead<BioLinkAnalyticsData>({
     cacheKey: `biolink_analytics:${businessId}`,
-    ttlMs: 60_000,
+    ttlMs: 10_000,
     defaultValue: fallback,
     context: 'getBioLinkAnalytics',
     fetcher: async () => {
       const q = query(
         collection(db, 'businesses', businessId, 'analyticsEvents'),
-        where('eventType', 'in', ['biolink_view', 'biolink_click']),
-        limit(400)
+        where('eventType', 'in', ['bio_view', 'biolink_view', 'bio_click', 'biolink_click']),
+        limit(500)
       );
       const snap = await getDocs(q);
-      const events = snap.docs.map(d => d.data());
-
-      let views = 0;
-      let clicks = 0;
-      const clicksPerLink: Record<string, number> = {};
-
-      events.forEach((ev: any) => {
-        if (ev.eventType === 'biolink_view') {
-          views++;
-        } else if (ev.eventType === 'biolink_click') {
-          clicks++;
-          const linkId = ev.metadata?.linkId;
-          if (linkId) {
-            clicksPerLink[linkId] = (clicksPerLink[linkId] || 0) + 1;
-          }
-        }
-      });
-
-      return { views, clicks, clicksPerLink };
+      const events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return computeBioLinkAnalytics(events);
     },
   });
+};
+
+export const subscribeToBioLinkAnalytics = (
+  businessId: string,
+  onData: (data: BioLinkAnalyticsData) => void,
+  onError?: (err: unknown) => void
+): (() => void) => {
+  if (!businessId || !auth?.currentUser || isQuotaCooldownActive()) {
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, 'businesses', businessId, 'analyticsEvents'),
+    where('eventType', 'in', ['bio_view', 'biolink_view', 'bio_click', 'biolink_click']),
+    limit(500)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      onData(computeBioLinkAnalytics(events));
+    },
+    (err) => {
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceeded('subscribeToBioLinkAnalytics');
+      }
+      onError?.(err);
+    }
+  );
 };
 
 // ==========================================

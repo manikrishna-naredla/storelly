@@ -2,15 +2,21 @@ import React, { useState, useEffect, useRef } from 'react';
 import { BusinessProfile, BioLink } from '../../types';
 import {
   getBioLinks,
+  subscribeToBioLinks,
   createBioLink,
   updateBioLink,
   deleteBioLink,
   updateBioLinksOrder,
   updateBusinessProfile,
   getBioLinkAnalytics,
+  subscribeToBioLinkAnalytics,
+  BioLinkAnalyticsData,
+  computeBioLinkAnalytics,
   getBioLinkUrl,
   getDigitalStoreUrl,
+  getPortfolioUrl,
 } from '../../services/firebaseService';
+import { getBusinessLogo } from '../../utils/branding';
 import { DashboardEmptyState } from '../common/DashboardEmptyState';
 import { DashboardSkeleton } from '../common/DashboardSkeleton';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
@@ -49,6 +55,8 @@ import {
   Star,
   Briefcase,
   ShoppingBag,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { normalizeSocialLinksToObject, getSocialLinkValue } from '../../utils/profileHelper';
@@ -92,6 +100,12 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showAutoSavedToast, setShowAutoSavedToast] = useState(false);
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isRefreshingAnalytics, setIsRefreshingAnalytics] = useState(false);
+  const latestBusinessRef = useRef(business);
+  const latestOnUpdatedRef = useRef(onBusinessUpdated);
+  latestBusinessRef.current = business;
+  latestOnUpdatedRef.current = onBusinessUpdated;
   const [copied, setCopied] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
@@ -164,17 +178,14 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     business.bio || business.description || business.tagline || ''
   );
 
-  const [analytics, setAnalytics] = useState({
-    views: 0,
-    clicks: 0,
-    clicksPerLink: {} as Record<string, number>,
-  });
+  const [analytics, setAnalytics] = useState<BioLinkAnalyticsData>(() =>
+    computeBioLinkAnalytics([])
+  );
 
   // Bio Link URL
   const publicUrl = getBioLinkUrl(business.slug);
 
   useEffect(() => {
-    loadLinksAndStats();
     QRCode.toDataURL(publicUrl, {
       width: 280,
       margin: 2,
@@ -182,9 +193,52 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     })
       .then((data) => setQrCodeUrl(data))
       .catch(() => {});
-  }, [business.id, publicUrl]);
+  }, [publicUrl]);
 
-  // Profile switching safety: reset theme & bio text whenever active profile changes
+  useEffect(() => {
+    if (!business.id) return;
+    setLoading(true);
+    let linksArrived = false;
+
+    const unsubLinks = subscribeToBioLinks(
+      business.id,
+      (items) => {
+        setLinks((items as BioLink[]).sort((a, b) => (a.order || 0) - (b.order || 0)));
+        linksArrived = true;
+        setLoading(false);
+      },
+      () => {
+        if (!linksArrived) setLoading(false);
+      }
+    );
+
+    const unsubAnalytics = subscribeToBioLinkAnalytics(
+      business.id,
+      (data) => {
+        setAnalytics(data);
+      },
+      (err) => {
+        console.warn('Bio analytics live subscription fallback:', err);
+      }
+    );
+
+    // Fallback quick initial read in case cache already has items
+    getBioLinks(business.id)
+      .then((cachedItems) => {
+        if (!linksArrived && Array.isArray(cachedItems) && cachedItems.length > 0) {
+          setLinks((cachedItems as BioLink[]).sort((a, b) => (a.order || 0) - (b.order || 0)));
+          setLoading(false);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      unsubLinks();
+      unsubAnalytics();
+    };
+  }, [business.id]);
+
+  // Profile switching safety: reset full theme, images, toggles, socials & bio text whenever active profile changes
   useEffect(() => {
     if (autoSaveTimerRef.current) {
       clearTimeout(autoSaveTimerRef.current);
@@ -192,7 +246,10 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     const currentTheme = (business.bioTheme || {}) as any;
     const currentPreset = currentTheme.themePreset || 'classic_green';
     const defPreset = BIO_THEME_PRESETS[currentPreset] || BIO_THEME_PRESETS.classic_green;
+    const existingSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
 
+    setBannerImage(business.banner || business.coverImage || '');
+    setLogoImage(business.logo || business.profileImage || '');
     setTheme({
       themePreset: currentPreset,
       backgroundColor: currentTheme.backgroundColor || defPreset.backgroundColor,
@@ -217,37 +274,55 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       showVerifiedBadge: currentTheme.showVerifiedBadge !== false,
       profession: currentTheme.profession || business.tagline || 'Entrepreneur | Content Creator',
       showSocialIconsBar: currentTheme.showSocialIconsBar !== false,
+      showStoreLink: currentTheme.showStoreLink === true || (business as any)?.showStoreOnBio === true,
+      showPortfolioLink: currentTheme.showPortfolioLink === true || (business as any)?.showPortfolioOnBio === true,
+      showOfficialLinksBadge:
+        currentTheme.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
       socials: currentTheme.socials || {
-        whatsapp: business.whatsapp || '',
-        instagram: business.socialLinks?.instagram || '',
-        youtube: business.socialLinks?.youtube || '',
-        telegram: business.socialLinks?.telegram || '',
-        linkedin: business.socialLinks?.linkedin || '',
-        twitter: business.socialLinks?.twitter || '',
-        facebook: business.socialLinks?.facebook || '',
-        discord: '',
-        spotify: '',
-        github: '',
+        whatsapp: business.whatsapp || existingSocials.whatsapp || '',
+        instagram: existingSocials.instagram || '',
+        youtube: existingSocials.youtube || '',
+        telegram: existingSocials.telegram || '',
+        linkedin: existingSocials.linkedin || '',
+        twitter: existingSocials.twitter || '',
+        facebook: existingSocials.facebook || '',
+        discord: existingSocials.discord || '',
+        spotify: existingSocials.spotify || '',
+        github: existingSocials.github || '',
       },
     });
     setBioText(business.bio || business.description || business.tagline || '');
     setHasUnsavedChanges(false);
     setSaveStatus('idle');
+    setActionError(null);
+    setLinkError(null);
   }, [business.id]);
 
-  const loadLinksAndStats = async () => {
-    setLoading(true);
+  const loadLinksAndStats = async (forceStatsRefresh = false) => {
     try {
       const [data, stats] = await Promise.all([
         getBioLinks(business.id) as Promise<BioLink[]>,
-        getBioLinkAnalytics(business.id),
+        getBioLinkAnalytics(business.id, forceStatsRefresh),
       ]);
       setLinks(data.sort((a, b) => (a.order || 0) - (b.order || 0)));
-      setAnalytics(stats as any);
+      setAnalytics(stats);
     } catch (err) {
       console.error('Error loading bio links:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRefreshAnalytics = async () => {
+    if (isRefreshingAnalytics) return;
+    setIsRefreshingAnalytics(true);
+    try {
+      const stats = await getBioLinkAnalytics(business.id, true);
+      setAnalytics(stats);
+    } catch (err: any) {
+      setActionError(err?.message || 'Unable to refresh live analytics right now.');
+    } finally {
+      setIsRefreshingAnalytics(false);
     }
   };
 
@@ -261,19 +336,25 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     if (presetItem.type === 'whatsapp') {
       const waNumber = (business.whatsapp || theme.socials?.whatsapp || '').replace(/[^0-9]/g, '');
       setUrl(waNumber ? `https://wa.me/${waNumber}` : 'https://wa.me/91');
-    } else if (presetItem.type === 'instagram' && (business.socialLinks?.instagram || theme.socials?.instagram)) {
-      const handle = (business.socialLinks?.instagram || theme.socials?.instagram || '').replace('@', '');
-      setUrl(`https://instagram.com/${handle}`);
-    } else if (presetItem.type === 'youtube' && (business.socialLinks?.youtube || theme.socials?.youtube)) {
-      setUrl(business.socialLinks?.youtube || theme.socials?.youtube || brand.placeholderUrl);
+    } else if (presetItem.type === 'instagram' && (getSocialLinkValue(business, 'instagram') || theme.socials?.instagram)) {
+      const rawIg = getSocialLinkValue(business, 'instagram') || theme.socials?.instagram || '';
+      setUrl(/^https?:\/\//i.test(rawIg) ? rawIg : `https://instagram.com/${rawIg.replace(/^@/, '')}`);
+    } else if (presetItem.type === 'youtube' && (getSocialLinkValue(business, 'youtube') || theme.socials?.youtube)) {
+      setUrl(getSocialLinkValue(business, 'youtube') || theme.socials?.youtube || brand.placeholderUrl);
+    } else if (presetItem.type === 'telegram' && (getSocialLinkValue(business, 'telegram') || theme.socials?.telegram)) {
+      const rawTg = getSocialLinkValue(business, 'telegram') || theme.socials?.telegram || '';
+      setUrl(/^https?:\/\//i.test(rawTg) ? rawTg : `https://t.me/${rawTg.replace(/^@/, '')}`);
+    } else if (presetItem.type === 'twitter' && (getSocialLinkValue(business, 'twitter') || theme.socials?.twitter)) {
+      const rawTw = getSocialLinkValue(business, 'twitter') || theme.socials?.twitter || '';
+      setUrl(/^https?:\/\//i.test(rawTw) ? rawTw : `https://x.com/${rawTw.replace(/^@/, '')}`);
     } else if (presetItem.type === 'website' && business.website) {
       setUrl(business.website);
     } else if (presetItem.type === 'digital_store') {
-      setUrl(`/store/${business.slug || business.id}`);
+      setUrl(getDigitalStoreUrl(business.slug || business.id));
       setTitle('My Digital Store');
       setSubtitle('Products, downloads & catalog');
     } else if (presetItem.type === 'portfolio') {
-      setUrl(`/portfolio/${business.slug || business.id}`);
+      setUrl(getPortfolioUrl(business.slug || business.id));
       setTitle('My Portfolio');
       setSubtitle('Selected works & showcase');
     } else {
@@ -281,10 +362,12 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     }
 
     setEditingLinkId(null);
+    setReelCode('');
+    setLinkError(null);
+    setActionError(null);
     setHighlight(false);
     setIsEditing(true);
     setActiveTab('links');
-    // Scroll slightly down to form if needed
   };
 
   const handleSaveLink = async (e: React.FormEvent) => {
@@ -304,6 +387,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
 
     setIsSaving(true);
     setLinkError(null);
+    setActionError(null);
     try {
       const cleanReelCode = normalizeReelCode(reelCode);
       if (cleanReelCode) {
@@ -322,16 +406,20 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       }
 
       if (editingLinkId) {
-        await updateBioLink(editingLinkId, {
+        const payload = {
           type,
           title: title.trim() || getBrandConfig(type).defaultTitle,
           subtitle: subtitle.trim(),
           url: safeUrl,
           reelCode: cleanReelCode || undefined,
           highlight,
-        });
+        };
+        await updateBioLink(editingLinkId, payload);
+        setLinks((prev) =>
+          prev.map((l) => (l.id === editingLinkId ? { ...l, ...payload } : l))
+        );
       } else {
-        await createBioLink(business.id, {
+        const payload = {
           type,
           title: title.trim() || getBrandConfig(type).defaultTitle,
           subtitle: subtitle.trim(),
@@ -340,7 +428,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           highlight,
           enabled: true,
           order: links.length,
-        });
+        };
+        const createdId = await createBioLink(business.id, payload);
+        setLinks((prev) =>
+          prev.some((l) => l.id === createdId)
+            ? prev
+            : [...prev, { id: createdId, businessId: business.id, createdAt: Date.now(), ...payload } as BioLink]
+        );
       }
       setIsEditing(false);
       setEditingLinkId(null);
@@ -350,9 +444,11 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       setReelCode('');
       setLinkError(null);
       setHighlight(false);
-      await loadLinksAndStats();
-    } catch (err) {
+      setShowAutoSavedToast(true);
+      setTimeout(() => setShowAutoSavedToast(false), 2000);
+    } catch (err: any) {
       console.error('Error saving link:', err);
+      setLinkError(err?.message || 'Could not save this link. Please check your connection and try again.');
     } finally {
       setIsSaving(false);
     }
@@ -361,33 +457,49 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
   const confirmDeleteLink = async () => {
     if (!linkToDelete) return;
     setIsDeletingLink(true);
+    setActionError(null);
+    const targetId = linkToDelete.id;
     try {
-      await deleteBioLink(linkToDelete.id);
-      await loadLinksAndStats();
+      await deleteBioLink(targetId);
+      setLinks((prev) => prev.filter((l) => l.id !== targetId));
       setLinkToDelete(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error deleting bio link:', err);
+      setActionError(err?.message || 'Failed to delete bio link. Please try again.');
     } finally {
       setIsDeletingLink(false);
     }
   };
 
   const toggleLinkItem = async (id: string, current: boolean) => {
-    await updateBioLink(id, { enabled: !current });
-    await loadLinksAndStats();
+    setActionError(null);
+    setLinks((prev) => prev.map((l) => (l.id === id ? { ...l, enabled: !current } : l)));
+    try {
+      await updateBioLink(id, { enabled: !current });
+    } catch (err: any) {
+      setLinks((prev) => prev.map((l) => (l.id === id ? { ...l, enabled: current } : l)));
+      setActionError(err?.message || 'Failed to update link visibility.');
+    }
   };
 
   const moveLink = async (index: number, dir: 'up' | 'down') => {
     if (dir === 'up' && index === 0) return;
     if (dir === 'down' && index === links.length - 1) return;
 
+    setActionError(null);
+    const previousLinks = [...links];
     const newLinks = [...links];
     const target = dir === 'up' ? index - 1 : index + 1;
     [newLinks[index], newLinks[target]] = [newLinks[target], newLinks[index]];
 
     newLinks.forEach((l, i) => (l.order = i));
     setLinks(newLinks);
-    await updateBioLinksOrder(newLinks);
+    try {
+      await updateBioLinksOrder(newLinks);
+    } catch (err: any) {
+      setLinks(previousLinks);
+      setActionError(err?.message || 'Failed to save new link order.');
+    }
   };
 
   const handleCopy = () => {
@@ -396,23 +508,28 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const syncBusinessUpdate = async (updates: Partial<BusinessProfile>) => {
+  const syncBusinessUpdate = async (updates: Partial<BusinessProfile>): Promise<boolean> => {
     const updatedBiz: BusinessProfile = {
-      ...business,
+      ...latestBusinessRef.current,
       ...updates,
       updatedAt: Date.now(),
     };
     try {
-      await updateBusinessProfile(business.id, updates);
-      onBusinessUpdated?.(updatedBiz);
-    } catch (err) {
+      setActionError(null);
+      await updateBusinessProfile(latestBusinessRef.current.id, updates);
+      latestOnUpdatedRef.current?.(updatedBiz);
+      return true;
+    } catch (err: any) {
       console.error('Failed to update business profile:', err);
+      setActionError(err?.message || 'Unable to sync changes right now. Please try again.');
+      return false;
     }
   };
 
   const handleSaveAppearance = async () => {
     setIsSaving(true);
     setSaveStatus('saving');
+    setActionError(null);
     try {
       const updatedTheme = { ...theme };
       const baseSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
@@ -429,45 +546,35 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         spotify: theme.socials?.spotify || '',
         github: theme.socials?.github || '',
       };
+      const payloadUpdates: Partial<BusinessProfile> = {
+        banner: bannerImage || undefined,
+        coverImage: bannerImage || undefined,
+        logo: logoImage || undefined,
+        profileImage: logoImage || undefined,
+        bio: bioText,
+        description: bioText,
+        tagline: theme.profession,
+        whatsapp: theme.socials?.whatsapp || business.whatsapp,
+        socialLinks: mergedSocialLinks,
+        bioTheme: updatedTheme,
+        showStoreOnBio: updatedTheme.showStoreLink === true,
+        showPortfolioOnBio: updatedTheme.showPortfolioLink === true,
+        showOfficialLinksBadge: updatedTheme.showOfficialLinksBadge === true,
+      };
       const updatedBiz: BusinessProfile = {
         ...business,
-        banner: bannerImage || undefined,
-        coverImage: bannerImage || undefined,
-        logo: logoImage || undefined,
-        profileImage: logoImage || undefined,
-        bio: bioText,
-        description: bioText,
-        tagline: theme.profession,
-        whatsapp: theme.socials?.whatsapp || business.whatsapp,
-        socialLinks: mergedSocialLinks,
-        bioTheme: updatedTheme,
-        showStoreOnBio: updatedTheme.showStoreLink === true,
-        showPortfolioOnBio: updatedTheme.showPortfolioLink === true,
-        showOfficialLinksBadge: updatedTheme.showOfficialLinksBadge === true,
+        ...payloadUpdates,
         updatedAt: Date.now(),
       };
-      await updateBusinessProfile(business.id, {
-        banner: bannerImage || undefined,
-        coverImage: bannerImage || undefined,
-        logo: logoImage || undefined,
-        profileImage: logoImage || undefined,
-        bio: bioText,
-        description: bioText,
-        tagline: theme.profession,
-        whatsapp: theme.socials?.whatsapp || business.whatsapp,
-        socialLinks: mergedSocialLinks,
-        bioTheme: updatedTheme,
-        showStoreOnBio: updatedTheme.showStoreLink === true,
-        showPortfolioOnBio: updatedTheme.showPortfolioLink === true,
-        showOfficialLinksBadge: updatedTheme.showOfficialLinksBadge === true,
-      });
+      await updateBusinessProfile(business.id, payloadUpdates);
       onBusinessUpdated?.(updatedBiz);
       setHasUnsavedChanges(false);
       setSaveStatus('saved');
       setTimeout(() => setSaveStatus('idle'), 3000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save appearance:', err);
       setSaveStatus('idle');
+      setActionError(err?.message || 'Failed to save appearance changes.');
     } finally {
       setIsSaving(false);
     }
@@ -484,7 +591,9 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     autoSaveTimerRef.current = setTimeout(async () => {
       try {
         setSaveStatus('saving');
-        const baseSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
+        setActionError(null);
+        const currentBiz = latestBusinessRef.current;
+        const baseSocials = normalizeSocialLinksToObject(currentBiz.socialLinks, currentBiz.socials);
         const mergedSocialLinks = {
           ...baseSocials,
           whatsapp: theme.socials?.whatsapp || '',
@@ -498,42 +607,46 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           spotify: theme.socials?.spotify || '',
           github: theme.socials?.github || '',
         };
-        const updatedBiz: BusinessProfile = {
-          ...business,
+        const payloadUpdates: Partial<BusinessProfile> = {
+          banner: bannerImage || undefined,
+          coverImage: bannerImage || undefined,
+          logo: logoImage || undefined,
+          profileImage: logoImage || undefined,
           bio: bioText,
           description: bioText,
           tagline: theme.profession,
-          whatsapp: theme.socials?.whatsapp || business.whatsapp,
+          whatsapp: theme.socials?.whatsapp || currentBiz.whatsapp,
           socialLinks: mergedSocialLinks,
           bioTheme: theme,
+          showStoreOnBio: theme.showStoreLink === true,
+          showPortfolioOnBio: theme.showPortfolioLink === true,
+          showOfficialLinksBadge: theme.showOfficialLinksBadge === true,
+        };
+        const updatedBiz: BusinessProfile = {
+          ...currentBiz,
+          ...payloadUpdates,
           updatedAt: Date.now(),
         };
-        await updateBusinessProfile(business.id, {
-          bio: bioText,
-          description: bioText,
-          tagline: theme.profession,
-          whatsapp: theme.socials?.whatsapp || business.whatsapp,
-          socialLinks: mergedSocialLinks,
-          bioTheme: theme,
-        });
-        onBusinessUpdated?.(updatedBiz);
+        await updateBusinessProfile(currentBiz.id, payloadUpdates);
+        latestOnUpdatedRef.current?.(updatedBiz);
         setHasUnsavedChanges(false);
         setSaveStatus('saved');
         setShowAutoSavedToast(true);
-        setTimeout(() => setShowAutoSavedToast(false), 3000);
-        setTimeout(() => setSaveStatus('idle'), 3500);
-      } catch (err) {
+        setTimeout(() => setShowAutoSavedToast(false), 2500);
+        setTimeout(() => setSaveStatus('idle'), 3000);
+      } catch (err: any) {
         console.error('Debounced auto-save error in BioProfileManager:', err);
         setSaveStatus('idle');
+        setActionError(err?.message || 'Auto-save failed. Click Save Changes to retry.');
       }
-    }, 2000);
+    }, 1800);
 
     return () => {
       if (autoSaveTimerRef.current) {
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [theme, bioText, hasUnsavedChanges, business, onBusinessUpdated]);
+  }, [theme, bioText, logoImage, bannerImage, hasUnsavedChanges, business.id]);
 
   const handleThemeChange = (key: string, value: any) => {
     const updatedTheme: any = { ...theme, [key]: value };
@@ -549,9 +662,10 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     key: 'showStoreLink' | 'showPortfolioLink' | 'showOfficialLinksBadge',
     val: boolean
   ) => {
+    const prevVal = theme[key];
     const updatedTheme: any = { ...theme, [key]: val };
     setTheme(updatedTheme);
-    setHasUnsavedChanges(true);
+    setHasUnsavedChanges(false);
 
     const updates: Partial<BusinessProfile> = {
       bioTheme: updatedTheme,
@@ -560,14 +674,19 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     if (key === 'showPortfolioLink') updates.showPortfolioOnBio = val;
     if (key === 'showOfficialLinksBadge') updates.showOfficialLinksBadge = val;
 
-    await syncBusinessUpdate(updates);
-    setShowAutoSavedToast(true);
-    setTimeout(() => setShowAutoSavedToast(false), 2000);
+    const ok = await syncBusinessUpdate(updates);
+    if (ok) {
+      setShowAutoSavedToast(true);
+      setTimeout(() => setShowAutoSavedToast(false), 2000);
+    } else {
+      setTheme((curr: any) => ({ ...curr, [key]: prevVal }));
+    }
   };
 
   const handleApplyPreset = async (presetId: string) => {
     const p = BIO_THEME_PRESETS[presetId];
     if (!p) return;
+    const prevTheme = theme;
     const updatedTheme = {
       ...theme,
       themePreset: p.id,
@@ -583,7 +702,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     };
     setTheme(updatedTheme);
     setHasUnsavedChanges(false);
-    await syncBusinessUpdate({ bioTheme: updatedTheme });
+    const ok = await syncBusinessUpdate({ bioTheme: updatedTheme });
+    if (ok) {
+      setShowAutoSavedToast(true);
+      setTimeout(() => setShowAutoSavedToast(false), 2000);
+    } else {
+      setTheme(prevTheme);
+    }
   };
 
   const handleSocialChange = (platform: string, val: string) => {
@@ -593,9 +718,10 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     setHasUnsavedChanges(true);
   };
 
-  // Pre-seed Starter Links if list is completely empty
+  // Pre-seed Starter Links if list is completely empty (batched in parallel for speed)
   const handleAddStarterLinks = async () => {
     setIsSaving(true);
+    setActionError(null);
     try {
       const waNumber = (business.whatsapp || business.phone || '').replace(/[^0-9]/g, '');
       const defaultLinks = [
@@ -603,7 +729,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           type: 'whatsapp',
           title: 'Chat on WhatsApp',
           subtitle: 'Quickly connect with me',
-          url: waNumber ? `https://wa.me/${waNumber}` : '',
+          url: waNumber ? `https://wa.me/${waNumber}` : 'https://wa.me/91',
           order: 0,
           enabled: true,
         },
@@ -649,12 +775,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         },
       ];
 
-      for (const item of defaultLinks) {
-        await createBioLink(business.id, item);
-      }
-      await loadLinksAndStats();
-    } catch (err) {
+      await Promise.all(defaultLinks.map((item) => createBioLink(business.id, item)));
+      await loadLinksAndStats(false);
+      setShowAutoSavedToast(true);
+      setTimeout(() => setShowAutoSavedToast(false), 2000);
+    } catch (err: any) {
       console.error('Error adding starter links:', err);
+      setActionError(err?.message || 'Could not add starter links. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -682,6 +809,21 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-24 animate-in fade-in">
+      {actionError && (
+        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold shadow-sm">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span className="truncate">{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-rose-600 hover:text-rose-800 font-bold shrink-0 px-2 py-0.5 rounded-lg hover:bg-rose-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Top Value Banner (Matching reference image) */}
       <div className="bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-emerald-500/20 relative overflow-hidden">
         <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-radial from-emerald-500/10 to-transparent pointer-events-none" />
@@ -966,10 +1108,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
 
                     {/* Featured / Highlight Toggle */}
                     <div className="sm:col-span-2">
-                      <label
-                        onClick={() => setHighlight(!highlight)}
-                        className="flex items-center gap-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl cursor-pointer hover:bg-amber-50 transition select-none"
-                      >
+                      <label className="flex items-center gap-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl cursor-pointer hover:bg-amber-50 transition select-none">
                         <input
                           type="checkbox"
                           checked={highlight}
@@ -1149,6 +1288,10 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                         setTitle('');
                         setSubtitle('');
                         setUrl('');
+                        setReelCode('');
+                        setLinkError(null);
+                        setHighlight(false);
+                        setActionError(null);
                         setType('custom');
                         setIsEditing(true);
                       }}
@@ -1227,14 +1370,23 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
 
                           {/* Title and Subtitle */}
                           <div className="flex-1 min-w-0 pr-2">
-                            <div className="font-bold text-slate-900 text-sm truncate flex items-center gap-1.5">
-                              <span>{link.title}</span>
+                            <div className="font-bold text-slate-900 text-sm truncate flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate">{link.title}</span>
                               {link.highlight && (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
                                   <Star className="w-2.5 h-2.5 fill-amber-600 text-amber-600" />
                                   <span>Featured</span>
                                 </span>
                               )}
+                              {link.reelCode && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-mono font-bold">
+                                  #{link.reelCode}
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                                <MousePointerClick className="w-2.5 h-2.5" />
+                                {(analytics.clicksPerLink?.[link.id] || 0).toLocaleString()}
+                              </span>
                             </div>
                             {displaySubtitle && (
                               <div className="text-xs text-slate-500 truncate mt-0.5">
@@ -1414,7 +1566,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-3 border-b border-slate-100">
                   <ImageUploadInput
                     label="Profile Photo / Avatar"
-                    value={logoImage || business.logo || ''}
+                    value={logoImage || getBusinessLogo(business) || ''}
                     onChange={(val) => {
                       setLogoImage(val);
                       setHasUnsavedChanges(true);
@@ -2085,164 +2237,346 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
             </div>
           )}
 
-          {/* TAB 3: REAL TIME CLICK ANALYTICS (From reference image!) */}
-          {activeTab === 'analytics' && (
-            <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                <div>
-                  <h3 className="font-black text-slate-900 text-lg flex items-center gap-2">
-                    <BarChart2 className="w-5 h-5 text-emerald-600" />
-                    <span>Real Time Click Analytics</span>
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Live performance data tracking visits, link clicks, and audience growth.
-                  </p>
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-black">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  <span>+32% This Month</span>
-                </div>
-              </div>
+          {/* TAB 3: REAL TIME CLICK ANALYTICS */}
+          {activeTab === 'analytics' && (() => {
+            const series = analytics.dailySeries?.length
+              ? analytics.dailySeries
+              : computeBioLinkAnalytics([]).dailySeries;
+            const maxVal = Math.max(
+              1,
+              ...series.map((d) => Math.max(d.views, d.clicks))
+            );
+            const width = 500;
+            const height = 110;
+            const stepX = series.length > 1 ? width / (series.length - 1) : width;
 
-              {/* KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/40 border border-emerald-100">
-                  <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-2">
-                    <MousePointerClick className="w-4 h-4 text-emerald-600" />
-                    <span>Total Clicks</span>
+            const clickPoints = series.map((d, i) => ({
+              x: Math.round(i * stepX * 10) / 10,
+              y: Math.round((height - (d.clicks / maxVal) * (height - 18) - 8) * 10) / 10,
+              d,
+            }));
+            const viewPoints = series.map((d, i) => ({
+              x: Math.round(i * stepX * 10) / 10,
+              y: Math.round((height - (d.views / maxVal) * (height - 18) - 8) * 10) / 10,
+              d,
+            }));
+
+            const buildPath = (pts: Array<{ x: number; y: number }>) =>
+              pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+            const clickLinePath = buildPath(clickPoints);
+            const clickAreaPath = `${clickLinePath} L ${width} ${height} L 0 ${height} Z`;
+            const viewLinePath = buildPath(viewPoints);
+
+            const clicksMap: Record<string, number> = analytics.clicksPerLink || {};
+            const totalLinkClicks: number = Object.values(clicksMap).reduce<number>(
+              (acc, n) => acc + Number(n || 0),
+              0
+            );
+            const sortedActiveLinks = [...links]
+              .filter((l) => l.enabled)
+              .sort(
+                (a, b) =>
+                  Number(clicksMap[b.id] || 0) -
+                  Number(clicksMap[a.id] || 0)
+              );
+            const socialMap: Record<string, number> = analytics.socialClicks || {};
+            const socialEntries = Object.entries(socialMap).sort(
+              (a, b) => Number(b[1] || 0) - Number(a[1] || 0)
+            );
+            const firstLabel = series[0]?.label || '';
+            const midLabel = series[Math.floor(series.length / 2)]?.label || '';
+            const lastLabel = series[series.length - 1]?.label || 'Today';
+
+            return (
+              <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div>
+                    <h3 className="font-black text-slate-900 text-lg flex items-center gap-2">
+                      <BarChart2 className="w-5 h-5 text-emerald-600" />
+                      <span>Real Time Click Analytics</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Live
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Live Firestore telemetry tracking profile impressions, link taps, social bar clicks & CTR.
+                    </p>
                   </div>
-                  <div className="text-3xl font-black text-slate-900">
-                    {analytics.clicks.toLocaleString()}
-                  </div>
-                  <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-                    Direct outbound link interactions
-                  </p>
-                </div>
-
-                <div className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50/40 border border-blue-100">
-                  <div className="flex items-center gap-2 text-blue-800 text-xs font-bold uppercase tracking-wider mb-2">
-                    <Eye className="w-4 h-4 text-blue-600" />
-                    <span>Total Views</span>
-                  </div>
-                  <div className="text-3xl font-black text-slate-900">
-                    {analytics.views.toLocaleString()}
-                  </div>
-                  <p className="text-[11px] text-blue-700 font-semibold mt-1">
-                    Unique bio link impressions
-                  </p>
-                </div>
-
-                <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50/40 border border-purple-100">
-                  <div className="flex items-center gap-2 text-purple-800 text-xs font-bold uppercase tracking-wider mb-2">
-                    <Zap className="w-4 h-4 text-purple-600" />
-                    <span>Click-Through Rate (CTR)</span>
-                  </div>
-                  <div className="text-3xl font-black text-slate-900">
-                    {analytics.views > 0
-                      ? `${Math.round((analytics.clicks / analytics.views) * 100)}%`
-                      : '0%'}
-                  </div>
-                  <p className="text-[11px] text-purple-700 font-semibold mt-1">
-                    Percentage of visitors clicking links
-                  </p>
-                </div>
-              </div>
-
-              {/* Visual Area Sparkline Chart (Matching image) */}
-              <div className="p-5 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-600">
-                  <span>Clicks Over Time</span>
-                  <span className="text-emerald-600 font-bold">Past 30 Days</span>
-                </div>
-
-                {/* SVG Area Chart Graphic */}
-                <div className="w-full h-36 relative">
-                  <svg viewBox="0 0 500 120" className="w-full h-full overflow-visible">
-                    <defs>
-                      <linearGradient id="clickGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10B981" stopOpacity="0.4" />
-                        <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
-                      </linearGradient>
-                    </defs>
-                    {/* Area fill */}
-                    <path
-                      d="M 0 100 Q 60 70, 125 75 T 250 50 T 375 30 T 500 15 L 500 120 L 0 120 Z"
-                      fill="url(#clickGrad)"
-                    />
-                    {/* Line stroke */}
-                    <path
-                      d="M 0 100 Q 60 70, 125 75 T 250 50 T 375 30 T 500 15"
-                      fill="none"
-                      stroke="#10B981"
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                    />
-                    {/* Points */}
-                    <circle cx="0" cy="100" r="4" fill="#064E3B" stroke="#FFF" strokeWidth="2" />
-                    <circle cx="125" cy="75" r="4" fill="#064E3B" stroke="#FFF" strokeWidth="2" />
-                    <circle cx="250" cy="50" r="4" fill="#064E3B" stroke="#FFF" strokeWidth="2" />
-                    <circle cx="375" cy="30" r="4" fill="#064E3B" stroke="#FFF" strokeWidth="2" />
-                    <circle cx="500" cy="15" r="5" fill="#10B981" stroke="#FFF" strokeWidth="2.5" />
-                  </svg>
-                </div>
-
-                <div className="flex justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider pt-1">
-                  <span>1 May</span>
-                  <span>8 May</span>
-                  <span>15 May</span>
-                  <span>22 May</span>
-                  <span>29 May</span>
-                </div>
-              </div>
-
-              {/* Top Links Breakdown */}
-              <div className="space-y-3">
-                <h4 className="font-bold text-sm text-slate-900">Top Performing Links</h4>
-                <div className="space-y-2.5">
-                  {links.filter((l) => l.enabled).length === 0 ? (
-                    <div className="text-xs text-slate-400 py-4 text-center">
-                      No active links to track yet.
+                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black ${
+                        analytics.growthPct !== null && analytics.growthPct < 0
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>
+                        {analytics.growthPct !== null
+                          ? `${analytics.growthPct >= 0 ? '+' : ''}${analytics.growthPct}% vs prev 7d`
+                          : analytics.views + analytics.clicks > 0
+                          ? 'Active Last 7 Days'
+                          : 'Ready to Track'}
+                      </span>
                     </div>
-                  ) : (
-                    links
-                      .filter((l) => l.enabled)
-                      .map((link) => {
+                    <button
+                      type="button"
+                      onClick={handleRefreshAnalytics}
+                      disabled={isRefreshingAnalytics}
+                      title="Refresh analytics"
+                      className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-emerald-700 transition"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${isRefreshingAnalytics ? 'animate-spin text-emerald-600' : ''}`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* KPI Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/40 border border-emerald-100">
+                    <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-2">
+                      <MousePointerClick className="w-4 h-4 text-emerald-600" />
+                      <span>Total Clicks</span>
+                    </div>
+                    <div className="text-3xl font-black text-slate-900">
+                      {analytics.clicks.toLocaleString()}
+                    </div>
+                    <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                      Direct outbound link & social taps
+                    </p>
+                  </div>
+
+                  <div className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50/40 border border-blue-100">
+                    <div className="flex items-center gap-2 text-blue-800 text-xs font-bold uppercase tracking-wider mb-2">
+                      <Eye className="w-4 h-4 text-blue-600" />
+                      <span>Total Views</span>
+                    </div>
+                    <div className="text-3xl font-black text-slate-900">
+                      {analytics.views.toLocaleString()}
+                    </div>
+                    <p className="text-[11px] text-blue-700 font-semibold mt-1">
+                      Bio page visits recorded live
+                    </p>
+                  </div>
+
+                  <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50/40 border border-purple-100">
+                    <div className="flex items-center gap-2 text-purple-800 text-xs font-bold uppercase tracking-wider mb-2">
+                      <Zap className="w-4 h-4 text-purple-600" />
+                      <span>Click-Through Rate (CTR)</span>
+                    </div>
+                    <div className="text-3xl font-black text-slate-900">
+                      {analytics.views > 0
+                        ? `${Math.min(100, Math.round((analytics.clicks / analytics.views) * 100))}%`
+                        : '0%'}
+                    </div>
+                    <p className="text-[11px] text-purple-700 font-semibold mt-1">
+                      Share of visitors clicking a link
+                    </p>
+                  </div>
+                </div>
+
+                {/* Real 14-Day Activity Chart */}
+                <div className="p-5 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-600">
+                    <span>Views & Clicks (Last 14 Days)</span>
+                    <div className="flex items-center gap-4 text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                        Clicks
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-blue-700">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                        Views
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-full h-36 relative">
+                    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible">
+                      <defs>
+                        <linearGradient id="clickGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10B981" stopOpacity="0.35" />
+                          <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+                      <line x1="0" y1="22" x2={width} y2="22" stroke="#E2E8F0" strokeDasharray="4 4" />
+                      <line x1="0" y1="62" x2={width} y2="62" stroke="#E2E8F0" strokeDasharray="4 4" />
+                      <line x1="0" y1="102" x2={width} y2="102" stroke="#CBD5E1" />
+
+                      {/* Views dashed line */}
+                      <path
+                        d={viewLinePath}
+                        fill="none"
+                        stroke="#3B82F6"
+                        strokeWidth="2"
+                        strokeDasharray="4 3"
+                        strokeLinecap="round"
+                      />
+
+                      {/* Clicks area & line */}
+                      <path d={clickAreaPath} fill="url(#clickGrad)" />
+                      <path
+                        d={clickLinePath}
+                        fill="none"
+                        stroke="#10B981"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+
+                      {clickPoints.map((pt, idx) => (
+                        <circle
+                          key={idx}
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={pt.d.clicks > 0 ? 4 : 2.5}
+                          fill={pt.d.clicks > 0 ? '#065F46' : '#94A3B8'}
+                          stroke="#FFF"
+                          strokeWidth="1.5"
+                        >
+                          <title>{`${pt.d.label}: ${pt.d.views} views, ${pt.d.clicks} clicks`}</title>
+                        </circle>
+                      ))}
+                    </svg>
+                  </div>
+
+                  <div className="flex justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider pt-1">
+                    <span>{firstLabel}</span>
+                    <span>{midLabel}</span>
+                    <span>{lastLabel}</span>
+                  </div>
+                </div>
+
+                {/* Top Links Breakdown */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-sm text-slate-900">Top Performing Links</h4>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {sortedActiveLinks.length} active
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {sortedActiveLinks.length === 0 ? (
+                      <div className="text-xs text-slate-400 py-4 text-center">
+                        No active links to track yet.
+                      </div>
+                    ) : (
+                      sortedActiveLinks.map((link) => {
                         const brand = getBrandConfig(link.type);
-                        const count = (analytics.clicksPerLink as any)[link.id] || 0;
+                        const count = analytics.clicksPerLink?.[link.id] || 0;
+                        const sharePct =
+                          totalLinkClicks > 0 ? Math.round((count / totalLinkClicks) * 100) : 0;
                         return (
                           <div
                             key={link.id}
-                            className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/70"
+                            className="p-3 rounded-xl border border-slate-100 bg-slate-50/70 space-y-2"
                           >
-                            <div className="flex items-center gap-3 min-w-0 pr-4">
-                              <div
-                                className="w-8 h-8 rounded-lg flex items-center justify-center text-white flex-shrink-0"
-                                style={{ backgroundColor: brand.color }}
-                              >
-                                <SocialBrandIcon type={link.type} size={16} />
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0 pr-2">
+                                <div
+                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-white flex-shrink-0"
+                                  style={{ backgroundColor: brand.color }}
+                                >
+                                  <SocialBrandIcon type={link.type} size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs text-slate-900 truncate flex items-center gap-1.5">
+                                    <span className="truncate">{link.title}</span>
+                                    {link.reelCode && (
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-mono">
+                                        #{link.reelCode}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 truncate">
+                                    {link.subtitle || brand.defaultSubtitle}
+                                  </div>
+                                </div>
                               </div>
-                              <div className="truncate">
-                                <div className="font-bold text-xs text-slate-900 truncate">
-                                  {link.title}
-                                </div>
-                                <div className="text-[10px] text-slate-400 truncate">
-                                  {link.subtitle || brand.defaultSubtitle}
-                                </div>
+                              <div className="flex items-center gap-2 flex-shrink-0">
+                                {totalLinkClicks > 0 && (
+                                  <span className="text-[10px] font-bold text-slate-500">
+                                    {sharePct}%
+                                  </span>
+                                )}
+                                <span className="font-black text-xs text-emerald-700 bg-emerald-100/70 px-2.5 py-1 rounded-lg">
+                                  {count.toLocaleString()} clicks
+                                </span>
                               </div>
                             </div>
-                            <div className="flex items-center gap-3 flex-shrink-0">
-                              <span className="font-black text-xs text-emerald-700 bg-emerald-100/70 px-2.5 py-1 rounded-lg">
-                                {count} clicks
-                              </span>
-                            </div>
+                            {count > 0 && (
+                              <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                                  style={{ width: `${Math.max(4, sharePct)}%` }}
+                                />
+                              </div>
+                            )}
                           </div>
                         );
                       })
-                  )}
+                    )}
+                  </div>
                 </div>
+
+                {/* Quick Social Bar Clicks & Recent Activity */}
+                {(socialEntries.length > 0 || analytics.recentClicks?.length > 0) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                    {socialEntries.length > 0 && (
+                      <div className="space-y-2">
+                        <h4 className="font-bold text-xs text-slate-700 uppercase tracking-wider">
+                          Quick Social Bar Taps
+                        </h4>
+                        <div className="flex flex-wrap gap-2">
+                          {socialEntries.map(([platform, count]) => (
+                            <span
+                              key={platform}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold"
+                            >
+                              <SocialBrandIcon type={platform} size={13} />
+                              <span className="capitalize">{platform}</span>
+                              <span className="text-emerald-700 font-black">{count}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {analytics.recentClicks?.length > 0 && (
+                      <div className="space-y-2">
+                        <h4 className="font-bold text-xs text-slate-700 uppercase tracking-wider">
+                          Recent Click Stream
+                        </h4>
+                        <div className="space-y-1.5">
+                          {analytics.recentClicks.slice(0, 4).map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between text-[11px] bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100"
+                            >
+                              <span className="font-semibold text-slate-700 truncate pr-2">
+                                {item.title}
+                              </span>
+                              <span className="text-slate-400 shrink-0 font-mono text-[10px]">
+                                {item.timestamp
+                                  ? new Date(item.timestamp).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })
+                                  : 'Just now'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Right 5 Columns: Realistic Smartphone Mockup Preview */}
@@ -2275,46 +2609,63 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
 
               {/* Phone Screen Inner Canvas */}
               <div
-                className={`w-full flex-1 overflow-y-auto hide-scrollbar flex flex-col items-center text-center p-5 relative transition-all ${getFontFamilyClass()}`}
+                className={`w-full flex-1 overflow-y-auto hide-scrollbar flex flex-col items-center text-center relative transition-all ${getFontFamilyClass()}`}
                 style={{
                   backgroundColor: theme.backgroundColor,
                   backgroundImage: theme.backgroundGradient || undefined,
                   color: theme.textColor,
                 }}
               >
-                {/* Profile Avatar + Verified Checkmark Badge */}
-                <div className="relative mb-3 group mt-2">
+                {/* Live Cover Banner Preview */}
+                {(bannerImage || business.banner || business.coverImage) && (
+                  <div className="w-full h-24 shrink-0 relative overflow-hidden">
+                    <img
+                      src={bannerImage || business.banner || business.coverImage}
+                      alt="Cover banner"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/15 to-black/35" />
+                  </div>
+                )}
+
+                <div className="w-full flex-1 flex flex-col items-center text-center p-5">
+                  {/* Profile Avatar + Verified Checkmark Badge */}
                   <div
-                    className={`w-20 h-20 p-1 bg-white/20 backdrop-blur-md shadow-lg transition-all ${getAvatarShapeClass()} ${
-                      theme.avatarBorder ? 'ring-4 ring-white/30 shadow-xl' : ''
+                    className={`relative mb-3 group ${
+                      bannerImage || business.banner || business.coverImage ? '-mt-12 z-10' : 'mt-2'
                     }`}
                   >
-                    {business.logo ? (
-                      <img
-                        src={business.logo}
-                        alt={business.name}
-                        className={`w-full h-full object-cover bg-slate-900 ${getAvatarShapeClass()}`}
-                      />
-                    ) : (
-                      <div
-                        className={`w-full h-full flex items-center justify-center text-2xl font-black ${getAvatarShapeClass()}`}
-                        style={{
-                          backgroundColor: theme.buttonColor,
-                          color: theme.buttonTextColor,
-                        }}
-                      >
-                        {business.name.charAt(0).toUpperCase()}
+                    <div
+                      className={`w-20 h-20 p-1 bg-white/20 backdrop-blur-md shadow-lg transition-all ${getAvatarShapeClass()} ${
+                        theme.avatarBorder ? 'ring-4 ring-white/30 shadow-xl' : ''
+                      }`}
+                    >
+                      {(logoImage || getBusinessLogo(business)) ? (
+                        <img
+                          src={logoImage || getBusinessLogo(business)!}
+                          alt={business.name}
+                          className={`w-full h-full object-cover bg-slate-900 ${getAvatarShapeClass()}`}
+                        />
+                      ) : (
+                        <div
+                          className={`w-full h-full flex items-center justify-center text-2xl font-black ${getAvatarShapeClass()}`}
+                          style={{
+                            backgroundColor: theme.buttonColor,
+                            color: theme.buttonTextColor,
+                          }}
+                        >
+                          {business.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Green Verified Badge */}
+                    {theme.showVerifiedBadge && (
+                      <div className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md border-2 border-white">
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
                       </div>
                     )}
                   </div>
-
-                  {/* Green Verified Badge */}
-                  {theme.showVerifiedBadge && (
-                    <div className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md border-2 border-white">
-                      <Check className="w-3.5 h-3.5 stroke-[3]" />
-                    </div>
-                  )}
-                </div>
 
                 {/* Name */}
                 <h2 className="font-black text-lg leading-tight" style={{ color: theme.textColor }}>
@@ -2428,7 +2779,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                     <div className="space-y-2.5">
                       {[
                         { title: 'Chat on WhatsApp', sub: 'Instant inquiry & order updates', type: 'whatsapp' },
-                        { title: 'Visit Online Store', sub: 'Browse digital catalog & shop', type: 'store' },
+                        { title: 'Visit Online Store', sub: 'Browse digital catalog & shop', type: 'digital_store' },
                         { title: 'Follow on Instagram', sub: 'Watch reels & daily stories', type: 'instagram' },
                         { title: 'Book a 1:1 Consultation', sub: 'Schedule quick strategy call', type: 'consultation' },
                       ].map((item, idx) => (
@@ -2522,6 +2873,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                 <div className="mt-auto pt-4 pb-2 text-[10px] opacity-60 flex items-center gap-1 font-semibold">
                   <Store className="w-3 h-3 text-emerald-400" />
                   <span>Made with ❤️ by PageBee.in</span>
+                </div>
                 </div>
               </div>
             </div>

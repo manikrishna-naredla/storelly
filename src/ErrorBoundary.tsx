@@ -22,6 +22,26 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    const msg = String(error?.message || '');
+    const isChunkOrDispatcherMismatch =
+      msg.includes("Cannot read properties of null (reading 'use") ||
+      msg.includes('Invalid hook call') ||
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed');
+
+    if (isChunkOrDispatcherMismatch && typeof window !== 'undefined') {
+      try {
+        const lastReload = Number(sessionStorage.getItem('pagebee_chunk_reload_ts') || '0');
+        if (Date.now() - lastReload > 10_000) {
+          sessionStorage.setItem('pagebee_chunk_reload_ts', String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+    }
+
     console.error('==================================================');
     console.error('🔴 PAGEBEE.IN PRODUCTION CRASH CAUGHT BY ERROR BOUNDARY');
     console.error('Error Message:', error.message);

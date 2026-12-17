@@ -35,6 +35,9 @@ interface PublicModuleUnavailableViewProps {
     | 'hub'
     | 'reels'
     | 'vip'
+    | 'passes'
+    | 'form'
+    | 'menu'
     | 'general';
   title?: string;
   message?: string;
@@ -108,6 +111,12 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
         return 'Reel Code Finder Paused';
       case 'vip':
         return 'VIP Offer Club Paused';
+      case 'passes':
+        return 'Membership Passes Paused';
+      case 'form':
+        return 'Custom Form Paused';
+      case 'menu':
+        return 'Rate Card & Price List Paused';
       case 'card':
         return 'Visiting Card Unavailable';
       default:
@@ -145,6 +154,12 @@ export const PublicModuleUnavailableView: React.FC<PublicModuleUnavailableViewPr
         return `The Reel Code finder for ${name} is currently paused.`;
       case 'vip':
         return `The VIP Offer Club signup for ${name} is currently paused.`;
+      case 'passes':
+        return `Service & Membership Passes for ${name} are currently paused.`;
+      case 'form':
+        return `Custom enquiry & collaboration forms for ${name} are currently paused.`;
+      case 'menu':
+        return `The digital rate card & price list for ${name} is currently paused.`;
       case 'card':
         return `The digital trust card for ${name} is not currently active.`;
       default:

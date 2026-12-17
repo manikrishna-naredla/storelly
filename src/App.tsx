@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { getAppLogo, getAppName, getBusinessLogo } from './utils/branding';
 import { useDynamicBranding } from './utils/dynamicBranding';
 import { StorellyLogo } from './components/common/StorellyLogo';
+import { scheduleIdleDashboardPrefetch } from './utils/prefetchTabs';
 import {
   Store,
   Briefcase,
@@ -134,6 +135,9 @@ const StampCardManager = lazyWithRetry(() => import('./components/dashboard/Stam
 const CounterHubManager = lazyWithRetry(() => import('./components/dashboard/CounterHubManager').then(m => ({ default: m.CounterHubManager })));
 const ReelFinderManager = lazyWithRetry(() => import('./components/dashboard/ReelFinderManager').then(m => ({ default: m.ReelFinderManager })));
 const VipClubManager = lazyWithRetry(() => import('./components/dashboard/VipClubManager').then(m => ({ default: m.VipClubManager })));
+const MembershipPassManager = lazyWithRetry(() => import('./components/dashboard/MembershipPassManager').then(m => ({ default: m.MembershipPassManager })));
+const CustomFormManager = lazyWithRetry(() => import('./components/dashboard/CustomFormManager').then(m => ({ default: m.CustomFormManager })));
+const RateCardManager = lazyWithRetry(() => import('./components/dashboard/RateCardManager').then(m => ({ default: m.RateCardManager })));
 const AnalyticsView = lazyWithRetry(() => import('./components/dashboard/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
 const ModuleManager = lazyWithRetry(() => import('./components/dashboard/ModuleManager').then(m => ({ default: m.ModuleManager })));
 const CreatorModulesManager = lazyWithRetry(() => import('./components/dashboard/CreatorModulesManager').then(m => ({ default: m.CreatorModulesManager })));
@@ -698,13 +702,25 @@ function MainContent() {
     };
   }, [currentUser]);
 
-  // Initialize Firestore connection test on mount & listen for quota events
+  // Initialize Firestore connection test on mount (deferred slightly so critical boot queries run first) & listen for quota events
   useEffect(() => {
-    testFirestoreConnection();
+    const timer = setTimeout(() => {
+      testFirestoreConnection();
+    }, 800);
     const handleQuotaEvent = () => setIsQuotaBannerVisible(true);
     window.addEventListener('storelly_firestore_quota_exceeded', handleQuotaEvent);
-    return () => window.removeEventListener('storelly_firestore_quota_exceeded', handleQuotaEvent);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('storelly_firestore_quota_exceeded', handleQuotaEvent);
+    };
   }, []);
+
+  // Preload frequently used dashboard tabs in background after workspace renders
+  useEffect(() => {
+    if (currentUser && selectedBusiness && !publicStoreSlug && viewMode === 'dashboard') {
+      scheduleIdleDashboardPrefetch(isCreatorProfile(selectedBusiness));
+    }
+  }, [currentUser, selectedBusiness?.id, publicStoreSlug, viewMode]);
 
   // Sync state with browser URL popstate navigation (Back / Forward)
   useEffect(() => {
@@ -1190,6 +1206,7 @@ function MainContent() {
           isOwner={isExplicitOwnerPreview}
           isExplicitPreview={isExplicitOwnerPreview}
           initialCategory={publicRouteInfo.categoryDeepLink || undefined}
+          formSlug={publicRouteInfo.formSlug || undefined}
           onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
           onOpenStorefront={navigateToStorefront}
           onOpenDigitalCard={
@@ -1572,6 +1589,18 @@ function MainContent() {
               />
             )}
 
+            {activeTab === 'membership_passes' && (
+              <MembershipPassManager business={biz} />
+            )}
+
+            {activeTab === 'custom_forms' && (
+              <CustomFormManager business={biz} />
+            )}
+
+            {activeTab === 'rate_card' && (
+              <RateCardManager business={biz} />
+            )}
+
             {activeTab === 'analytics' && <AnalyticsView business={biz} />}
 
             {activeTab === 'modules' && (
@@ -1589,6 +1618,7 @@ function MainContent() {
               ) : (
                 <ModuleManager
                   business={biz}
+                  onNavigateTab={setActiveTab}
                   onBusinessUpdated={(updated) => {
                     setSelectedBusiness(updated);
                     setBusinesses((prev) =>

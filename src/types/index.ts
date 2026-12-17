@@ -85,6 +85,9 @@ export interface BusinessModuleConfig {
   reel_finder?: boolean;
   vip_club?: boolean;
   storefront_growth_pills?: boolean;
+  membership_passes?: boolean;
+  custom_forms?: boolean;
+  rate_card?: boolean;
   [key: string]: boolean | undefined;
 }
 
@@ -550,7 +553,9 @@ export type GrowthModuleKey =
 
 export type LeadSourceKey =
   | GrowthModuleKey
-  | 'store_order';
+  | 'store_order'
+  | 'membership_pass'
+  | 'custom_form';
 
 export interface PageLeadRecord {
   id: string; // normalized 10-digit phone
@@ -1270,6 +1275,112 @@ export interface Expense {
   createdAt: number;
   updatedAt?: number;
 }
+
+// ==========================================
+// STANDALONE MODULE 1: SERVICE & MEMBERSHIP PASSES
+// ==========================================
+
+export interface MembershipPlan {
+  id: string;
+  businessId: string;
+  ownerId?: string;
+  title: string;
+  description?: string;
+  price: number;
+  validityDays: number; // 30, 90, 180, 365, or 0 for Lifetime
+  totalVisits: number;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface IssuedMembership {
+  id: string;
+  businessId: string;
+  pageSlug?: string;
+  planId: string;
+  planTitle: string;
+  passCode: string; // e.g. "MEM-482" or "MEM-4829"
+  customerName: string;
+  customerPhone: string; // normalized 10-digit WhatsApp number
+  pricePaid: number;
+  validityDays: number;
+  totalVisits: number;
+  remainingVisits: number;
+  paymentMethod?: 'upi' | 'whatsapp' | 'counter';
+  status: 'active' | 'completed' | 'expired';
+  expiresAt?: number; // timestamp ms, undefined/0 when Lifetime
+  lastCheckedInAt?: number;
+  checkInCount?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ==========================================
+// STANDALONE MODULE 2: CUSTOM ENQUIRY & COLLAB FORMS
+// ==========================================
+
+export type CustomFormFieldType =
+  | 'short_text'
+  | 'whatsapp_phone'
+  | 'date_picker'
+  | 'dropdown_select'
+  | 'long_notes';
+
+export interface CustomFormField {
+  id: string;
+  label: string;
+  type: CustomFormFieldType;
+  placeholder?: string;
+  required: boolean;
+  options?: string[]; // For dropdown_select
+}
+
+export interface CustomForm {
+  id: string;
+  businessId: string;
+  ownerId?: string;
+  title: string;
+  formSlug: string;
+  description?: string;
+  submitButtonText?: string;
+  fields: CustomFormField[];
+  isActive: boolean;
+  submissionCount?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CustomFormSubmission {
+  id: string;
+  businessId: string;
+  formId: string;
+  formSlug: string;
+  formTitle: string;
+  submitterName: string;
+  submitterPhone: string;
+  answers: Record<string, string>;
+  createdAt: number;
+}
+
+// ==========================================
+// STANDALONE MODULE 3: DIGITAL RATE CARD & PRICE LIST
+// ==========================================
+
+export interface RateCardItem {
+  id: string;
+  businessId: string;
+  ownerId?: string;
+  title: string;
+  section: string;
+  price: number;
+  durationOrNote?: string;
+  isAvailable: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 
 
 

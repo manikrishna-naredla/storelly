@@ -131,11 +131,15 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const loadData = async () => {
     if (!businessId) return;
     try {
+      const needCatalog = isSectionVisible(business, 'showCatalog') || isSectionVisible(business, 'showDigitalProducts');
+      const needAffiliate = isSectionVisible(business, 'showAffiliate');
+      const needOffers = isSectionVisible(business, 'showOffers') && business.modules?.offers !== false;
+
       const [linksData, catalogData, affiliateData, offersData] = await Promise.all([
         getBioLinks(businessId).catch(() => []),
-        getCatalogItems(businessId, true).catch(() => []),
-        getAffiliateProducts(businessId).catch(() => []),
-        getOffers(businessId).catch(() => []),
+        needCatalog ? getCatalogItems(businessId, true).catch(() => []) : Promise.resolve([]),
+        needAffiliate ? getAffiliateProducts(businessId).catch(() => []) : Promise.resolve([]),
+        needOffers ? getOffers(businessId).catch(() => []) : Promise.resolve([]),
       ]);
       const activeLinks = ((linksData as BioLink[]) || [])
         .filter((l) => l.enabled !== false)
@@ -224,31 +228,49 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
     github: rawSocials.github || getSocialLinkValue(business, 'github') || '',
   };
 
-  const getSocialUrl = (platform: string, val: string) => {
+  const getSocialUrl = (platform: string, rawVal: string) => {
+    const val = (rawVal || '').trim();
+    if (!val) return '#';
+    if (/^https?:\/\//i.test(val)) return val;
     switch (platform) {
       case 'whatsapp':
-        return `https://wa.me/${val.replace(/[^0-9]/g, '')}`;
+        return val.startsWith('wa.me/') ? `https://${val}` : `https://wa.me/${val.replace(/[^0-9]/g, '')}`;
       case 'instagram':
-        return `https://instagram.com/${val.replace('@', '')}`;
+        return val.includes('instagram.com/')
+          ? `https://${val}`
+          : `https://instagram.com/${val.replace(/^@/, '')}`;
       case 'youtube':
-        return val.includes('@') ? `https://youtube.com/${val}` : `https://youtube.com/@${val}`;
+        if (val.includes('youtube.com/') || val.includes('youtu.be/')) return `https://${val}`;
+        return val.startsWith('@') ? `https://youtube.com/${val}` : `https://youtube.com/@${val}`;
       case 'telegram':
-        return `https://t.me/${val.replace('@', '')}`;
+        return val.includes('t.me/') ? `https://${val}` : `https://t.me/${val.replace(/^@/, '')}`;
       case 'linkedin':
-        return `https://linkedin.com/in/${val.replace('@', '')}`;
+        return val.includes('linkedin.com/') ? `https://${val}` : `https://linkedin.com/in/${val.replace(/^@/, '')}`;
       case 'twitter':
-        return `https://x.com/${val.replace('@', '')}`;
+        return val.includes('x.com/') || val.includes('twitter.com/')
+          ? `https://${val}`
+          : `https://x.com/${val.replace(/^@/, '')}`;
       case 'facebook':
-        return `https://facebook.com/${val}`;
+        return val.includes('facebook.com/') ? `https://${val}` : `https://facebook.com/${val.replace(/^@/, '')}`;
       case 'discord':
-        return val.startsWith('discord.gg') ? `https://${val}` : `https://discord.gg/${val}`;
+        return val.includes('discord.gg') || val.includes('discord.com') ? `https://${val}` : `https://discord.gg/${val}`;
       case 'spotify':
-        return val.startsWith('open.spotify') ? `https://${val}` : `https://open.spotify.com/artist/${val}`;
+        return val.includes('open.spotify') ? `https://${val}` : `https://open.spotify.com/artist/${val}`;
       case 'github':
-        return `https://github.com/${val.replace('@', '')}`;
+        return val.includes('github.com/') ? `https://${val}` : `https://github.com/${val.replace(/^@/, '')}`;
       default:
         return `https://${val}`;
     }
+  };
+
+  const trackSocialClick = (platform: string, label: string) => {
+    if (!business?.id) return;
+    recordAnalyticsEvent(business.id, 'bio_click', {
+      linkId: `social_${platform}`,
+      title: label,
+      type: platform,
+      source: 'social_bar',
+    }).catch(() => {});
   };
 
   const handleShare = async () => {
@@ -332,20 +354,8 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
     return secCatalog;
   });
 
-  if (loading) {
-    const bizLogo = getBusinessLogo(business);
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 select-none" style={{ background: theme.background }}>
-        {bizLogo ? (
-          <div className="w-16 h-16 rounded-full overflow-hidden shadow-sm border border-white/20 mb-4 bg-white/10 flex items-center justify-center p-1">
-            <img src={bizLogo} alt={business.name} className="w-full h-full object-cover rounded-full" />
-          </div>
-        ) : (
-          <div className="w-10 h-10 rounded-full border-3 border-white/20 border-t-emerald-400 animate-spin" />
-        )}
-      </div>
-    );
-  }
+  const storeHref = getDigitalStoreUrl(business.slug);
+  const portfolioHref = getPortfolioUrl(business.slug);
 
   return (
     <div
@@ -388,9 +398,10 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
             <div className="flex items-center gap-2 sm:gap-3">
               {theme.showStoreLink && hasStoreModule && (
                 <a
-                  href={`/store/${business.slug}`}
+                  href={storeHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackSocialClick('digital_store', 'Digital Store')}
                   title="Open digital store"
                   className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-emerald-500/30 hover:bg-emerald-500/40 text-emerald-200 border border-emerald-400/40 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
                 >
@@ -402,9 +413,10 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
               {theme.showPortfolioLink && hasPortfolioModule && (
                 <a
-                  href={`/portfolio/${business.slug}`}
+                  href={portfolioHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackSocialClick('portfolio', 'Work Portfolio')}
                   title="Open work portfolio"
                   className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-indigo-500/30 hover:bg-indigo-500/40 text-indigo-200 border border-indigo-400/40 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
                 >
@@ -451,9 +463,10 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           <div className="flex items-center gap-2 sm:gap-3">
             {theme.showStoreLink && hasStoreModule && (
               <a
-                href={`/store/${business.slug}`}
+                href={storeHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('digital_store', 'Digital Store')}
                 title="Open digital store"
                 className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
               >
@@ -465,9 +478,10 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
             {theme.showPortfolioLink && hasPortfolioModule && (
               <a
-                href={`/portfolio/${business.slug}`}
+                href={portfolioHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('portfolio', 'Work Portfolio')}
                 title="Open work portfolio"
                 className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
               >
@@ -567,6 +581,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('whatsapp', socialConfig.whatsapp)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('whatsapp', 'WhatsApp')}
                 title="WhatsApp"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#25D366' }}
@@ -581,6 +596,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('instagram', socialConfig.instagram)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('instagram', 'Instagram')}
                 title="Instagram"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{
@@ -597,6 +613,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('youtube', socialConfig.youtube)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('youtube', 'YouTube')}
                 title="YouTube"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#FF0000' }}
@@ -611,6 +628,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('telegram', socialConfig.telegram)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('telegram', 'Telegram')}
                 title="Telegram Channel"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#229ED9' }}
@@ -625,6 +643,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('linkedin', socialConfig.linkedin)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('linkedin', 'LinkedIn')}
                 title="LinkedIn Profile"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#0A66C2' }}
@@ -639,6 +658,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('twitter', socialConfig.twitter)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('twitter', 'X (Twitter)')}
                 title="Twitter / X"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#000000' }}
@@ -653,6 +673,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('facebook', socialConfig.facebook)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('facebook', 'Facebook')}
                 title="Facebook"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#1877F2' }}
@@ -667,6 +688,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('discord', socialConfig.discord)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('discord', 'Discord')}
                 title="Discord Community"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#5865F2' }}
@@ -681,6 +703,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('spotify', socialConfig.spotify)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('spotify', 'Spotify')}
                 title="Spotify"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#1DB954' }}
@@ -695,6 +718,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 href={getSocialUrl('github', socialConfig.github)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackSocialClick('github', 'GitHub')}
                 title="GitHub"
                 className="w-12 h-12 sm:w-13 sm:h-13 md:w-14 md:h-14 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-white shadow-md transition-all duration-200 hover:scale-110 active:scale-95 touch-manipulation"
                 style={{ backgroundColor: '#24292F' }}
@@ -710,7 +734,8 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           <div className="w-full mt-6 xs:mt-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {hasPortfolioModule && theme.showPortfolioLink && (
               <a
-                href={`/portfolio/${business.slug}`}
+                href={portfolioHref}
+                onClick={() => trackSocialClick('portfolio', 'Curated Portfolio')}
                 className="group p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md transition-all duration-300 flex items-center justify-between shadow-lg text-left"
                 style={{ color: theme.textColor }}
               >
@@ -732,7 +757,8 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
             {hasStoreModule && theme.showStoreLink && (
               <a
-                href={`/store/${business.slug}`}
+                href={storeHref}
+                onClick={() => trackSocialClick('digital_store', 'Digital Store')}
                 className="group p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md transition-all duration-300 flex items-center justify-between shadow-lg text-left"
                 style={{ color: theme.textColor }}
               >
@@ -776,7 +802,16 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
             gap: 'clamp(0.75rem, 2vw, 1.25rem)',
           }}
         >
-          {displayedLinks.length === 0 ? (
+          {loading && displayedLinks.length === 0 ? (
+            <div className="col-span-full grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="h-20 rounded-2xl border border-white/15 bg-white/10 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : displayedLinks.length === 0 ? (
             <div className="py-8 col-span-full flex flex-col items-center justify-center space-y-1.5 text-center p-5 rounded-2xl border border-white/10 bg-black/10 backdrop-blur-xs">
               <p className="text-sm font-bold opacity-80" style={{ color: theme.textColor }}>
                 No additional links published yet

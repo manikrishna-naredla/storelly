@@ -18,6 +18,9 @@ export type CanonicalPublicView =
   | 'vip'
   | 'stamp'
   | 'hub'
+  | 'passes'
+  | 'form'
+  | 'menu'
   | null;
 
 export interface PublicRouteInfo {
@@ -31,6 +34,7 @@ export interface PublicRouteInfo {
   canonicalPath: string | null;
   itemDeepLink: string | null;
   categoryDeepLink: string | null;
+  formSlug?: string | null;
 }
 
 export const RESERVED_SUBDOMAINS = new Set([
@@ -94,6 +98,9 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'vip',
   'collection',
   'collections',
+  'passes',
+  'form',
+  'menu',
   'widget.js',
 ]);
 
@@ -163,6 +170,7 @@ function parseTenantSubdomainSubpath(
 ): {
   explicitView: CanonicalPublicView;
   categoryDeepLink: string | null;
+  formSlug: string | null;
   canonicalPath: string;
 } {
   const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
@@ -174,7 +182,20 @@ function parseTenantSubdomainSubpath(
     return {
       explicitView: 'store',
       categoryDeepLink: colSlug,
+      formSlug: null,
       canonicalPath: `/collection/${colSlug}`,
+    };
+  }
+
+  // Custom form deep link on subdomain: /form/:formSlug
+  const formMatch = cleanPath.match(/^\/form\/([^/?#]+)$/i);
+  if (formMatch && formMatch[1]) {
+    const formSlug = decodeURIComponent(formMatch[1]).trim();
+    return {
+      explicitView: 'form',
+      categoryDeepLink: initialCategoryDeepLink,
+      formSlug,
+      canonicalPath: `/form/${formSlug}`,
     };
   }
 
@@ -183,46 +204,55 @@ function parseTenantSubdomainSubpath(
   const seg = segmentMatch?.[1]?.toLowerCase() || '';
 
   if (seg === 'offers' || seg === 'offer') {
-    return { explicitView: 'offers', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/offers' };
+    return { explicitView: 'offers', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/offers' };
   }
   if (seg === 'stamp') {
-    return { explicitView: 'stamp', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/stamp' };
+    return { explicitView: 'stamp', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/stamp' };
   }
   if (seg === 'hub') {
-    return { explicitView: 'hub', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/hub' };
+    return { explicitView: 'hub', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/hub' };
+  }
+  if (seg === 'passes' || seg === 'pass') {
+    return { explicitView: 'passes', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/passes' };
+  }
+  if (seg === 'form' || seg === 'forms') {
+    return { explicitView: 'form', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/form' };
+  }
+  if (seg === 'menu' || seg === 'rate-card' || seg === 'rates') {
+    return { explicitView: 'menu', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/menu' };
   }
   if (seg === 'reels' || seg === 'reel') {
-    return { explicitView: 'reels', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/reels' };
+    return { explicitView: 'reels', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/reels' };
   }
   if (seg === 'vip') {
-    return { explicitView: 'vip', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/vip' };
+    return { explicitView: 'vip', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/vip' };
   }
   if (seg === 'reviews' || seg === 'review' || seg === 'testimonials') {
-    return { explicitView: 'reviews', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/reviews' };
+    return { explicitView: 'reviews', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/reviews' };
   }
   if (seg === 'store' || seg === 'digital' || seg === 'shop') {
-    return { explicitView: 'store', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/store' };
+    return { explicitView: 'store', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/store' };
   }
   if (seg === 'bio' || seg === 'links') {
-    return { explicitView: 'bio', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/bio' };
+    return { explicitView: 'bio', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/bio' };
   }
   if (seg === 'portfolio' || seg === 'p') {
-    return { explicitView: 'portfolio', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/portfolio' };
+    return { explicitView: 'portfolio', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/portfolio' };
   }
   if (seg === 'card') {
-    return { explicitView: 'card', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/card' };
+    return { explicitView: 'card', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/card' };
   }
   if (seg === 'consult' || seg === 'consultations' || seg === 'book') {
-    return { explicitView: 'consultations', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/consult' };
+    return { explicitView: 'consultations', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/consult' };
   }
   if (seg === 'events' || seg === 'event') {
-    return { explicitView: 'events', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/events' };
+    return { explicitView: 'events', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/events' };
   }
   if (seg === 'quote' || seg === 'quotes') {
-    return { explicitView: 'quotes', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/quote' };
+    return { explicitView: 'quotes', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/quote' };
   }
   if (seg === 'recommendations' || seg === 'affiliate') {
-    return { explicitView: 'recommendations', categoryDeepLink: initialCategoryDeepLink, canonicalPath: '/recommendations' };
+    return { explicitView: 'recommendations', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/recommendations' };
   }
 
   // Root `/` on subdomain/custom domain (honoring optional ?view=...)
@@ -230,6 +260,9 @@ function parseTenantSubdomainSubpath(
   if (queryView === 'offers') explicitView = 'offers';
   else if (queryView === 'stamp') explicitView = 'stamp';
   else if (queryView === 'hub') explicitView = 'hub';
+  else if (queryView === 'passes') explicitView = 'passes';
+  else if (queryView === 'form') explicitView = 'form';
+  else if (queryView === 'menu') explicitView = 'menu';
   else if (queryView === 'reels') explicitView = 'reels';
   else if (queryView === 'vip') explicitView = 'vip';
   else if (queryView === 'reviews' || queryView === 'testimonials') explicitView = 'reviews';
@@ -245,6 +278,7 @@ function parseTenantSubdomainSubpath(
   return {
     explicitView,
     categoryDeepLink: initialCategoryDeepLink,
+    formSlug: null,
     canonicalPath: '/',
   };
 }
@@ -321,6 +355,7 @@ export function resolvePublicRouteFromUrl(
       canonicalPath: parsedSubpath.canonicalPath,
       itemDeepLink,
       categoryDeepLink: parsedSubpath.categoryDeepLink,
+      formSlug: parsedSubpath.formSlug,
     };
   }
 
@@ -478,6 +513,9 @@ export function resolvePublicRouteFromUrl(
     else if (subView === 'vip') explicitView = 'vip';
     else if (subView === 'stamp') explicitView = 'stamp';
     else if (subView === 'hub') explicitView = 'hub';
+    else if (subView === 'passes' || subView === 'pass') explicitView = 'passes';
+    else if (subView === 'form' || subView === 'forms') explicitView = 'form';
+    else if (subView === 'menu' || subView === 'rate-card') explicitView = 'menu';
     else if (subView === 'reviews' || subView === 'review') explicitView = 'reviews';
     else if (subView === 'card') explicitView = 'card';
     else if (queryView === 'events' || queryView === 'event') {
@@ -518,10 +556,10 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 10b. Symmetric Growth Module prefix routes: /offers/:slug, /reels/:slug, /vip/:slug, /stamp/:slug, /hub/:slug
-  const prefixGrowthMatch = pathname.match(/^\/(offers|reels|vip|stamp|hub)\/([^/?#]+)\/?$/i);
+  // 10b. Symmetric Growth & Standalone Module prefix routes: /offers/:slug, /reels/:slug, /vip/:slug, /stamp/:slug, /hub/:slug, /passes/:slug, /menu/:slug, /form/:slug
+  const prefixGrowthMatch = pathname.match(/^\/(offers|reels|vip|stamp|hub|passes|menu|form)\/([^/?#]+)\/?$/i);
   if (prefixGrowthMatch && prefixGrowthMatch[1] && prefixGrowthMatch[2]) {
-    const mod = prefixGrowthMatch[1].toLowerCase() as 'offers' | 'reels' | 'vip' | 'stamp' | 'hub';
+    const mod = prefixGrowthMatch[1].toLowerCase() as 'offers' | 'reels' | 'vip' | 'stamp' | 'hub' | 'passes' | 'menu' | 'form';
     const slug = decodeURIComponent(prefixGrowthMatch[2]).trim().replace(/^@/, '');
     return {
       isPublicRoute: true,
@@ -532,6 +570,7 @@ export function resolvePublicRouteFromUrl(
       canonicalPath: `/${slug}/${mod}`,
       itemDeepLink,
       categoryDeepLink,
+      formSlug: null,
     };
   }
 
@@ -552,13 +591,36 @@ export function resolvePublicRouteFromUrl(
         canonicalPath: `/${slug}/collection/${collectionSlug}`,
         itemDeepLink,
         categoryDeepLink: collectionSlug,
+        formSlug: null,
+      };
+    }
+  }
+
+  // 10b3. Custom Form Deep-Link Route: /:slug/form/:formSlug (or /store/:slug/form/:formSlug)
+  const customFormMatch = pathname.match(/^(?:\/store)?\/([a-zA-Z0-9_.@-]+)\/form\/([^/?#]+)\/?$/i);
+  if (customFormMatch && customFormMatch[1] && customFormMatch[2]) {
+    const rawCandidate = customFormMatch[1].replace(/^@/, '');
+    const candidate = rawCandidate.toLowerCase();
+    if (!RESERVED_SYSTEM_PATHS.has(candidate)) {
+      const slug = decodeURIComponent(rawCandidate).trim();
+      const formSlug = decodeURIComponent(customFormMatch[2]).trim();
+      return {
+        isPublicRoute: true,
+        slug,
+        explicitView: 'form',
+        quotePayInfo: null,
+        isExplicitPreview,
+        canonicalPath: `/${slug}/form/${formSlug}`,
+        itemDeepLink,
+        categoryDeepLink,
+        formSlug,
       };
     }
   }
 
   // 10c. Standalone Public Module Sub-Routes: /:slug/:module
   const slugModuleMatch = pathname.match(
-    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|offers|reels|vip|stamp|hub|store|portfolio|bio|card|consult|consultations|events|event|quotes?|recommendations)\/?$/i
+    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|offers|reels|vip|stamp|hub|passes|form|menu|store|portfolio|bio|card|consult|consultations|events|event|quotes?|recommendations)\/?$/i
   );
   if (slugModuleMatch && slugModuleMatch[1] && slugModuleMatch[2]) {
     const rawCandidate = slugModuleMatch[1].replace(/^@/, '');
@@ -581,6 +643,12 @@ export function resolvePublicRouteFromUrl(
         explicitView = 'stamp';
       } else if (modRaw === 'hub') {
         explicitView = 'hub';
+      } else if (modRaw === 'passes') {
+        explicitView = 'passes';
+      } else if (modRaw === 'form') {
+        explicitView = 'form';
+      } else if (modRaw === 'menu') {
+        explicitView = 'menu';
       } else if (modRaw === 'portfolio') {
         explicitView = 'portfolio';
         canonicalPath = `/portfolio/${slug}`;
@@ -616,6 +684,7 @@ export function resolvePublicRouteFromUrl(
         canonicalPath,
         itemDeepLink,
         categoryDeepLink,
+        formSlug: null,
       };
     }
   }
@@ -639,6 +708,9 @@ export function resolvePublicRouteFromUrl(
       else if (queryView === 'vip') explicitView = 'vip';
       else if (queryView === 'stamp') explicitView = 'stamp';
       else if (queryView === 'hub') explicitView = 'hub';
+      else if (queryView === 'passes') explicitView = 'passes';
+      else if (queryView === 'form') explicitView = 'form';
+      else if (queryView === 'menu') explicitView = 'menu';
 
       return {
         isPublicRoute: true,
@@ -797,7 +869,7 @@ export function resolveTargetViewForBusiness(
   route: PublicRouteInfo,
   business: BusinessProfile
 ): {
-  targetView: 'store' | 'bio' | 'portfolio' | 'card' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations' | 'offers' | 'reels' | 'vip' | 'stamp' | 'hub';
+  targetView: 'store' | 'bio' | 'portfolio' | 'card' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations' | 'offers' | 'reels' | 'vip' | 'stamp' | 'hub' | 'passes' | 'form' | 'menu';
   canonicalPath: string;
 } {
   const isCreator = isCreatorProfile(business);
@@ -813,6 +885,9 @@ export function resolveTargetViewForBusiness(
       if (view === 'quotes') return `/quote/${slug}`;
       if (view === 'recommendations') return `/recommendations/${slug}`;
       if (view === 'card') return `/card/${slug}`;
+      if (view === 'form') {
+        return route.formSlug ? `/${slug}/form/${route.formSlug}` : `/${slug}/form`;
+      }
       if (view === 'store') {
         return route.categoryDeepLink ? `/${slug}/collection/${route.categoryDeepLink}` : `/store/${slug}`;
       }
@@ -820,6 +895,9 @@ export function resolveTargetViewForBusiness(
     }
     if (view === 'store') {
       return route.categoryDeepLink ? `/collection/${route.categoryDeepLink}` : '/';
+    }
+    if (view === 'form') {
+      return route.formSlug ? `/form/${route.formSlug}` : '/form';
     }
     if (view === 'consultations') return '/consult';
     if (view === 'quotes') return '/quote';
@@ -1142,6 +1220,33 @@ export function verifyModuleAvailability(
         isAvailable: isEnabled || isExplicitOwnerPreview,
         title: 'Smart Counter Hub Paused',
         message: `The Smart Counter Hub for ${business.name} is currently paused.`,
+      };
+    }
+
+    case 'passes': {
+      const isEnabled = modules.membership_passes !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Membership Passes Paused',
+        message: `Service & Membership Passes for ${business.name} are currently paused.`,
+      };
+    }
+
+    case 'form': {
+      const isEnabled = modules.custom_forms !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Custom Form Paused',
+        message: `This enquiry form for ${business.name} is currently paused.`,
+      };
+    }
+
+    case 'menu': {
+      const isEnabled = modules.rate_card !== false;
+      return {
+        isAvailable: isEnabled || isExplicitOwnerPreview,
+        title: 'Rate Card & Price List Paused',
+        message: `The digital rate card for ${business.name} is currently paused.`,
       };
     }
 

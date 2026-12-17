@@ -485,6 +485,118 @@ service cloud.firestore {
         allow delete: if isBusinessOwner(businessId);
       }
 
+      match /membership_plans/{planId} {
+        allow read: if isBusinessOwner(businessId) || resource.data.isActive == true;
+        allow create, update: if isBusinessOwner(businessId) &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 120 &&
+          request.resource.data.price is number &&
+          request.resource.data.price >= 0 &&
+          request.resource.data.totalVisits is number &&
+          request.resource.data.totalVisits >= 1 &&
+          request.resource.data.validityDays is number &&
+          request.resource.data.validityDays >= 0 &&
+          request.resource.data.isActive is bool;
+        allow delete: if isBusinessOwner(businessId);
+      }
+
+      match /issued_memberships/{membershipId} {
+        allow read, update, delete: if isBusinessOwner(businessId);
+        allow create: if isBusinessOwner(businessId) || (
+          request.resource.data.keys().hasOnly([
+            'id', 'businessId', 'pageSlug', 'planId', 'planTitle', 'passCode',
+            'customerName', 'customerPhone', 'pricePaid', 'validityDays',
+            'totalVisits', 'remainingVisits', 'paymentMethod', 'status',
+            'expiresAt', 'checkInCount', 'createdAt', 'updatedAt'
+          ]) &&
+          request.resource.data.id == membershipId &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.planId is string &&
+          request.resource.data.planId.size() >= 1 &&
+          request.resource.data.planTitle is string &&
+          request.resource.data.planTitle.size() >= 1 &&
+          request.resource.data.passCode is string &&
+          request.resource.data.passCode.matches('^MEM-[A-Z0-9]{3,10}$') &&
+          request.resource.data.customerName is string &&
+          request.resource.data.customerName.size() >= 1 &&
+          request.resource.data.customerName.size() <= 100 &&
+          request.resource.data.customerPhone is string &&
+          request.resource.data.customerPhone.matches('^[0-9]{10}$') &&
+          request.resource.data.pricePaid is number &&
+          request.resource.data.pricePaid >= 0 &&
+          request.resource.data.totalVisits is number &&
+          request.resource.data.totalVisits >= 1 &&
+          request.resource.data.remainingVisits == request.resource.data.totalVisits &&
+          request.resource.data.status == 'active' &&
+          request.resource.data.checkInCount == 0 &&
+          request.resource.data.createdAt is number &&
+          request.resource.data.updatedAt is number &&
+          exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+          exists(/databases/$(database)/documents/businesses/$(businessId)/membership_plans/$(request.resource.data.planId))
+        );
+      }
+
+      match /custom_forms/{formId} {
+        allow read: if isBusinessOwner(businessId) || resource.data.isActive == true;
+        allow create, update: if isBusinessOwner(businessId) &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 120 &&
+          request.resource.data.formSlug is string &&
+          request.resource.data.formSlug.size() >= 1 &&
+          request.resource.data.formSlug.size() <= 80 &&
+          request.resource.data.fields is list &&
+          request.resource.data.fields.size() <= 40 &&
+          request.resource.data.isActive is bool;
+        allow delete: if isBusinessOwner(businessId);
+      }
+
+      match /form_submissions/{submissionId} {
+        allow read, update, delete: if isBusinessOwner(businessId);
+        allow create: if isBusinessOwner(businessId) || (
+          request.resource.data.keys().hasOnly([
+            'id', 'businessId', 'formId', 'formSlug', 'formTitle',
+            'submitterName', 'submitterPhone', 'answers', 'createdAt'
+          ]) &&
+          request.resource.data.id == submissionId &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.formId is string &&
+          request.resource.data.formId.size() >= 1 &&
+          request.resource.data.formSlug is string &&
+          request.resource.data.formSlug.size() >= 1 &&
+          request.resource.data.formTitle is string &&
+          request.resource.data.formTitle.size() >= 1 &&
+          request.resource.data.submitterName is string &&
+          request.resource.data.submitterName.size() >= 1 &&
+          request.resource.data.submitterName.size() <= 100 &&
+          request.resource.data.submitterPhone is string &&
+          request.resource.data.submitterPhone.matches('^[0-9]{10}$') &&
+          request.resource.data.answers is map &&
+          request.resource.data.createdAt is number &&
+          exists(/databases/$(database)/documents/businesses/$(businessId)/custom_forms/$(request.resource.data.formId)) &&
+          get(/databases/$(database)/documents/businesses/$(businessId)/custom_forms/$(request.resource.data.formId)).data.isActive == true
+        );
+      }
+
+      match /rate_card_items/{itemId} {
+        allow read: if isBusinessOwner(businessId) || resource.data.isAvailable == true;
+        allow create, update: if isBusinessOwner(businessId) &&
+          request.resource.data.businessId == businessId &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 140 &&
+          request.resource.data.section is string &&
+          request.resource.data.section.size() >= 1 &&
+          request.resource.data.section.size() <= 80 &&
+          request.resource.data.price is number &&
+          request.resource.data.price >= 0 &&
+          request.resource.data.isAvailable is bool;
+        allow delete: if isBusinessOwner(businessId);
+      }
+
       match /payouts/{payoutId} {
         allow read, write: if isBusinessOwner(businessId);
       }
@@ -507,7 +619,7 @@ service cloud.firestore {
       data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
       data.pageSlug is string && data.pageSlug.size() >= 1 && data.pageSlug.size() <= 80 &&
       data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-      data.source in ['offers', 'stamp_card', 'counter_hub', 'reel_finder', 'vip_club', 'reviews', 'store_order'] &&
+      data.source in ['offers', 'stamp_card', 'counter_hub', 'reel_finder', 'vip_club', 'reviews', 'store_order', 'membership_pass', 'custom_form'] &&
       data.sources is list && data.sources.size() >= 1 && data.sources.size() <= 10 &&
       data.tags is list && data.tags.size() <= 20 &&
       data.lastActivityAt is number &&

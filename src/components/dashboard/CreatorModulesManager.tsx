@@ -38,7 +38,10 @@ import {
   getCreatorModuleState,
   setCreatorModuleState,
 } from '../../utils/creatorModuleManager';
-import { PublicSectionsVisibilityPanel } from './ModuleManager';
+import {
+  PublicSectionsVisibilityPanel,
+  StandaloneToolsTogglePanel,
+} from './ModuleManager';
 
 interface Props {
   business: BusinessProfile;
@@ -301,6 +304,13 @@ export const CreatorModulesManager: React.FC<Props> = ({
       <PublicSectionsVisibilityPanel
         business={business}
         onBusinessUpdated={onBusinessUpdated}
+      />
+
+      {/* Standalone Tools (Membership Passes, Custom Forms, Digital Rate Card) */}
+      <StandaloneToolsTogglePanel
+        business={business}
+        onBusinessUpdated={onBusinessUpdated}
+        onNavigateTab={onNavigateTab}
       />
 
       {/* SECTION: Active Modules */}

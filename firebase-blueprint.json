@@ -457,7 +457,7 @@
         "pageSlug": { "type": "string" },
         "phone": { "type": "string" },
         "name": { "type": "string" },
-        "source": { "type": "string", "enum": ["offers", "stamp_card", "counter_hub", "reel_finder", "vip_club", "reviews", "store_order"] },
+        "source": { "type": "string", "enum": ["offers", "stamp_card", "counter_hub", "reel_finder", "vip_club", "reviews", "store_order", "membership_pass", "custom_form"] },
         "sources": { "type": "array" },
         "tags": { "type": "array" },
         "lastPassCode": { "type": "string" },
@@ -469,6 +469,108 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "businessId", "ownerId", "pageSlug", "phone", "name", "source", "sources", "tags", "lastActivityAt", "createdAt", "updatedAt"]
+    },
+    "MembershipPlan": {
+      "title": "MembershipPlan",
+      "description": "Owner-configured visit-based service or membership pass plan",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "totalVisits": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "title", "price", "validityDays", "totalVisits", "isActive"]
+    },
+    "IssuedMembership": {
+      "title": "IssuedMembership",
+      "description": "Customer issued digital membership pass with QR code and counter visit check-in tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "pageSlug": { "type": "string" },
+        "planId": { "type": "string" },
+        "planTitle": { "type": "string" },
+        "passCode": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "pricePaid": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "totalVisits": { "type": "number" },
+        "remainingVisits": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["upi", "whatsapp", "counter"] },
+        "status": { "type": "string", "enum": ["active", "completed", "expired"] },
+        "expiresAt": { "type": "number" },
+        "lastCheckedInAt": { "type": "number" },
+        "checkInCount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "planId", "planTitle", "passCode", "customerName", "customerPhone", "totalVisits", "remainingVisits", "status"]
+    },
+    "CustomForm": {
+      "title": "CustomForm",
+      "description": "Shareable custom enquiry or brand collaboration form definition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "formSlug": { "type": "string" },
+        "description": { "type": "string" },
+        "submitButtonText": { "type": "string" },
+        "fields": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "submissionCount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "title", "formSlug", "fields", "isActive"]
+    },
+    "CustomFormSubmission": {
+      "title": "CustomFormSubmission",
+      "description": "Submitted customer response for a custom enquiry/collab form",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "formId": { "type": "string" },
+        "formSlug": { "type": "string" },
+        "formTitle": { "type": "string" },
+        "submitterName": { "type": "string" },
+        "submitterPhone": { "type": "string" },
+        "answers": { "type": "object" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "formId", "formSlug", "formTitle", "submitterName", "submitterPhone", "answers", "createdAt"]
+    },
+    "RateCardItem": {
+      "title": "RateCardItem",
+      "description": "Fast section-grouped service or menu price list item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "section": { "type": "string" },
+        "price": { "type": "number" },
+        "durationOrNote": { "type": "string" },
+        "isAvailable": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "businessId", "title", "section", "price", "isAvailable"]
     }
   },
   "firestore": {
@@ -547,6 +649,26 @@
     "/businesses/{businessId}/stamp_members/{phone}": {
       "schema": "StampMember",
       "description": "Customer loyalty stamp card progress and counter reward redemption state"
+    },
+    "/businesses/{businessId}/membership_plans/{planId}": {
+      "schema": "MembershipPlan",
+      "description": "Owner-managed service & membership pass plans"
+    },
+    "/businesses/{businessId}/issued_memberships/{membershipId}": {
+      "schema": "IssuedMembership",
+      "description": "Customer issued digital membership passes with QR check-in state"
+    },
+    "/businesses/{businessId}/custom_forms/{formId}": {
+      "schema": "CustomForm",
+      "description": "Owner-built custom enquiry and collaboration forms"
+    },
+    "/businesses/{businessId}/form_submissions/{submissionId}": {
+      "schema": "CustomFormSubmission",
+      "description": "Owner-only readable customer responses to custom forms"
+    },
+    "/businesses/{businessId}/rate_card_items/{itemId}": {
+      "schema": "RateCardItem",
+      "description": "Digital rate card and price list items grouped by section"
     },
     "/payment_transactions/{transactionId}": {
       "schema": "PlatformPaymentTransaction",

@@ -33,6 +33,8 @@ import {
   Crown,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
+  ListOrdered,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES, getRelevantModulesForVertical } from "../../services/businessConfig";
@@ -43,6 +45,7 @@ import { isCreatorModuleEnabled } from "../../utils/creatorModuleManager";
 import { SafeImage } from "../common/SafeImage";
 import { getBusinessLogo } from "../../utils/branding";
 import { StorellyLogo } from "../common/StorellyLogo";
+import { prefetchTabChunk } from "../../utils/prefetchTabs";
 
 export type DashboardTab =
   | "overview"
@@ -61,6 +64,9 @@ export type DashboardTab =
   | "counter_hub"
   | "reel_finder"
   | "vip_club"
+  | "membership_passes"
+  | "custom_forms"
+  | "rate_card"
   | "analytics"
   | "modules"
   | "payments"
@@ -185,10 +191,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: "portfolio", label: "Portfolio", icon: Briefcase, badge: "Live", visible: isCreatorModuleEnabled(business, 'portfolio'), section: "my_page" },
         { id: "biolink", label: "Bio Link", icon: Link, badge: "@link", visible: isCreatorModuleEnabled(business, 'universal_links'), section: "my_page" },
         { id: "catalog", label: "Digital Products", icon: ShoppingBag, visible: isCreatorModuleEnabled(business, 'digital_products'), section: "my_page" },
+        { id: "rate_card", label: "Rate Card & Menu", icon: ListOrdered, badge: "Price List", visible: modules?.rate_card !== false, section: "my_page" },
         { id: "events", label: "Events & Workshops", icon: Ticket, visible: isCreatorModuleEnabled(business, 'events_tickets'), section: "my_page" },
         { id: "recommendations", label: "Recommendations", icon: Tag, visible: isCreatorModuleEnabled(business, 'affiliate_products'), section: "my_page" },
         // 2. Offers & QR Growth
         { id: "offers", label: "Offers & Passes", icon: Tag, badge: "QR", visible: modules?.offers !== false, section: "offers_qr" },
+        { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: modules?.membership_passes !== false, section: "offers_qr" },
         { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: modules?.stamp_card !== false, section: "offers_qr" },
         { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: modules?.counter_hub !== false, section: "offers_qr" },
         { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: modules?.reel_finder !== false, section: "offers_qr" },
@@ -197,6 +205,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: "orders", label: "Digital Sales", icon: Package, visible: isCreatorModuleEnabled(business, 'digital_products'), section: "customers_reviews" },
         { id: "bookings", label: "1:1 Consultations", icon: CalendarCheck, visible: isCreatorModuleEnabled(business, 'booking_appointments'), section: "customers_reviews" },
         { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isCreatorModuleEnabled(business, 'custom_quotes'), section: "customers_reviews" },
+        { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: modules?.custom_forms !== false, section: "customers_reviews" },
         { id: "customers", label: "Unified CRM & Leads", icon: Users, visible: true, section: "customers_reviews" },
         { id: "reviews", label: "Reviews Hub", icon: Star, visible: isCreatorModuleEnabled(business, 'reviews') && modules?.reviews !== false, section: "customers_reviews" },
         // 4. Payments & Settings
@@ -253,6 +262,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (relevantModules.has('vehicles') && !!modules?.vehicles),
           section: "my_page",
         },
+        {
+          id: "rate_card",
+          label: "Rate Card & Menu",
+          icon: ListOrdered,
+          badge: "Price List",
+          visible: modules?.rate_card !== false,
+          section: "my_page",
+        },
         // 2. Offers & QR Growth
         {
           id: "offers",
@@ -260,6 +277,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: Tag,
           badge: "QR",
           visible: modules?.offers !== false,
+          section: "offers_qr",
+        },
+        {
+          id: "membership_passes",
+          label: "Membership Passes",
+          icon: Ticket,
+          badge: "Check-In",
+          visible: modules?.membership_passes !== false,
           section: "offers_qr",
         },
         {
@@ -316,6 +341,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (relevantModules.has('booking_appointments') && !!modules?.booking_appointments) ||
             (relevantModules.has('stay_booking') && !!modules?.stay_booking) ||
             (relevantModules.has('rental_booking') && !!modules?.rental_booking),
+          section: "customers_reviews",
+        },
+        {
+          id: "custom_forms",
+          label: "Enquiry Forms",
+          icon: ClipboardList,
+          badge: "Form",
+          visible: modules?.custom_forms !== false,
           section: "customers_reviews",
         },
         {
@@ -593,6 +626,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             <button
                               key={item.id}
                               type="button"
+                              onMouseEnter={() => prefetchTabChunk(item.id)}
+                              onFocus={() => prefetchTabChunk(item.id)}
                               onClick={() => {
                                 setActiveTab(item.id);
                                 onClose();

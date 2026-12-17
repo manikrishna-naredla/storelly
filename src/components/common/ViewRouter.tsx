@@ -15,6 +15,9 @@ import { CounterHubView } from '../storefront/CounterHubView';
 import { StandaloneOffersView } from '../storefront/StandaloneOffersView';
 import { StandaloneReelFinderView } from '../storefront/StandaloneReelFinderView';
 import { StandaloneVipClubView } from '../storefront/StandaloneVipClubView';
+import { StandalonePassesView } from '../storefront/StandalonePassesView';
+import { StandaloneFormView } from '../storefront/StandaloneFormView';
+import { StandaloneRateCardView } from '../storefront/StandaloneRateCardView';
 import { PublicStatusView } from './PublicStatusView';
 import { PublicModuleUnavailableView } from './PublicModuleUnavailableView';
 import { evaluatePublicAvailability } from '../../utils/publicAvailability';
@@ -43,11 +46,15 @@ interface ViewRouterProps {
     | 'reels'
     | 'vip'
     | 'stamp'
-    | 'hub';
+    | 'hub'
+    | 'passes'
+    | 'form'
+    | 'menu';
   targetBusiness?: BusinessProfile | null;
   isOwner?: boolean;
   isExplicitPreview?: boolean;
   initialCategory?: string;
+  formSlug?: string;
   onBackToDashboard?: () => void;
   onOpenStorefront?: (slug: string, path: string) => void;
   onOpenDigitalCard?: () => void;
@@ -82,6 +89,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   isOwner = false,
   isExplicitPreview = false,
   initialCategory,
+  formSlug,
   onBackToDashboard,
   onOpenStorefront,
   onOpenDigitalCard,
@@ -144,6 +152,12 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       ? 'stamp'
       : viewMode === 'hub'
       ? 'hub'
+      : viewMode === 'passes'
+      ? 'passes'
+      : viewMode === 'form'
+      ? 'form'
+      : viewMode === 'menu'
+      ? 'menu'
       : 'store';
 
   // 1. Universal Bio Link View
@@ -507,6 +521,82 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       <CounterHubView
         business={targetBusiness}
         isExplicitPreview={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
+  }
+
+  // 8g. Standalone Membership Passes & QR Check-In View (/{slug}/passes)
+  if (canonicalTargetView === 'passes') {
+    const result = evaluatePublicAvailability(targetBusiness, 'passes', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="passes"
+          title={result.title}
+          message={result.message}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      );
+    }
+
+    return (
+      <StandalonePassesView
+        business={targetBusiness}
+        isOwner={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
+  }
+
+  // 8h. Standalone Custom Enquiry & Collab Form View (/{slug}/form/{formSlug})
+  if (canonicalTargetView === 'form') {
+    const result = evaluatePublicAvailability(targetBusiness, 'form', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="form"
+          title={result.title}
+          message={result.message}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      );
+    }
+
+    return (
+      <StandaloneFormView
+        business={targetBusiness}
+        formSlug={formSlug}
+        isOwner={activePreview}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+      />
+    );
+  }
+
+  // 8i. Standalone Digital Rate Card & Price List View (/{slug}/menu)
+  if (canonicalTargetView === 'menu') {
+    const result = evaluatePublicAvailability(targetBusiness, 'menu', activePreview);
+    if (!result.isAvailable) {
+      return (
+        <PublicModuleUnavailableView
+          business={targetBusiness}
+          moduleType="menu"
+          title={result.title}
+          message={result.message}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      );
+    }
+
+    return (
+      <StandaloneRateCardView
+        business={targetBusiness}
+        isOwner={activePreview}
         onBackToDashboard={activePreview ? onBackToDashboard : undefined}
       />
     );

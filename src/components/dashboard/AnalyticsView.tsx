@@ -28,28 +28,32 @@ interface AnalyticsViewProps {
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ business }) => {
   const isCreator = isCreatorProfile(business);
-
-  if (isCreator) {
-    return <CreatorAnalyticsView business={business} />;
-  }
-
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!isCreator);
 
   useEffect(() => {
+    if (isCreator) return;
+    let isMounted = true;
     async function loadData() {
       try {
         setIsLoading(true);
         const data = await getAnalyticsSummary(business.id);
-        setSummary(data);
+        if (isMounted) setSummary(data);
       } catch (err) {
         console.error('Error loading analytics:', err);
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
     loadData();
-  }, [business.id]);
+    return () => {
+      isMounted = false;
+    };
+  }, [business.id, isCreator]);
+
+  if (isCreator) {
+    return <CreatorAnalyticsView business={business} />;
+  }
 
   const avgOrderValue =
     summary && summary.totalOrders > 0

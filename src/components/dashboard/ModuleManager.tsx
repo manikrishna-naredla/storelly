@@ -28,6 +28,9 @@ import {
   Crown,
   Gift,
   Users,
+  ClipboardList,
+  ListOrdered,
+  ArrowRight,
 } from "lucide-react";
 import { BusinessProfile, BusinessModules, EnabledSectionsConfig } from "../../types";
 import { updateBusinessProfile } from "../../services/firebaseService";
@@ -427,6 +430,198 @@ export const PublicSectionsVisibilityPanel: React.FC<{
   );
 };
 
+interface StandaloneToolOption {
+  key: 'membership_passes' | 'custom_forms' | 'rate_card';
+  tabId: 'membership_passes' | 'custom_forms' | 'rate_card';
+  title: string;
+  routeHint: string;
+  description: string;
+  icon: React.ReactNode;
+}
+
+const STANDALONE_TOOL_OPTIONS: StandaloneToolOption[] = [
+  {
+    key: 'membership_passes',
+    tabId: 'membership_passes',
+    title: 'Service & Membership Passes',
+    routeHint: '/passes',
+    description:
+      'Sell visit-based salon, gym, or grooming passes with downloadable QR cards and counter check-in.',
+    icon: <Ticket className="w-4 h-4 text-emerald-700" />,
+  },
+  {
+    key: 'custom_forms',
+    tabId: 'custom_forms',
+    title: 'Custom Enquiry & Collab Forms',
+    routeHint: '/form/{slug}',
+    description:
+      'Create shareable enquiry, brand collab, or bridal booking forms with CSV export and auto-CRM sync.',
+    icon: <ClipboardList className="w-4 h-4 text-emerald-700" />,
+  },
+  {
+    key: 'rate_card',
+    tabId: 'rate_card',
+    title: 'Digital Rate Card & Price List',
+    routeHint: '/menu',
+    description:
+      'Publish a fast, searchable service & rate list grouped by section with 1-tap WhatsApp booking.',
+    icon: <ListOrdered className="w-4 h-4 text-emerald-700" />,
+  },
+];
+
+export const StandaloneToolsTogglePanel: React.FC<{
+  business: BusinessProfile;
+  onBusinessUpdated: (updated: BusinessProfile) => void;
+  onNavigateTab?: (tab: any) => void;
+}> = ({ business, onBusinessUpdated, onNavigateTab }) => {
+  const [modules, setModules] = useState<BusinessModules>(business.modules || {});
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setModules(business.modules || {});
+  }, [business.id, business.modules]);
+
+  const handleToggleTool = async (key: StandaloneToolOption['key']) => {
+    const currentEnabled = modules[key] !== false;
+    const nextModules: BusinessModules = {
+      ...modules,
+      [key]: !currentEnabled,
+    };
+
+    setErrorMsg(null);
+    setModules(nextModules);
+    setSavingKey(key);
+
+    try {
+      await updateBusinessProfile(business.id, { modules: nextModules }, business);
+      onBusinessUpdated({
+        ...business,
+        modules: nextModules,
+      });
+    } catch (err: any) {
+      console.error(`Error updating standalone module ${key}:`, err);
+      setErrorMsg(err?.message || 'Could not update tool status. Please try again.');
+      setModules(business.modules || {});
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  return (
+    <section className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
+      <div className="space-y-1">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--r8)] bg-[var(--g100)] border border-[var(--g200)] text-[var(--g700)] text-[11px] font-bold uppercase tracking-wider">
+          <Layers className="w-3.5 h-3.5 text-[var(--g600)]" />
+          Standalone Growth &amp; Service Tools
+        </span>
+        <h3 className="text-base sm:text-lg font-black font-heading text-[var(--t1)]">
+          Membership Passes, Enquiry Forms &amp; Rate Card
+        </h3>
+        <p className="text-xs text-[var(--t2)] max-w-2xl">
+          Enable or pause these independent public links anytime without affecting your main storefront or saved records.
+        </p>
+      </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-[var(--r12)] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-rose-700 font-bold underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        {STANDALONE_TOOL_OPTIONS.map((tool) => {
+          const isEnabled = modules[tool.key] !== false;
+          const isSaving = savingKey === tool.key;
+
+          return (
+            <div
+              key={tool.key}
+              className={`p-4 rounded-[var(--r12)] border transition-all flex flex-col justify-between gap-3 ${
+                isEnabled
+                  ? 'bg-[var(--card)] border-[var(--g500)]/40 shadow-[var(--shadow-xs)]'
+                  : 'bg-[var(--bg)] border-[var(--border)] opacity-80'
+              }`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-[var(--r8)] bg-[var(--g100)] flex items-center justify-center shrink-0">
+                      {tool.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-[var(--t1)] leading-snug">
+                        {tool.title}
+                      </h4>
+                      <span className="text-[10px] font-mono text-[var(--t3)]">
+                        {tool.routeHint}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isEnabled}
+                    aria-label={`Toggle ${tool.title}`}
+                    disabled={isSaving}
+                    onClick={() => handleToggleTool(tool.key)}
+                    className={`p-1 rounded-[var(--r8)] transition cursor-pointer shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center ${
+                      isEnabled ? 'text-[var(--g600)]' : 'text-[var(--t3)] hover:text-[var(--t2)]'
+                    }`}
+                  >
+                    {isSaving ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-[var(--g600)]" />
+                    ) : isEnabled ? (
+                      <ToggleRight className="w-8 h-8" />
+                    ) : (
+                      <ToggleLeft className="w-8 h-8" />
+                    )}
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-[var(--t2)] leading-relaxed">
+                  {tool.description}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
+                <span
+                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[var(--r6)] border ${
+                    isEnabled
+                      ? 'bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)]'
+                      : 'bg-slate-100 text-slate-500 border-slate-200'
+                  }`}
+                >
+                  {isEnabled ? 'Active' : 'Paused'}
+                </span>
+
+                {onNavigateTab && isEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab(tool.tabId)}
+                    className="text-xs font-bold text-[var(--g700)] hover:text-[var(--g600)] flex items-center gap-1 cursor-pointer transition"
+                  >
+                    <span>Manage</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
 export const ModuleManager: React.FC<ModuleManagerProps> = ({
   business,
   onBusinessUpdated,
@@ -548,6 +743,13 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
       <PublicSectionsVisibilityPanel
         business={business}
         onBusinessUpdated={onBusinessUpdated}
+      />
+
+      {/* Standalone Tools (Membership Passes, Custom Forms, Digital Rate Card) */}
+      <StandaloneToolsTogglePanel
+        business={business}
+        onBusinessUpdated={onBusinessUpdated}
+        onNavigateTab={onNavigateTab}
       />
 
       {/* Header */}

@@ -100,6 +100,16 @@ export const LEAD_SOURCE_META: Record<
     shortLabel: 'Store Order',
     badgeClass: 'bg-[#F6FAF7] text-[#0F172A] border-emerald-200',
   },
+  membership_pass: {
+    label: 'Membership Passes',
+    shortLabel: 'Membership Pass',
+    badgeClass: 'bg-emerald-50 text-[#14532D] border-emerald-200',
+  },
+  custom_form: {
+    label: 'Custom Forms',
+    shortLabel: 'Custom Form',
+    badgeClass: 'bg-[#F6FAF7] text-[#166534] border-emerald-200',
+  },
 };
 
 export const GROWTH_MODULES_CATALOG: Array<{
