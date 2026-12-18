@@ -274,7 +274,7 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
 
             {/* Right 3D Circular 9:16 Animated Showcase Deck */}
             <div className="lg:col-span-6 relative flex items-center justify-center">
-              <HeroVerticalDeck onSelectModule={setActiveModule} />
+              <HeroVerticalDeck onSelectModule={setActiveModule} onOpenAuth={onOpenAuth} />
             </div>
           </div>
         </div>

@@ -13,11 +13,18 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { getAppLogo } from '../../utils/branding';
 import { StorellyLogo } from '../common/StorellyLogo';
+import {
+  captureIntentFromUrl,
+  getIntentMetadata,
+  getPendingIntent,
+  persistPendingIntent,
+} from '../../utils/intentRouting';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'login' | 'signup';
+  activeIntent?: string | null;
   allowNewRegistrations?: boolean;
 }
 
@@ -25,6 +32,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   initialMode = 'login',
+  activeIntent,
   allowNewRegistrations = true,
 }) => {
   const { login, signup, loginWithGoogle, resetPassword } = useAuth();
@@ -43,10 +51,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else {
         setMode(initialMode);
       }
+      if (activeIntent) {
+        persistPendingIntent(activeIntent);
+      } else {
+        captureIntentFromUrl(false);
+      }
       setError(null);
       setSuccessMsg(null);
     }
-  }, [isOpen, initialMode, allowNewRegistrations]);
+  }, [isOpen, initialMode, activeIntent, allowNewRegistrations]);
+
+  const resolvedIntentMeta = getIntentMetadata(activeIntent || getPendingIntent());
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -64,6 +79,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsLoading(true);
 
     try {
+      const intentToPreserve = activeIntent || getPendingIntent();
+      if (intentToPreserve) {
+        persistPendingIntent(intentToPreserve);
+      }
       if (mode === 'login') {
         await login(email.trim(), password);
         onClose();
@@ -103,6 +122,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
     setIsLoading(true);
     try {
+      const intentToPreserve = activeIntent || getPendingIntent();
+      if (intentToPreserve) {
+        persistPendingIntent(intentToPreserve);
+      }
       await loginWithGoogle();
       onClose();
     } catch (err: any) {
@@ -155,6 +178,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               ? 'Start managing your digital store, instant WhatsApp checkout & bookings.'
               : 'Enter your email to receive a password reset link.'}
           </p>
+          {resolvedIntentMeta && mode !== 'forgot' && (
+            <div className="mt-3 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>
+                Selected tool: <span className="font-bold">{resolvedIntentMeta.label}</span> — activates automatically after sign in.
+              </span>
+            </div>
+          )}
           {mode === 'login' && allowNewRegistrations && (
             <div className="mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />

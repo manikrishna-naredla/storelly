@@ -47,7 +47,17 @@ import {
   RefreshCw,
   AlertCircle,
   Sliders,
+  Pencil,
 } from 'lucide-react';
+import {
+  applyIntentToBusinessUpdates,
+  captureIntentFromUrl,
+  clearPendingIntent,
+  getPendingIntent,
+  mapIntentToDashboardTab,
+  persistPendingIntent,
+  stripIntentFromUrl,
+} from './utils/intentRouting';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { StorefrontCartProvider } from './context/StorefrontCartContext';
 import { LanguageProvider } from './context/LanguageContext';
@@ -174,43 +184,7 @@ const DashboardTabSkeleton: React.FC = () => (
   </div>
 );
 
-export function mapIntentToDashboardTab(intent: string): DashboardTab {
-  switch (intent.toLowerCase()) {
-    case 'bio':
-    case 'biolink':
-      return 'biolink';
-    case 'affiliate':
-    case 'recommendations':
-      return 'recommendations';
-    case 'digital_products':
-    case 'digital':
-    case 'storefront':
-    case 'store':
-    case 'catalog':
-      return 'catalog';
-    case 'stamp_card':
-    case 'stamp':
-      return 'stamp_card';
-    case 'offers':
-      return 'offers';
-    case 'rate_card':
-    case 'menu':
-      return 'rate_card';
-    case 'forms':
-    case 'form':
-    case 'custom_forms':
-      return 'custom_forms';
-    case 'bookings':
-    case 'consultations':
-      return 'bookings';
-    case 'events':
-      return 'events';
-    case 'reviews':
-      return 'reviews';
-    default:
-      return 'overview';
-  }
-}
+export { mapIntentToDashboardTab };
 
 /**
  * Extract quote payment parameters from URL
@@ -546,6 +520,7 @@ function MainContent() {
   // Modals
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [authModalIntent, setAuthModalIntent] = useState<string | null>(null);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isQuotaBannerVisible, setIsQuotaBannerVisible] = useState<boolean>(() => isQuotaCooldownActive());
@@ -1016,20 +991,54 @@ function MainContent() {
     }
   }, [isMasterAdminMode, isOnboardingOpen, currentUser, selectedBusiness?.id, selectedBusiness?.name, selectedBusiness?.profileType, publicRouteInfo.isPublicRoute, publicStoreSlug, publicCustomDomainHost]);
 
-  // Handle pending intent after user is logged in and business is selected
+  // Capture ?intent= from landing URL into sessionStorage (never on public store routes)
   useEffect(() => {
-    const pendingIntent = sessionStorage.getItem('pagebee_pending_intent');
-    if (pendingIntent && selectedBusiness) {
-      const tab = mapIntentToDashboardTab(pendingIntent);
-      setActiveTab(tab);
-      const modKey = pendingIntent === 'digital_products' ? 'digital_products' : pendingIntent === 'bio' ? 'universal_links' : pendingIntent;
-      if (modKey && selectedBusiness.modules) {
-        const updatedModules = { ...(selectedBusiness.modules || {}), [modKey]: true };
-        updateBusiness(selectedBusiness.id, { modules: updatedModules as any }, selectedBusiness).catch(() => {});
-      }
-      sessionStorage.removeItem('pagebee_pending_intent');
+    if (!publicRouteInfo.isPublicRoute && !publicStoreSlug && !publicCustomDomainHost) {
+      captureIntentFromUrl(false);
     }
-  }, [selectedBusiness?.id]);
+  }, [publicRouteInfo.isPublicRoute, publicStoreSlug, publicCustomDomainHost]);
+
+  // Handle pending intent after user is logged in and business is selected (strictly dashboard-only)
+  useEffect(() => {
+    if (
+      publicRouteInfo.isPublicRoute ||
+      publicStoreSlug ||
+      publicCustomDomainHost ||
+      viewMode === 'storefront' ||
+      !currentUser ||
+      !selectedBusiness
+    ) {
+      return;
+    }
+
+    const pendingIntent = getPendingIntent() || captureIntentFromUrl(false);
+    if (!pendingIntent) return;
+
+    const { targetTab, updates, updatedBusiness } = applyIntentToBusinessUpdates(
+      selectedBusiness,
+      pendingIntent
+    );
+
+    setActiveTab(targetTab);
+
+    if (Object.keys(updates).length > 0) {
+      setSelectedBusiness(updatedBusiness);
+      setBusinesses((prev) =>
+        prev.map((b) => (b.id === updatedBusiness.id ? updatedBusiness : b))
+      );
+      updateBusiness(selectedBusiness.id, updates, selectedBusiness).catch(() => {});
+    }
+
+    clearPendingIntent();
+    stripIntentFromUrl();
+  }, [
+    currentUser?.uid,
+    selectedBusiness?.id,
+    publicRouteInfo.isPublicRoute,
+    publicStoreSlug,
+    publicCustomDomainHost,
+    viewMode,
+  ]);
 
   // Business Selector Handler
   const handleSelectBusiness = (biz: BusinessProfile) => {
@@ -1042,18 +1051,24 @@ function MainContent() {
   const handleOnboardingComplete = async (newBiz: BusinessProfile) => {
     setIsOnboardingOpen(false);
     await refreshBusinesses();
-    selectBusiness(newBiz);
-    const pendingIntent = sessionStorage.getItem('pagebee_pending_intent');
+    const pendingIntent = getPendingIntent() || captureIntentFromUrl(false);
     if (pendingIntent) {
-      const tab = mapIntentToDashboardTab(pendingIntent);
-      setActiveTab(tab);
-      const modKey = pendingIntent === 'digital_products' ? 'digital_products' : pendingIntent === 'bio' ? 'universal_links' : pendingIntent;
-      if (modKey && newBiz.modules) {
-        const updatedModules = { ...(newBiz.modules || {}), [modKey]: true };
-        updateBusiness(newBiz.id, { modules: updatedModules as any }, newBiz).catch(() => {});
+      const { targetTab, updates, updatedBusiness } = applyIntentToBusinessUpdates(
+        newBiz,
+        pendingIntent
+      );
+      selectBusiness(updatedBusiness);
+      setBusinesses((prev) =>
+        prev.map((b) => (b.id === updatedBusiness.id ? updatedBusiness : b))
+      );
+      setActiveTab(targetTab);
+      if (Object.keys(updates).length > 0) {
+        updateBusiness(newBiz.id, updates, newBiz).catch(() => {});
       }
-      sessionStorage.removeItem('pagebee_pending_intent');
+      clearPendingIntent();
+      stripIntentFromUrl();
     } else {
+      selectBusiness(newBiz);
       setActiveTab('overview');
     }
   };
@@ -1228,20 +1243,19 @@ function MainContent() {
         window.history.replaceState(null, '', canonicalPath);
       }
 
-      // Public URLs must NEVER use dashboard/auth guards or expose Dashboard/Edit/Manage/Owner controls.
-      // Owner preview is strictly permitted ONLY if explicitly requested, authenticated user is verified owner or platform admin, and business is not deleted.
-      const userEmailLower = currentUser?.email?.trim().toLowerCase() || '';
-      const isVerifiedOwner = Boolean(
-        currentUser &&
-          (targetBusiness.ownerId === currentUser.uid ||
-            isAuthorizedAdminUser ||
-            (userEmailLower &&
-              (targetBusiness.ownerEmail?.toLowerCase() === userEmailLower ||
-                targetBusiness.email?.toLowerCase() === userEmailLower)))
-      ) &&
-      targetBusiness.status !== 'deleted';
+      // Public URLs must NEVER redirect into dashboard/onboarding or expose owner chrome to visitors.
+      // Floating "Edit Page" pill is strictly permitted ONLY when currentUser?.uid === targetBusiness.ownerId.
+      const isVerifiedOwner =
+        Boolean(
+          currentUser?.uid &&
+            targetBusiness.ownerId &&
+            currentUser.uid === targetBusiness.ownerId
+        ) && targetBusiness.status !== 'deleted';
 
-      const isExplicitOwnerPreview = publicRouteInfo.isExplicitPreview && isVerifiedOwner;
+      const isExplicitOwnerPreview =
+        publicRouteInfo.isExplicitPreview &&
+        (isVerifiedOwner || isAuthorizedAdminUser) &&
+        targetBusiness.status !== 'deleted';
 
       const availability = evaluatePublicAvailability(targetBusiness, targetView, isExplicitOwnerPreview);
 
@@ -1275,7 +1289,7 @@ function MainContent() {
             isExplicitPreview={isExplicitOwnerPreview}
             initialCategory={publicRouteInfo.categoryDeepLink || undefined}
             formSlug={publicRouteInfo.formSlug || undefined}
-            onBackToDashboard={isVerifiedOwner ? navigateToDashboard : undefined}
+            onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
             onOpenStorefront={navigateToStorefront}
             onOpenDigitalCard={
               isVerifiedOwner
@@ -1287,17 +1301,17 @@ function MainContent() {
             }
           />
           {isVerifiedOwner && (
-            <div className="fixed bottom-6 right-6 z-50">
+            <div className="fixed bottom-4 left-4 z-50">
               <button
                 type="button"
                 onClick={() => {
                   setSelectedBusiness(targetBusiness);
                   navigateToDashboard();
                 }}
-                className="px-4 py-3 bg-[#14532D] hover:bg-[#166534] text-white rounded-2xl shadow-2xl font-bold text-xs flex items-center gap-2 border border-emerald-400/40 cursor-pointer transition transform hover:scale-105"
+                className="px-3.5 py-2 bg-slate-900/85 hover:bg-slate-900 backdrop-blur-md text-white rounded-full shadow-lg font-semibold text-xs flex items-center gap-1.5 border border-white/15 cursor-pointer transition hover:scale-[1.03]"
               >
-                <Sliders className="w-4 h-4 text-emerald-300" />
-                <span>Edit Page in Dashboard</span>
+                <Pencil className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Edit Page</span>
               </button>
             </div>
           )}
@@ -1399,7 +1413,11 @@ function MainContent() {
     return (
       <>
         <LandingPage
-          onOpenAuth={(mode) => {
+          onOpenAuth={(mode, intent) => {
+            if (intent) {
+              persistPendingIntent(intent);
+            }
+            setAuthModalIntent(intent || getPendingIntent());
             setAuthModalMode(mode);
             setIsAuthModalOpen(true);
           }}
@@ -1414,6 +1432,7 @@ function MainContent() {
           isOpen={isAuthModalOpen}
           onClose={() => setIsAuthModalOpen(false)}
           initialMode={authModalMode}
+          activeIntent={authModalIntent}
           allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
         />
       </>
@@ -1525,6 +1544,10 @@ function MainContent() {
             setActiveTab('notifications');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onNavigateToCrm={() => {
+            setActiveTab('customers');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           userName={currentUser.displayName || currentUser.email}
           onLogout={logout}
           onOpenSettings={() => setActiveTab('settings')}
@@ -1616,17 +1639,28 @@ function MainContent() {
 
             {activeTab === 'orders' && <OrderManager business={biz} />}
 
-            {activeTab === 'bookings' && <BookingManager business={biz} />}
+            {activeTab === 'bookings' && (
+              <BookingManager
+                business={biz}
+                onOpenCrm={() => setActiveTab('customers')}
+              />
+            )}
 
             {activeTab === 'customers' && <CustomerManager business={biz} />}
 
             {activeTab === 'reviews' && <ReviewsManager business={biz} />}
 
-            {activeTab === 'offers' && <OffersManager business={biz} />}
+            {activeTab === 'offers' && (
+              <OffersManager
+                business={biz}
+                onOpenCrm={() => setActiveTab('customers')}
+              />
+            )}
 
             {activeTab === 'stamp_card' && (
               <StampCardManager
                 business={biz}
+                onOpenCrm={() => setActiveTab('customers')}
                 onBusinessUpdated={(updated) => {
                   setSelectedBusiness(updated);
                   setBusinesses((prev) =>
@@ -1674,11 +1708,17 @@ function MainContent() {
             )}
 
             {activeTab === 'membership_passes' && (
-              <MembershipPassManager business={biz} />
+              <MembershipPassManager
+                business={biz}
+                onOpenCrm={() => setActiveTab('customers')}
+              />
             )}
 
             {activeTab === 'custom_forms' && (
-              <CustomFormManager business={biz} />
+              <CustomFormManager
+                business={biz}
+                onOpenCrm={() => setActiveTab('customers')}
+              />
             )}
 
             {activeTab === 'rate_card' && (

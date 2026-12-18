@@ -38,9 +38,12 @@ import {
 } from '../../services/standaloneModulesService';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { ModuleQrModal } from '../common/ModuleQrModal';
+import { ModuleActivityLeadsPanel } from './ModuleActivityLeadsPanel';
+import { notifyCrmUpdated } from '../../services/crmSyncService';
 
 interface MembershipPassManagerProps {
   business: BusinessProfile;
+  onOpenCrm?: () => void;
 }
 
 const VALIDITY_OPTIONS: Array<{ value: number; label: string }> = [
@@ -51,8 +54,11 @@ const VALIDITY_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 0, label: 'Lifetime (No Expiry)' },
 ];
 
-export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({ business }) => {
-  const [activeTab, setActiveTab] = useState<'plans' | 'checkin'>('plans');
+export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({
+  business,
+  onOpenCrm,
+}) => {
+  const [activeTab, setActiveTab] = useState<'plans' | 'checkin' | 'leads'>('plans');
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [memberships, setMemberships] = useState<IssuedMembership[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -311,6 +317,7 @@ export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({ bu
       if (scannedResult?.id === updated.id) {
         setScannedResult(updated);
       }
+      notifyCrmUpdated(business.id);
       showToast(
         `Checked in ${updated.customerName} (${updated.passCode}) — ${updated.remainingVisits} visits left.`
       );
@@ -331,6 +338,7 @@ export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({ bu
         setScannedResult(null);
       }
       setMemberToDelete(null);
+      notifyCrmUpdated(business.id);
       showToast('Issued membership removed.');
     } catch (err: any) {
       showToast(err?.message || 'Could not remove membership.', 'error');
@@ -466,6 +474,18 @@ export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({ bu
             >
               <QrCode className="w-3.5 h-3.5" />
               <span>Counter QR Check-In ({memberships.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('leads')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                activeTab === 'leads'
+                  ? 'bg-[#14532D] text-white shadow-xs'
+                  : 'text-[#0F172A] hover:bg-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Recent Activity &amp; Leads</span>
             </button>
           </div>
 
@@ -609,7 +629,7 @@ export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({ bu
             </div>
           )}
         </div>
-      ) : (
+      ) : activeTab === 'checkin' ? (
         <div className="space-y-5">
           {/* Anti-Fraud Counter QR Scanner + Search */}
           <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-xs">
@@ -841,6 +861,14 @@ export const MembershipPassManager: React.FC<MembershipPassManagerProps> = ({ bu
             </div>
           )}
         </div>
+      ) : (
+        <ModuleActivityLeadsPanel
+          business={business}
+          moduleType="membership_pass"
+          issuedMemberships={memberships}
+          onRefresh={loadData}
+          onOpenMasterCrm={onOpenCrm}
+        />
       )}
 
       {/* Create / Edit Plan Modal */}

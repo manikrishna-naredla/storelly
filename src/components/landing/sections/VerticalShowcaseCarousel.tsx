@@ -38,6 +38,7 @@ interface VerticalCard {
   highlights: string;
   image: string;
   moduleKey: InteractiveModuleKey;
+  intent: string;
 }
 
 interface CreatorVerticalCard {
@@ -49,6 +50,7 @@ interface CreatorVerticalCard {
   highlights: string;
   image: string;
   moduleKey: InteractiveModuleKey;
+  intent: string;
 }
 
 /**
@@ -64,6 +66,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Sell physical goods with categories, variants, stock control & WhatsApp checkout.',
     image: standeeCounterImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'restaurant',
@@ -74,6 +77,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Digital food menu with add-ons, spice levels, dine-in QR & takeaway delivery.',
     image: vendorCafeImg,
     moduleKey: 'vendor',
+    intent: 'rate_card',
   },
   {
     id: 'grocery',
@@ -84,6 +88,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Quick local grocery ordering, fast unit pricing (kg, g, pack) & daily delivery.',
     image: vendorGroceryImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'bakery',
@@ -94,6 +99,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Cakes, pastries & customized sweets with weight variants and advance booking.',
     image: vendorSweetsImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'salon',
@@ -104,6 +110,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Hair, skin & spa menus with duration times, pricing and live slot booking.',
     image: vendorSalonImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     id: 'clinic',
@@ -114,6 +121,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Doctor appointments, consultations, health checkups & clinic services.',
     image: vendorClinicImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     id: 'hotel',
@@ -124,6 +132,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Rooms, suites & villas with check-in/out dates, amenities and direct bookings.',
     image: vendorHotelImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     id: 'rental',
@@ -134,6 +143,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Self-drive cars, luxury bikes & vans with specs and direct rental bookings.',
     image: vendorVehicleImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     id: 'realestate',
@@ -144,6 +154,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Apartments, plots & commercial spaces with specs and direct WhatsApp inquiries.',
     image: vendorRealEstateImg,
     moduleKey: 'vendor',
+    intent: 'forms',
   },
   {
     id: 'fashion',
@@ -154,6 +165,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Designer clothing, ethnic wear & footwear with size/color variants and cart.',
     image: vendorBoutiqueImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'jewellery',
@@ -164,6 +176,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Gold, diamond, silver & artificial jewellery showcase with high-res gallery.',
     image: vendorJewelleryImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'electronics',
@@ -174,6 +187,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Smartphones, accessories, appliances, repair services and warranty details.',
     image: vendorElectronicsImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'furniture',
@@ -184,6 +198,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Sofas, beds, dining sets & interior decor with custom measurement inquiries.',
     image: testimonialAnanyaImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     id: 'tutor',
@@ -194,6 +209,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Classes, coaching batches, test series, PDF study materials & enrollments.',
     image: creatorEducatorImg,
     moduleKey: 'digital',
+    intent: 'digital_products',
   },
   {
     id: 'services',
@@ -204,6 +220,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Electrician, AC repair, cleaning, accounting & doorstep service bookings.',
     image: testimonialPriyaImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     id: 'agency',
@@ -214,6 +231,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Web design, graphic design, social media marketing & structured client quotes.',
     image: creatorPortfolioImg,
     moduleKey: 'portfolio',
+    intent: 'portfolio',
   },
   {
     id: 'custom',
@@ -224,6 +242,7 @@ const VENDOR_VERTICALS: VerticalCard[] = [
     highlights: 'Tailor-made setup for unique products, specialized services & hybrid brands.',
     image: growthCounterHubImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
 ];
 
@@ -240,6 +259,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Bento social links, featured videos & 1-tap Save Contact.',
     image: creatorFilmmakerImg,
     moduleKey: 'biolink',
+    intent: 'bio',
   },
   {
     id: 'creator-portfolio',
@@ -250,6 +270,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Visual project showcases, client outcomes & inquiry triggers.',
     image: creatorPortfolioImg,
     moduleKey: 'portfolio',
+    intent: 'portfolio',
   },
   {
     id: 'creator-digital',
@@ -260,6 +281,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Sell ebooks, LUTs, templates & courses with instant UPI delivery.',
     image: creatorEducatorImg,
     moduleKey: 'digital',
+    intent: 'digital_products',
   },
   {
     id: 'creator-calls',
@@ -270,6 +292,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Time-slot calendar booking with upfront 0% fee UPI payments.',
     image: creatorConsultationImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     id: 'creator-events',
@@ -280,6 +303,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Seat capacity limits, ticket tiers & instant QR attendee passes.',
     image: creatorWorkshopImg,
     moduleKey: 'events',
+    intent: 'events',
   },
   {
     id: 'creator-affiliate',
@@ -290,6 +314,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Followers type #12 to jump straight to your curated gear or outfit.',
     image: growthReelSearchImg,
     moduleKey: 'affiliate',
+    intent: 'affiliate',
   },
   {
     id: 'creator-quotes',
@@ -300,6 +325,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Capture structured project briefs, send quotes & collect direct payment.',
     image: growthVipLeadsImg,
     moduleKey: 'bookings',
+    intent: 'quotes',
   },
   {
     id: 'creator-reviews',
@@ -310,6 +336,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Collect 15s voice testimonials & embed on any external website.',
     image: growthVoiceReviewsImg,
     moduleKey: 'growth',
+    intent: 'reviews',
   },
   {
     id: 'creator-growth',
@@ -320,11 +347,12 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     highlights: 'Capture WhatsApp VIP leads, issue digital passes & reward regulars.',
     image: growthStampCardImg,
     moduleKey: 'growth',
+    intent: 'stamp_card',
   },
 ];
 
 interface VerticalShowcaseCarouselProps {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
   onSelectModule?: (mod: InteractiveModuleKey) => void;
 }
 
@@ -353,14 +381,11 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
   const vendorTrack = [...filteredVendors, ...filteredVendors];
   const creatorTrack = [...filteredCreators, ...filteredCreators];
 
-  const handleJumpToModule = (moduleKey: InteractiveModuleKey) => {
+  const handleCardLaunch = (moduleKey: InteractiveModuleKey, intent: string) => {
     if (onSelectModule) {
       onSelectModule(moduleKey);
     }
-    const target = document.getElementById('interactive-modules');
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    onOpenAuth('signup', intent);
   };
 
   return (
@@ -492,7 +517,7 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
               <button
                 key={`${card.id}-${idx}`}
                 type="button"
-                onClick={() => handleJumpToModule(card.moduleKey)}
+                onClick={() => handleCardLaunch(card.moduleKey, card.intent)}
                 className="group relative aspect-[9/16] w-[215px] sm:w-[240px] rounded-[22px] overflow-hidden shadow-lg shadow-slate-900/10 border border-[#DCE8DF] bg-[#0F172A] shrink-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#14532D]"
               >
                 <img
@@ -541,7 +566,7 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
             </p>
             <button
               type="button"
-              onClick={() => onOpenAuth('signup')}
+              onClick={() => onOpenAuth('signup', 'storefront')}
               className="text-xs font-extrabold text-[#14532D] hover:text-[#166534] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Launch Your Vertical Free</span>
@@ -643,7 +668,7 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
               <button
                 key={`${card.id}-${idx}`}
                 type="button"
-                onClick={() => handleJumpToModule(card.moduleKey)}
+                onClick={() => handleCardLaunch(card.moduleKey, card.intent)}
                 className="group relative aspect-[9/16] w-[215px] sm:w-[240px] rounded-[22px] overflow-hidden shadow-lg shadow-slate-900/10 border border-[#DCE8DF] bg-[#0F172A] shrink-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#14532D]"
               >
                 <img

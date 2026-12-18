@@ -47,6 +47,7 @@ interface HeroSlide {
   subDetail: string;
   image: string;
   moduleKey: InteractiveModuleKey;
+  intent: string;
   scrollTarget: string;
   icon: React.ReactNode;
 }
@@ -61,6 +62,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: '/{slug}/hub · Printable A4 QR Standee',
     image: growthCounterHubImg,
     moduleKey: 'growth',
+    intent: 'counter_hub',
     scrollTarget: 'platform-matrix',
     icon: <QrCode className="w-3.5 h-3.5" />,
   },
@@ -73,6 +75,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: '/{slug}/stamp · Auto Counter Reset',
     image: growthStampCardImg,
     moduleKey: 'stamp',
+    intent: 'stamp_card',
     scrollTarget: 'platform-matrix',
     icon: <Award className="w-3.5 h-3.5" />,
   },
@@ -85,6 +88,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: '17 Auto-Tailored Business Verticals',
     image: vendorGroceryImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
     scrollTarget: 'vertical-showcase',
     icon: <Store className="w-3.5 h-3.5" />,
   },
@@ -97,6 +101,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: '0% Fee Direct UPI Creator Hub',
     image: creatorFilmmakerImg,
     moduleKey: 'biolink',
+    intent: 'bio',
     scrollTarget: 'creator-showcase',
     icon: <Sparkles className="w-3.5 h-3.5" />,
   },
@@ -109,6 +114,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Single-Use Counter Redemption',
     image: growthOffersPassImg,
     moduleKey: 'growth',
+    intent: 'offers',
     scrollTarget: 'platform-matrix',
     icon: <Tag className="w-3.5 h-3.5" />,
   },
@@ -121,6 +127,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Zero Commission Direct WhatsApp Orders',
     image: vendorBoutiqueImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
     scrollTarget: 'vertical-showcase',
     icon: <Store className="w-3.5 h-3.5" />,
   },
@@ -133,6 +140,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Built for Instagram Reels & YouTube Shorts',
     image: growthReelSearchImg,
     moduleKey: 'affiliate',
+    intent: 'affiliate',
     scrollTarget: 'platform-matrix',
     icon: <Hash className="w-3.5 h-3.5" />,
   },
@@ -145,6 +153,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Keep 100% of Every Sale',
     image: creatorEducatorImg,
     moduleKey: 'digital',
+    intent: 'digital_products',
     scrollTarget: 'creator-showcase',
     icon: <Sparkles className="w-3.5 h-3.5" />,
   },
@@ -157,6 +166,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Dine-in Menu & Takeaway Ordering',
     image: vendorCafeImg,
     moduleKey: 'vendor',
+    intent: 'rate_card',
     scrollTarget: 'vertical-showcase',
     icon: <Store className="w-3.5 h-3.5" />,
   },
@@ -169,6 +179,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Turn Walk-ins into Repeat Customers',
     image: growthVipLeadsImg,
     moduleKey: 'growth',
+    intent: 'vip_club',
     scrollTarget: 'platform-matrix',
     icon: <Users className="w-3.5 h-3.5" />,
   },
@@ -181,6 +192,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Gold, Diamond & Custom Designs',
     image: vendorJewelleryImg,
     moduleKey: 'vendor',
+    intent: 'storefront',
     scrollTarget: 'vertical-showcase',
     icon: <Store className="w-3.5 h-3.5" />,
   },
@@ -193,6 +205,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Paste 1 Script on Shopify or WordPress',
     image: growthVoiceReviewsImg,
     moduleKey: 'growth',
+    intent: 'reviews',
     scrollTarget: 'voice-reviews',
     icon: <Mic className="w-3.5 h-3.5" />,
   },
@@ -205,6 +218,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Built for Designers & Agencies',
     image: creatorPortfolioImg,
     moduleKey: 'portfolio',
+    intent: 'portfolio',
     scrollTarget: 'creator-showcase',
     icon: <Sparkles className="w-3.5 h-3.5" />,
   },
@@ -217,6 +231,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Appointments & Consultations',
     image: vendorSalonImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
     scrollTarget: 'vertical-showcase',
     icon: <Store className="w-3.5 h-3.5" />,
   },
@@ -229,6 +244,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Cohorts, Meetups & Masterclasses',
     image: creatorWorkshopImg,
     moduleKey: 'events',
+    intent: 'events',
     scrollTarget: 'creator-showcase',
     icon: <Sparkles className="w-3.5 h-3.5" />,
   },
@@ -241,6 +257,7 @@ const HERO_SLIDES: HeroSlide[] = [
     subDetail: 'Villas, Rooms & Vehicle Fleets',
     image: vendorHotelImg,
     moduleKey: 'bookings',
+    intent: 'bookings',
     scrollTarget: 'vertical-showcase',
     icon: <Store className="w-3.5 h-3.5" />,
   },
@@ -248,10 +265,12 @@ const HERO_SLIDES: HeroSlide[] = [
 
 interface HeroVerticalDeckProps {
   onSelectModule?: (mod: InteractiveModuleKey) => void;
+  onOpenAuth?: (mode: 'login' | 'signup', intent?: string) => void;
 }
 
 export const HeroVerticalDeck: React.FC<HeroVerticalDeckProps> = ({
   onSelectModule,
+  onOpenAuth,
 }) => {
   const [category, setCategory] = useState<DeckCategory>('all');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -295,6 +314,10 @@ export const HeroVerticalDeck: React.FC<HeroVerticalDeckProps> = ({
   const handleActiveCardClick = (slide: HeroSlide) => {
     if (onSelectModule) {
       onSelectModule(slide.moduleKey);
+    }
+    if (onOpenAuth) {
+      onOpenAuth('signup', slide.intent);
+      return;
     }
     const target = document.getElementById(slide.scrollTarget);
     if (target) {

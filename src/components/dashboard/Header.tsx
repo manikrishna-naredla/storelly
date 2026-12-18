@@ -13,10 +13,12 @@ import {
   Globe,
   LogOut,
   Settings,
-  Share2
+  Share2,
+  Users
 } from 'lucide-react';
 import { BusinessProfile } from '../../types';
 import { getStorefrontUrl, subscribeToNotifications } from '../../services/firebaseService';
+import { CRM_UPDATED_EVENT, getUniqueCrmContactCount } from '../../services/crmSyncService';
 import { auth } from '../../config/firebase';
 import { requestFcmNotificationPermission } from '../../services/fcmPushService';
 import { useLanguage } from '../../context/LanguageContext';
@@ -34,6 +36,7 @@ interface HeaderProps {
   onOpenStorefront: () => void;
   onOpenShareModal: () => void;
   onNavigateToNotifications?: () => void;
+  onNavigateToCrm?: () => void;
   userName?: string | null;
   onLogout?: () => void;
   onOpenSettings?: () => void;
@@ -48,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenStorefront,
   onOpenShareModal,
   onNavigateToNotifications,
+  onNavigateToCrm,
   userName,
   onLogout,
   onOpenSettings,
@@ -62,6 +66,7 @@ export const Header: React.FC<HeaderProps> = ({
   const userMenuRef = useRef<HTMLDivElement>(null);
   const bizMenuRef = useRef<HTMLDivElement>(null);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [crmContactCount, setCrmContactCount] = useState(0);
 
   // Close dropdowns on click outside
   useEffect(() => {
@@ -101,6 +106,35 @@ export const Header: React.FC<HeaderProps> = ({
       setUnreadNotificationsCount(0);
     };
   }, [business?.id, isCreator]);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (!business?.id) {
+      setCrmContactCount(0);
+      return;
+    }
+
+    const refreshCrmCount = () => {
+      getUniqueCrmContactCount(business)
+        .then((count) => {
+          if (isMounted) setCrmContactCount(count);
+        })
+        .catch(() => {});
+    };
+
+    refreshCrmCount();
+    const handleCrmSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ businessId?: string }>).detail;
+      if (!detail?.businessId || detail.businessId === business.id) {
+        refreshCrmCount();
+      }
+    };
+    window.addEventListener(CRM_UPDATED_EVENT, handleCrmSync);
+    return () => {
+      isMounted = false;
+      window.removeEventListener(CRM_UPDATED_EVENT, handleCrmSync);
+    };
+  }, [business?.id, business?.slug]);
 
   const handleCopy = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -325,7 +359,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Live Store URL Quick Copy Bar (Desktop) */}
         {business && storeUrl && (
           <div className="hidden xl:flex items-center gap-2 bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3 py-1.5 text-xs text-[var(--t2)] font-mono hover:border-[var(--g400)] transition">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
             <span className="truncate max-w-[170px] text-[11px] text-[var(--t1)] font-medium select-all">
               {storeUrl.replace(/^https?:\/\//, '')}
             </span>
@@ -405,6 +439,22 @@ export const Header: React.FC<HeaderProps> = ({
 
         {business && (
           <>
+            {/* Quick Customers & CRM Shortcut */}
+            {onNavigateToCrm && (
+              <button
+                type="button"
+                onClick={onNavigateToCrm}
+                title="Open Customers & Unified CRM"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-bold rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] text-[var(--t1)] hover:text-[var(--g700)] transition shadow-xs cursor-pointer touch-target-accessible shrink-0"
+              >
+                <Users className="w-3.5 h-3.5 text-[var(--g600)] shrink-0" />
+                <span className="hidden sm:inline">CRM</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[var(--g100)] text-[var(--g700)] border border-[var(--g200)] text-[10px] font-extrabold tabular-nums">
+                  {crmContactCount}
+                </span>
+              </button>
+            )}
+
             {/* Share & QR Standee Button: compact icon on mobile */}
             <button
               type="button"
@@ -491,6 +541,25 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Quick Actions List */}
               <div className="py-1 space-y-0.5">
+                {onNavigateToCrm && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onNavigateToCrm();
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs text-[var(--t1)] hover:bg-[var(--bg)] rounded-xl font-semibold transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Users className="w-4 h-4 text-[var(--g600)]" />
+                      <span>Customers &amp; CRM</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--g100)] text-[var(--g700)] text-[10px] font-extrabold tabular-nums">
+                      {crmContactCount}
+                    </span>
+                  </button>
+                )}
+
                 {onOpenSettings && (
                   <button
                     type="button"

@@ -41,9 +41,12 @@ import {
 } from '../../services/growthModulesService';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { ModuleQrModal } from '../common/ModuleQrModal';
+import { ModuleActivityLeadsPanel } from './ModuleActivityLeadsPanel';
+import { notifyCrmUpdated } from '../../services/crmSyncService';
 
 interface OffersManagerProps {
   business: BusinessProfile;
+  onOpenCrm?: () => void;
 }
 
 const OFFER_TYPE_META: Record<
@@ -94,8 +97,8 @@ const OFFER_TYPE_META: Record<
   },
 };
 
-export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'offers' | 'redeem'>('offers');
+export const OffersManager: React.FC<OffersManagerProps> = ({ business, onOpenCrm }) => {
+  const [activeSubTab, setActiveSubTab] = useState<'offers' | 'redeem' | 'leads'>('offers');
   const [offers, setOffers] = useState<Offer[]>([]);
   const [issuedPasses, setIssuedPasses] = useState<IssuedOfferPass[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -352,6 +355,7 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
       setIssuedPasses((prev) =>
         prev.map((p) => (p.id === pass.id ? { ...p, status: 'REDEEMED', redeemedAt } : p))
       );
+      notifyCrmUpdated(business.id);
       showToast(`Pass ${pass.passCode} marked as REDEEMED!`);
     } catch (err: any) {
       showToast(err?.message || 'Failed to redeem pass.', 'error');
@@ -367,6 +371,7 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
       await deleteIssuedPass(business.id, passToDelete.id);
       setIssuedPasses((prev) => prev.filter((p) => p.id !== passToDelete.id));
       setPassToDelete(null);
+      notifyCrmUpdated(business.id);
       showToast('Pass record removed.');
     } catch {
       showToast('Failed to remove pass.', 'error');
@@ -467,7 +472,7 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
               <span>Counter Redeem</span>
               {activePassCount > 0 && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums ${
                     activeSubTab === 'redeem'
                       ? 'bg-amber-300 text-slate-950'
                       : 'bg-amber-100 text-amber-900'
@@ -476,6 +481,17 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
                   {activePassCount}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('leads')}
+              className={`px-3 py-1.5 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer ${
+                activeSubTab === 'leads'
+                  ? 'bg-[var(--g600)] text-white shadow-xs'
+                  : 'text-[var(--t2)] hover:text-[var(--t1)]'
+              }`}
+            >
+              Recent Activity &amp; Leads
             </button>
           </div>
 
@@ -908,6 +924,17 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business }) => {
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB 3: CONTEXTUAL MINI-CRM */}
+      {activeSubTab === 'leads' && (
+        <ModuleActivityLeadsPanel
+          business={business}
+          moduleType="offers"
+          issuedPasses={issuedPasses}
+          onRefresh={refreshPasses}
+          onOpenMasterCrm={onOpenCrm}
+        />
       )}
 
       {/* CREATE / EDIT OFFER MODAL */}

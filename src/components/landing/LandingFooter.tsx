@@ -11,7 +11,7 @@ import { StorellyLogo } from '../common/StorellyLogo';
 
 interface LandingFooterProps {
   onOpenMasterAdmin?: () => void;
-  onOpenAuth?: (mode: 'login' | 'signup') => void;
+  onOpenAuth?: (mode: 'login' | 'signup', intent?: string) => void;
 }
 
 export const LandingFooter: React.FC<LandingFooterProps> = ({

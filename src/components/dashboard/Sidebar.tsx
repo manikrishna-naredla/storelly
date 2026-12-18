@@ -37,10 +37,11 @@ import {
   ListOrdered,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
-import { BUSINESS_TYPES, getRelevantModulesForVertical } from "../../services/businessConfig";
-import { subscribeToPendingOrdersCount, getStorefrontUrl, getCustomers } from "../../services/firebaseService";
+import { BUSINESS_TYPES } from "../../services/businessConfig";
+import { subscribeToPendingOrdersCount, getStorefrontUrl } from "../../services/firebaseService";
+import { CRM_UPDATED_EVENT, getUniqueCrmContactCount } from "../../services/crmSyncService";
 import { auth } from "../../config/firebase";
-import { isCreatorProfile, getProfileTypeLabel } from "../../utils/profileHelper";
+import { isCreatorProfile } from "../../utils/profileHelper";
 import { isCreatorModuleEnabled } from "../../utils/creatorModuleManager";
 import { SafeImage } from "../common/SafeImage";
 import { getBusinessLogo } from "../../utils/branding";
@@ -134,14 +135,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   useEffect(() => {
+    let isMounted = true;
     if (!business?.id) {
       setCustomerCount(0);
       return;
     }
-    getCustomers(business.id)
-      .then((list) => setCustomerCount(list.length))
-      .catch(() => {});
-  }, [business?.id]);
+
+    const refreshCount = () => {
+      getUniqueCrmContactCount(business)
+        .then((count) => {
+          if (isMounted) setCustomerCount(count);
+        })
+        .catch(() => {});
+    };
+
+    refreshCount();
+
+    const handleCrmSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ businessId?: string }>).detail;
+      if (!detail?.businessId || detail.businessId === business.id) {
+        refreshCount();
+      }
+    };
+
+    window.addEventListener(CRM_UPDATED_EVENT, handleCrmSync);
+    return () => {
+      isMounted = false;
+      window.removeEventListener(CRM_UPDATED_EVENT, handleCrmSync);
+    };
+  }, [business?.id, business?.slug, activeTab]);
 
   useEffect(() => {
     if (!business?.id || !auth?.currentUser) {
@@ -182,36 +204,88 @@ export const Sidebar: React.FC<SidebarProps> = ({
     : BUSINESS_TYPES.retail;
   const modules = business?.modules;
   const isCreator = isCreatorProfile(business);
-  const relevantModules = new Set(
-    getRelevantModulesForVertical(business?.type || (isCreator ? 'digital_creator' : 'retail'))
-  );
-  
+
+  const isCatalogEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "digital_products")
+    : !modules ||
+      Boolean(
+        modules.products ||
+          modules.menu ||
+          modules.services ||
+          modules.rooms ||
+          modules.vehicles ||
+          modules.digital_products ||
+          modules.digitalProducts ||
+          modules.catalog ||
+          modules.cart_ordering ||
+          modules.table_delivery
+      );
+  const isPortfolioEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "portfolio")
+    : Boolean(modules?.work_portfolio || modules?.portfolio);
+  const isBioLinkEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "universal_links")
+    : modules?.universal_links !== false &&
+      modules?.bio_links !== false &&
+      modules?.biolink !== false;
+  const isBookingsEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "booking_appointments")
+    : Boolean(
+        modules?.booking_appointments ||
+          modules?.stay_booking ||
+          modules?.rental_booking
+      );
+  const isQuotesEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "custom_quotes")
+    : Boolean(modules?.custom_quotes);
+  const isEventsEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "events_tickets")
+    : Boolean(modules?.events_tickets || modules?.events_ticketing);
+  const isAffiliateEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "affiliate_products")
+    : Boolean(modules?.affiliate_products || modules?.recommendations);
+  const isReviewsEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "reviews")
+    : modules?.reviews !== false;
+  const isOrdersEnabled = isCreator
+    ? isCreatorModuleEnabled(business, "digital_products") ||
+      isCreatorModuleEnabled(business, "events_tickets")
+    : !modules ||
+      Boolean(
+        modules.cart_ordering ||
+          modules.table_delivery ||
+          modules.products ||
+          modules.menu ||
+          modules.digital_products ||
+          modules.digitalProducts ||
+          modules.offers
+      );
+
   const navItems: {
     id: DashboardTab;
     label: string;
     icon: React.ElementType;
     badge?: string;
+    prominent?: boolean;
     visible: boolean;
     section: SidebarGroupId;
   }[] = [
     // 1. Overview & CRM
-    { id: "overview", label: t("sidebar.dashboard") || "Dashboard", icon: LayoutDashboard, visible: true, section: "overview_crm" },
-    { id: "customers", label: t("sidebar.customers") || "Customers & CRM", icon: Users, badge: customerCount > 0 ? customerCount.toString() : "CRM", visible: true, section: "overview_crm" },
-    { id: "orders", label: t("sidebar.orders") || "Digital Sales & Orders", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: true, section: "overview_crm" },
-    { id: "bookings", label: t("sidebar.bookings") || "Consultations & Bookings", icon: CalendarCheck, visible: true, section: "overview_crm" },
-    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: true, section: "overview_crm" },
-    { id: "reviews", label: t("sidebar.reviews") || "Reviews Hub", icon: Star, visible: modules?.reviews !== false, section: "overview_crm" },
+    { id: "overview", label: t("sidebar.dashboard") || "Dashboard Overview", icon: LayoutDashboard, visible: true, section: "overview_crm" },
+    { id: "customers", label: t("sidebar.customers") || "Customers & CRM", icon: Users, badge: customerCount.toString(), prominent: true, visible: true, section: "overview_crm" },
 
     // 2. My Public Page
-    { id: "share", label: "Store URL & QR", icon: Share2, badge: "Public", visible: true, section: "my_public_page" },
-    { id: "modules", label: "Sections & Modules", icon: Sliders, visible: true, section: "my_public_page" },
-    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Catalog", icon: Package, visible: true, section: "my_public_page" },
-    { id: "categories", label: t("sidebar.categories") || "Categories", icon: Layers, visible: true, section: "my_public_page" },
-    { id: "rate_card", label: "Rate Card & Menu", icon: ListOrdered, badge: "Price List", visible: modules?.rate_card !== false, section: "my_public_page" },
-    { id: "portfolio", label: "Portfolio", icon: Briefcase, badge: "Live", visible: isCreator ? isCreatorModuleEnabled(business, 'portfolio') : true, section: "my_public_page" },
-    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: true, section: "my_public_page" },
-    { id: "events", label: "Events & Workshops", icon: Ticket, visible: true, section: "my_public_page" },
-    { id: "recommendations", label: "Recommendations", icon: Tag, visible: true, section: "my_public_page" },
+    { id: "share", label: "Store URL & QR", icon: Share2, badge: "Live", visible: modules?.digital_card !== false, section: "my_public_page" },
+    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: isBioLinkEnabled, section: "my_public_page" },
+    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Catalog", icon: Package, visible: isCatalogEnabled, section: "my_public_page" },
+    { id: "categories", label: t("sidebar.categories") || "Categories", icon: Layers, visible: isCatalogEnabled, section: "my_public_page" },
+    { id: "rate_card", label: "Rate Card & Menu", icon: ListOrdered, visible: modules?.rate_card !== false, section: "my_public_page" },
+    { id: "portfolio", label: "Portfolio", icon: Briefcase, visible: isPortfolioEnabled, section: "my_public_page" },
+    { id: "bookings", label: t("sidebar.bookings") || "Consultations & Bookings", icon: CalendarCheck, visible: isBookingsEnabled, section: "my_public_page" },
+    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isQuotesEnabled, section: "my_public_page" },
+    { id: "events", label: "Events & Workshops", icon: Ticket, visible: isEventsEnabled, section: "my_public_page" },
+    { id: "recommendations", label: "Affiliate & Gear", icon: Tag, visible: isAffiliateEnabled, section: "my_public_page" },
+    { id: "reviews", label: t("sidebar.reviews") || "Reviews Hub", icon: Star, visible: isReviewsEnabled, section: "my_public_page" },
 
     // 3. Growth & QR Tools
     { id: "offers", label: t("sidebar.offers") || "Offers & Passes", icon: Tag, badge: "QR", visible: modules?.offers !== false, section: "growth_qr" },
@@ -223,9 +297,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: modules?.custom_forms !== false, section: "growth_qr" },
 
     // 4. Orders & Settings
-    { id: "analytics", label: t("sidebar.analytics") || "Traffic & Sales", icon: BarChart3, visible: true, section: "orders_settings" },
+    { id: "orders", label: t("sidebar.orders") || "Orders & Sales", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: isOrdersEnabled, section: "orders_settings" },
+    { id: "analytics", label: t("sidebar.analytics") || "Traffic & Sales", icon: BarChart3, visible: modules?.analytics !== false, section: "orders_settings" },
     { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: true, section: "orders_settings" },
-    { id: "notifications", label: t("sidebar.notifications") || "Activity", icon: Bell, visible: true, section: "orders_settings" },
+    { id: "notifications", label: t("sidebar.notifications") || "Activity Alerts", icon: Bell, visible: true, section: "orders_settings" },
     { id: "settings", label: t("sidebar.settings") || "Settings & Profile", icon: Settings, visible: true, section: "orders_settings" },
   ];
 
@@ -250,25 +325,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: "overview_crm",
       title: "Overview & CRM",
       items: navItems.filter((item) => item.visible && item.section === "overview_crm"),
-      statusPill: customerCount > 0 ? `${customerCount} contacts` : "Active",
+      statusPill: `${customerCount} contacts`,
     },
     {
       id: "my_public_page",
       title: "My Public Page",
       items: navItems.filter((item) => item.visible && item.section === "my_public_page"),
-      statusPill: "Store",
+      statusPill: `${navItems.filter((item) => item.visible && item.section === "my_public_page").length} active`,
     },
     {
       id: "growth_qr",
       title: "Growth & QR Tools",
       items: navItems.filter((item) => item.visible && item.section === "growth_qr"),
-      statusPill: "Live",
+      statusPill: `${navItems.filter((item) => item.visible && item.section === "growth_qr").length} tools`,
     },
     {
       id: "orders_settings",
       title: "Orders & Settings",
       items: navItems.filter((item) => item.visible && item.section === "orders_settings"),
-      statusPill: "Setup",
+      statusPill: pendingOrdersCount > 0 ? `${pendingOrdersCount} pending` : "Setup",
     },
   ];
 
@@ -458,34 +533,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               type="button"
                               onMouseEnter={() => prefetchTabChunk(item.id)}
                               onFocus={() => prefetchTabChunk(item.id)}
-                              onClick={() => {
-                                setActiveTab(item.id);
-                                onClose();
-                              }}
-                              className={`w-full touch-target-accessible min-h-[40px] flex items-center justify-between px-2.5 py-1.5 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
-                                isActive
-                                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold shadow-[var(--shadow-xs)]"
-                                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)]"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div
-                                  className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 transition-colors ${
-                                    isActive
-                                      ? "bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]"
-                                      : "bg-[var(--bg)] text-[var(--t3)]"
-                                  }`}
-                                >
-                                  <Icon className="w-3.5 h-3.5" />
+                                onClick={() => {
+                                  setActiveTab(item.id);
+                                  onClose();
+                                }}
+                                className={`w-full touch-target-accessible min-h-[42px] flex items-center justify-between px-2.5 py-1.5 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
+                                  isActive
+                                    ? "bg-[var(--g100)] text-[var(--g700)] font-bold shadow-[var(--shadow-xs)] border border-[var(--g200)]"
+                                    : item.prominent
+                                    ? "bg-[var(--bg)] text-[var(--t1)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border border-[var(--border)] font-bold"
+                                    : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div
+                                    className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 transition-colors ${
+                                      isActive
+                                        ? "bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]"
+                                        : item.prominent
+                                        ? "bg-[var(--g100)] text-[var(--g700)]"
+                                        : "bg-[var(--bg)] text-[var(--t3)]"
+                                    }`}
+                                  >
+                                    <Icon className="w-3.5 h-3.5" />
+                                  </div>
+                                  <span className="truncate">{item.label}</span>
                                 </div>
-                                <span className="truncate">{item.label}</span>
-                              </div>
-                              {item.badge && (
-                                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-[var(--r4)] bg-[var(--g100)] text-[var(--g700)] shrink-0 ml-1">
-                                  {item.badge}
-                                </span>
-                              )}
-                            </button>
+                                {item.badge !== undefined && (
+                                  <span
+                                    className={`text-[10px] font-extrabold tabular-nums px-2 py-0.5 rounded-[var(--r6)] shrink-0 ml-1 ${
+                                      isActive
+                                        ? "bg-[var(--g600)] text-white"
+                                        : item.prominent
+                                        ? "bg-[var(--g100)] text-[var(--g700)] border border-[var(--g200)]"
+                                        : "bg-[var(--g100)] text-[var(--g700)]"
+                                    }`}
+                                  >
+                                    {item.badge}
+                                  </span>
+                                )}
+                              </button>
                           );
                         })}
                       </div>
@@ -514,9 +601,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               setActiveTab("modules");
               onClose();
             }}
-            className="w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 bg-[var(--card)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] text-xs font-bold transition shadow-[var(--shadow-xs)] cursor-pointer"
+            className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-[var(--r8)] text-xs font-bold transition shadow-[var(--shadow-xs)] cursor-pointer border ${
+              activeTab === "modules"
+                ? "bg-[var(--g600)] text-white border-[var(--g600)]"
+                : "bg-[var(--card)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border-[var(--border)] text-[var(--t1)]"
+            }`}
           >
-            <Sliders className="w-3.5 h-3.5 text-[var(--g600)]" />
+            <Sliders className={`w-3.5 h-3.5 ${activeTab === "modules" ? "text-white" : "text-[var(--g600)]"}`} />
             <span>+ Manage Modules</span>
           </button>
 

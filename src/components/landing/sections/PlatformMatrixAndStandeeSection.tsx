@@ -26,6 +26,7 @@ interface MatrixItem {
   title: string;
   detail: string;
   moduleKey: InteractiveModuleKey;
+  intent: string;
 }
 
 interface GrowthVerticalSlide {
@@ -37,6 +38,7 @@ interface GrowthVerticalSlide {
   highlights: string;
   image: string;
   moduleKey: InteractiveModuleKey;
+  intent: string;
 }
 
 /**
@@ -53,6 +55,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     highlights: 'One standee opens Offers, Stamp Card, VIP WhatsApp Group & Reviews in 1 scan.',
     image: growthCounterHubImg,
     moduleKey: 'growth',
+    intent: 'counter_hub',
   },
   {
     id: 'stamp-card',
@@ -63,6 +66,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     highlights: 'Anti-cheat in-shop check, cooldown lock, RWD-482 reward unlock & auto counter reset.',
     image: growthStampCardImg,
     moduleKey: 'stamp',
+    intent: 'stamp_card',
   },
   {
     id: 'offers-pass',
@@ -73,6 +77,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     highlights: 'Flat ₹ OFF, % Off, BOGO, Free Gift Slabs & single-use billing counter verification.',
     image: growthOffersPassImg,
     moduleKey: 'growth',
+    intent: 'offers',
   },
   {
     id: 'reel-search',
@@ -83,6 +88,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     highlights: 'Followers type #12 on your PageBee.in page to jump straight to any product or PDF.',
     image: growthReelSearchImg,
     moduleKey: 'affiliate',
+    intent: 'affiliate',
   },
   {
     id: 'vip-leads',
@@ -93,6 +99,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     highlights: 'Auto-capture verified 10-digit WhatsApp buyers across passes, stamps & opt-ins.',
     image: growthVipLeadsImg,
     moduleKey: 'growth',
+    intent: 'vip_club',
   },
   {
     id: 'voice-reviews',
@@ -103,6 +110,7 @@ const STEP3_GROWTH_SLIDES: GrowthVerticalSlide[] = [
     highlights: 'Collect 15s browser voice notes and embed on Shopify, WordPress or any website.',
     image: growthVoiceReviewsImg,
     moduleKey: 'growth',
+    intent: 'reviews',
   },
 ];
 
@@ -111,46 +119,55 @@ const CREATOR_STUDIO_MODULES: MatrixItem[] = [
     title: 'Bio Link Hub & Direct vCard',
     detail: 'Social icons, bento link tiles, and 1-tap Save Contact.',
     moduleKey: 'biolink',
+    intent: 'bio',
   },
   {
     title: 'Work Portfolio & Case Studies',
     detail: 'Visual gallery cards with project breakdown modals.',
     moduleKey: 'portfolio',
+    intent: 'portfolio',
   },
   {
     title: 'Digital Products & Sales',
     detail: 'Instant PDF, LUT, and preset unlocks via direct UPI.',
     moduleKey: 'digital',
+    intent: 'digital_products',
   },
   {
     title: 'Affiliate Product Grid',
     detail: '2-column curated gear and outfit picks with click tracking.',
     moduleKey: 'affiliate',
+    intent: 'affiliate',
   },
   {
     title: '1:1 Consultations & Custom Quotes',
     detail: 'Live time slots, brief capture, and upfront UPI checkout.',
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     title: 'Events & Seating Chart',
     detail: 'Ticket tiers, interactive seating preview, and QR passes.',
     moduleKey: 'events',
+    intent: 'events',
   },
   {
     title: 'Reel Code (#12) Instant Search',
     detail: 'Followers type #12 to jump straight to any featured item.',
     moduleKey: 'affiliate',
+    intent: 'reel_finder',
   },
   {
     title: 'Voice/Video Reviews & Embed Widget',
     detail: 'Collect 15-second browser voice notes and embed anywhere.',
     moduleKey: 'growth',
+    intent: 'reviews',
   },
   {
     title: '1-Scan Hub, Offers & Loyalty Stamps',
     detail: 'Shareable counter hub, VIP lead capture & digital passes.',
     moduleKey: 'stamp',
+    intent: 'stamp_card',
   },
 ];
 
@@ -159,66 +176,78 @@ const VENDOR_OS_MODULES: MatrixItem[] = [
     title: '17 Auto-Tailored Store Verticals',
     detail: 'Retail, Grocery, Cafe, Bakery, Salon, Clinic, Hotel, Rentals & more.',
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     title: 'WhatsApp Catalog & Live Cart Drawer',
     detail: 'Structured itemized WhatsApp orders with 0% commission.',
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     title: 'Categories, Variants & Stock Status',
     detail: 'Sizes, kg/g weights, add-ons, and instant price updates.',
     moduleKey: 'vendor',
+    intent: 'storefront',
   },
   {
     title: 'Appointments, Rentals & Stays Booking',
     detail: 'Accept salon slots, clinic visits, villas, or vehicle rentals.',
     moduleKey: 'bookings',
+    intent: 'bookings',
   },
   {
     title: '1-Scan Smart Counter Hub (/{slug}/hub)',
     detail: 'One counter QR for Offers, Stamps, WhatsApp Group & Reviews.',
     moduleKey: 'growth',
+    intent: 'counter_hub',
   },
   {
     title: 'Digital Stamp Card & GPS Anti-Cheat',
     detail: 'Cooldown + shop radius lock with RWD-482 counter redemption.',
     moduleKey: 'stamp',
+    intent: 'stamp_card',
   },
   {
     title: '2-Column Offers Grid & Digital Gift Pass',
     detail: '6 offer types with unique single-use MAHA-409 pass verifier.',
     moduleKey: 'growth',
+    intent: 'offers',
   },
   {
     title: 'VIP Offer Club & Leads CSV Export',
     detail: 'Capture customer WhatsApp leads and export anytime.',
     moduleKey: 'growth',
+    intent: 'vip_club',
   },
   {
     title: 'Voice/Video Reviews & /widget.js Embed',
     detail: 'Collect voice reviews and embed Grid, Carousel, or Trust Badge.',
     moduleKey: 'growth',
+    intent: 'reviews',
   },
   {
     title: 'QR Share Cards & A4 Counter Posters',
     detail: 'Print-ready counter standees and shareable visiting cards.',
     moduleKey: 'growth',
+    intent: 'counter_hub',
   },
   {
     title: 'Orders CRM & Shipping Labels',
     detail: 'Track statuses, customer history, and packing slips.',
     moduleKey: 'vendor',
+    intent: 'customers',
   },
   {
     title: 'Multi-Business Workspace & SEO',
     detail: 'Run multiple outlets, analytics, and custom domains in one login.',
     moduleKey: 'biolink',
+    intent: 'bio',
   },
 ];
 
 interface PlatformMatrixAndStandeeSectionProps {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
   onSelectModule?: (mod: InteractiveModuleKey) => void;
 }
 
@@ -239,11 +268,9 @@ export const PlatformMatrixAndStandeeSection: React.FC<
       ? [...filteredGrowth, ...filteredGrowth, ...filteredGrowth, ...filteredGrowth]
       : [...filteredGrowth, ...filteredGrowth];
 
-  const handleInspectModule = (mod: InteractiveModuleKey) => {
+  const handleLaunchIntent = (mod: InteractiveModuleKey, intent: string) => {
     if (onSelectModule) onSelectModule(mod);
-    document
-      .getElementById('interactive-modules')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    onOpenAuth('signup', intent);
   };
 
   return (
@@ -364,7 +391,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
               <button
                 key={`${card.id}-${idx}`}
                 type="button"
-                onClick={() => handleInspectModule(card.moduleKey)}
+                onClick={() => handleLaunchIntent(card.moduleKey, card.intent)}
                 className="group relative aspect-[9/16] w-[225px] sm:w-[250px] rounded-[24px] overflow-hidden shadow-lg shadow-slate-900/10 border border-[#DCE8DF] bg-[#0F172A] shrink-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#14532D]"
               >
                 <img
@@ -413,7 +440,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
             </p>
             <button
               type="button"
-              onClick={() => onOpenAuth('signup')}
+              onClick={() => onOpenAuth('signup', 'offers')}
               className="text-xs font-extrabold text-[#14532D] hover:text-[#166534] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Activate All Modules Free</span>
@@ -473,7 +500,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                       <button
                         key={item.title}
                         type="button"
-                        onClick={() => handleInspectModule(item.moduleKey)}
+                        onClick={() => handleLaunchIntent(item.moduleKey, item.intent)}
                         className="text-left p-3.5 rounded-2xl bg-[#F6FAF7] hover:bg-[#EDF7F0] border border-[#E2ECE5] transition-colors cursor-pointer group"
                       >
                         <div className="flex items-start gap-2">
@@ -498,7 +525,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                   </span>
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('signup')}
+                    onClick={() => onOpenAuth('signup', 'bio')}
                     className="text-xs font-extrabold text-[#14532D] hover:text-[#166534] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <span>Start Creator Studio</span>
@@ -534,7 +561,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                       <button
                         key={item.title}
                         type="button"
-                        onClick={() => handleInspectModule(item.moduleKey)}
+                        onClick={() => handleLaunchIntent(item.moduleKey, item.intent)}
                         className="text-left p-3.5 rounded-2xl bg-[#F6FAF7] hover:bg-[#EDF7F0] border border-[#E2ECE5] transition-colors cursor-pointer group"
                       >
                         <div className="flex items-start gap-2">
@@ -559,7 +586,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                   </span>
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('signup')}
+                    onClick={() => onOpenAuth('signup', 'storefront')}
                     className="text-xs font-extrabold text-[#14532D] hover:text-[#166534] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <span>Start Vendor OS</span>
@@ -648,7 +675,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
                 <div className="flex flex-wrap items-center gap-4 pt-1">
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('signup')}
+                    onClick={() => onOpenAuth('signup', 'counter_hub')}
                     className="min-h-[48px] px-6 py-3 rounded-full bg-[#14532D] hover:bg-[#166534] text-white font-['Outfit',sans-serif] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
                   >
                     <span>Generate Your Store &amp; QR Free</span>

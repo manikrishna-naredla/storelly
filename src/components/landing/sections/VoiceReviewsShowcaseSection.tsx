@@ -80,7 +80,7 @@ const TEXT_REVIEWS = [
 ];
 
 interface VoiceReviewsShowcaseSectionProps {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
 }
 
 export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionProps> = ({
@@ -197,7 +197,7 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
 
           <button
             type="button"
-            onClick={() => onOpenAuth('signup')}
+            onClick={() => onOpenAuth('signup', 'reviews')}
             className="min-h-[46px] px-6 py-3 rounded-full bg-[#14532D] hover:bg-[#166534] text-white text-sm font-bold inline-flex items-center gap-2 self-start lg:self-auto cursor-pointer transition-colors"
           >
             <span>Collect Voice Reviews Free</span>

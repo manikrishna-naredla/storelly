@@ -39,6 +39,7 @@ import {
   setCreatorModuleState,
 } from '../../utils/creatorModuleManager';
 import {
+  PageModeSelector,
   PublicSectionsVisibilityPanel,
   StandaloneToolsTogglePanel,
 } from './ModuleManager';
@@ -299,6 +300,12 @@ export const CreatorModulesManager: React.FC<Props> = ({
           <span>{errorMessage}</span>
         </div>
       )}
+
+      {/* Page Rendering Mode & Unified Section Order */}
+      <PageModeSelector
+        business={business}
+        onBusinessUpdated={onBusinessUpdated}
+      />
 
       {/* Public Page Section Visibility Controls */}
       <PublicSectionsVisibilityPanel

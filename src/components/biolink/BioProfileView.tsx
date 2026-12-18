@@ -4,28 +4,39 @@ import {
   BusinessProfile,
   BioLink,
   CatalogItem,
+  Category,
   AffiliateProductItem,
   Offer,
+  MembershipPlan,
+  RateCardItem,
 } from '../../types';
 import {
   getBioLinks,
   getCatalogItems,
+  getCategories,
   getAffiliateProducts,
   getOffers,
   getBioLinkUrl,
+  getStorefrontUrl,
   getDigitalStoreUrl,
   getPortfolioUrl,
+  getProductDeepUrl,
+  getCategoryDeepUrl,
+  getModuleDeepUrl,
+  getGrowthModuleUrl,
   recordBioLinkClick,
   recordBioLinkView,
   recordAnalyticsEvent,
 } from '../../services/firebaseService';
+import { listMembershipPlans, listRateCardItems } from '../../services/standaloneModulesService';
+import { resolveProductPricing } from '../../utils/pricingHelper';
 import { ReelCodeSearchBar } from '../storefront/ReelCodeSearchBar';
 import { OffersPassGrid } from '../storefront/OffersPassGrid';
 import { VipOfferClubCard } from '../storefront/VipOfferClubCard';
 import { AffiliateProductsShowcase } from '../storefront/AffiliateProductsShowcase';
 import { getSocialLinkValue } from '../../utils/profileHelper';
 import { getWhatsAppCleanNumber } from '../../utils/phoneHelper';
-import { isSectionVisible } from '../../utils/sectionVisibility';
+import { detectSingleFocusModule, isSectionVisible } from '../../utils/sectionVisibility';
 import {
   ExternalLink,
   Share2,
@@ -40,6 +51,10 @@ import {
   Briefcase,
   ShieldCheck,
   CheckCircle2,
+  FileText,
+  CalendarCheck,
+  ListOrdered,
+  Ticket,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import {
@@ -60,8 +75,11 @@ interface Props {
 export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard }) => {
   const [links, setLinks] = useState<BioLink[]>([]);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [membershipPlans, setMembershipPlans] = useState<MembershipPlan[]>([]);
+  const [rateCardItems, setRateCardItems] = useState<RateCardItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -71,6 +89,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const businessName = business?.name || 'Creator';
   const businessSlug = business?.slug || '';
   const businessTagline = business?.tagline || '';
+  const currencySymbol = business?.currencySymbol || '₹';
   const rawTheme = business?.bioTheme || {};
   const primaryThemeColor = resolveThemePrimaryColor(business);
 
@@ -83,6 +102,11 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       : (rawTheme?.backgroundColor && rawTheme.backgroundColor.trim() !== '')
       ? rawTheme.backgroundColor
       : rawTheme?.background || preset?.backgroundGradient || preset?.backgroundColor || DEFAULT_BIO_THEME.backgroundColor;
+
+  const explicitShowOffers = rawTheme?.showOffersCard ?? business?.showOffersOnBio;
+  const showOffersCard = explicitShowOffers === true;
+  const hideOffersCard = explicitShowOffers === false;
+  const showServicesCard = rawTheme?.showServicesCard === true || business?.showServicesOnBio === true;
 
   const theme = {
     themePreset: presetKey,
@@ -106,6 +130,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
     showStoreLink: rawTheme?.showStoreLink === true || (business as any)?.showStoreOnBio === true,
     showPortfolioLink: rawTheme?.showPortfolioLink === true || (business as any)?.showPortfolioOnBio === true,
     showOfficialLinksBadge: rawTheme?.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
+    showOffersCard,
+    hideOffersCard,
+    showServicesCard,
     primaryColor: primaryThemeColor,
   };
 
@@ -128,20 +155,40 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
     })
       .then((url) => setQrDataUrl(url))
       .catch(() => {});
-  }, [businessId, canonicalBioUrl]);
+  }, [businessId, canonicalBioUrl, theme.showStoreLink, theme.showOffersCard, theme.showServicesCard]);
 
   const loadData = async () => {
     if (!businessId) return;
     try {
-      const needCatalog = isSectionVisible(business, 'showCatalog') || isSectionVisible(business, 'showDigitalProducts');
+      const needCatalog =
+        isSectionVisible(business, 'showCatalog') ||
+        isSectionVisible(business, 'showDigitalProducts') ||
+        theme.showStoreLink ||
+        theme.showServicesCard;
+      const needCategories = theme.showStoreLink;
       const needAffiliate = isSectionVisible(business, 'showAffiliate');
-      const needOffers = isSectionVisible(business, 'showOffers') && business.modules?.offers !== false;
+      const needOffers =
+        (isSectionVisible(business, 'showOffers') && business.modules?.offers !== false) ||
+        theme.showOffersCard;
+      const needMembershipPlans = theme.showOffersCard && business.modules?.membership_passes !== false;
+      const needRateCard = theme.showServicesCard && business.modules?.rate_card !== false;
 
-      const [linksData, catalogData, affiliateData, offersData] = await Promise.all([
+      const [
+        linksData,
+        catalogData,
+        categoriesData,
+        affiliateData,
+        offersData,
+        membershipPlansData,
+        rateCardData,
+      ] = await Promise.all([
         getBioLinks(businessId).catch(() => []),
         needCatalog ? getCatalogItems(businessId, true).catch(() => []) : Promise.resolve([]),
+        needCategories ? getCategories(businessId).catch(() => []) : Promise.resolve([]),
         needAffiliate ? getAffiliateProducts(businessId).catch(() => []) : Promise.resolve([]),
         needOffers ? getOffers(businessId).catch(() => []) : Promise.resolve([]),
+        needMembershipPlans ? listMembershipPlans(businessId, true).catch(() => []) : Promise.resolve([]),
+        needRateCard ? listRateCardItems(businessId, true).catch(() => []) : Promise.resolve([]),
       ]);
 
       const rawActiveLinks = ((linksData as BioLink[]) || [])
@@ -164,10 +211,13 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
       setLinks(activeLinks);
       setCatalogItems((catalogData as CatalogItem[]) || []);
+      setCategories((categoriesData as Category[]) || []);
       setAffiliateProducts(
         ((affiliateData as AffiliateProductItem[]) || []).filter((a) => a.status !== 'archived')
       );
       setOffers(((offersData as Offer[]) || []).filter((o) => o.isActive !== false));
+      setMembershipPlans(((membershipPlansData as MembershipPlan[]) || []).filter((p) => p.isActive !== false));
+      setRateCardItems(((rateCardData as RateCardItem[]) || []).filter((r) => r.isAvailable !== false));
     } catch (err) {
       console.error('Error loading biolinks:', err);
     } finally {
@@ -356,11 +406,18 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       business.modules?.digital_products ||
       business.modules?.digitalProducts ||
       business.modules?.products ||
-      business.modules?.catalog
+      business.modules?.catalog ||
+      business.modules?.menu ||
+      business.modules?.services ||
+      catalogItems.length > 0
     );
   const hasPortfolioModule =
     secPortfolio &&
     Boolean(business.modules?.work_portfolio || business.modules?.portfolio);
+
+  const singleFocusModule =
+    business.pageMode === 'single_focus' ? detectSingleFocusModule(business) : null;
+  const isSingleFocusBio = singleFocusModule?.targetView === 'bio';
 
   const visibleSearchCatalogItems = catalogItems.filter((item) => {
     const isDigitalItem =
@@ -371,8 +428,36 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
     return secCatalog;
   });
 
-  const storeHref = getDigitalStoreUrl(business.slug);
-  const portfolioHref = getPortfolioUrl(business.slug);
+  const activeStorePreviewItems = catalogItems
+    .filter((item) => item.isAvailable !== false)
+    .slice(0, 3);
+  const activeCollectionsPreview = categories
+    .filter((cat) => cat.isActive !== false && !cat.isArchived)
+    .slice(0, 4);
+
+  const digitalPdfItems = catalogItems.filter(
+    (item) =>
+      item.isAvailable !== false &&
+      (item.productType === 'digital_file' ||
+        item.type === 'course' ||
+        (item.productType !== 'physical' &&
+          Boolean(item.digitalFileUrl && item.digitalFileUrl.trim().length > 0)))
+  );
+  const consultationItems = catalogItems.filter(
+    (item) =>
+      item.isAvailable !== false &&
+      (item.type === 'consultation' || item.type === 'appointment' || item.type === 'booking')
+  );
+  const hasDigitalCard =
+    digitalPdfItems.length > 0 ||
+    Boolean(business.modules?.digital_products || business.modules?.digitalProducts);
+  const hasRateCard = rateCardItems.length > 0 || business.modules?.rate_card === true;
+  const hasBookingSlot =
+    consultationItems.length > 0 || Boolean(business.modules?.booking_appointments);
+
+  const storeHref = getStorefrontUrl(business);
+  const digitalStoreHref = getDigitalStoreUrl(business);
+  const portfolioHref = getPortfolioUrl(business);
 
   return (
     <div
@@ -746,52 +831,175 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
         )}
 
-        {/* ENABLED MODULES SHOWCASE (Portfolio / Digital Store) */}
-        {((hasPortfolioModule && theme.showPortfolioLink) || (hasStoreModule && theme.showStoreLink)) && (
-          <div className="w-full mt-6 xs:mt-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {hasPortfolioModule && theme.showPortfolioLink && (
+        {/* PORTFOLIO QUICK CARD */}
+        {hasPortfolioModule && theme.showPortfolioLink && (
+          <div className="w-full mt-6 xs:mt-7">
+            <a
+              href={portfolioHref}
+              onClick={() => trackSocialClick('portfolio', 'Curated Portfolio')}
+              className="group p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md transition-all duration-300 flex items-center justify-between shadow-lg text-left"
+              style={{ color: theme.textColor }}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#14532D]/30 text-emerald-200 border border-[#14532D]/40 flex items-center justify-center shrink-0">
+                  <Briefcase className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Selected Works</div>
+                  <div className="text-sm sm:text-base font-extrabold truncate">Curated Portfolio</div>
+                  <div className="text-xs opacity-70 truncate mt-0.5">Explore case studies &amp; projects</div>
+                </div>
+              </div>
+              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0 ml-2 group-hover:translate-x-1 transition-transform">
+                <ChevronRight className="w-4 h-4" />
+              </div>
+            </a>
+          </div>
+        )}
+
+        {/* AUTO-CONNECTED PRODUCT STORE & COLLECTIONS PREVIEW CARD */}
+        {theme.showStoreLink && (hasStoreModule || activeStorePreviewItems.length > 0 || activeCollectionsPreview.length > 0) && (
+          <div className="w-full mt-6 rounded-3xl border border-white/20 bg-white/95 text-slate-900 shadow-xl p-4 sm:p-5 text-left space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <Store className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                    Official Storefront
+                  </div>
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 truncate">
+                    {businessName} Catalog &amp; Collections
+                  </h3>
+                </div>
+              </div>
               <a
-                href={portfolioHref}
-                onClick={() => trackSocialClick('portfolio', 'Curated Portfolio')}
-                className="group p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md transition-all duration-300 flex items-center justify-between shadow-lg text-left"
-                style={{ color: theme.textColor }}
+                href={storeHref}
+                onClick={() => trackSocialClick('store_card', 'Visit Store')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#14532D] hover:bg-emerald-900 text-white text-xs font-extrabold transition shrink-0 shadow-xs"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#14532D]/30 text-emerald-200 border border-[#14532D]/40 flex items-center justify-center shrink-0">
-                    <Briefcase className="w-5 h-5 sm:w-6 sm:h-6" />
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Open Store</span>
+              </a>
+            </div>
+
+            {activeCollectionsPreview.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeCollectionsPreview.map((cat) => (
+                  <a
+                    key={cat.id}
+                    href={getCategoryDeepUrl(business, cat.slug || cat.id)}
+                    onClick={() => trackSocialClick('store_collection', cat.name)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 text-[11px] font-bold transition"
+                  >
+                    <span>{cat.name}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {activeStorePreviewItems.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {activeStorePreviewItems.map((item) => {
+                  const pricing = resolveProductPricing(item);
+                  return (
+                    <a
+                      key={item.id}
+                      href={getProductDeepUrl(business, item.id)}
+                      onClick={() => trackSocialClick('store_item_preview', item.name)}
+                      className="group rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-300 p-2.5 flex sm:flex-col items-center sm:items-stretch gap-3 sm:gap-2 transition shadow-2xs"
+                    >
+                      <div className="w-14 h-14 sm:w-full sm:h-24 rounded-xl overflow-hidden bg-slate-200 shrink-0">
+                        <SafeImage
+                          src={item.image || item.images?.[0]}
+                          alt={item.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 flex flex-col justify-between">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">
+                          {item.name}
+                        </div>
+                        <div className="text-xs font-black text-emerald-700 mt-0.5">
+                          {pricing.isFree ? 'Free' : `${currencySymbol}${pricing.sellingPrice}`}
+                        </div>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* AUTO-CONNECTED DIGITAL PDFs / RATE CARD / BOOKING SLOT HUB */}
+        {theme.showServicesCard && (hasDigitalCard || hasRateCard || hasBookingSlot) && (
+          <div className="w-full mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+            {hasDigitalCard && (
+              <a
+                href={digitalStoreHref}
+                onClick={() => trackSocialClick('digital_pdfs', 'Digital PDFs & Downloads')}
+                className="group p-4 rounded-2xl border border-white/20 bg-white/95 hover:bg-white text-slate-900 shadow-lg transition flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Selected Works</div>
-                    <div className="text-sm sm:text-base font-extrabold truncate">Curated Portfolio</div>
-                    <div className="text-xs opacity-70 truncate mt-0.5">Explore case studies & projects</div>
+                    <div className="text-xs font-black text-slate-900 truncate">Digital PDFs</div>
+                    <div className="text-[11px] text-slate-500 font-semibold truncate">
+                      {digitalPdfItems.length > 0
+                        ? `${digitalPdfItems.length} instant download${digitalPdfItems.length > 1 ? 's' : ''}`
+                        : 'Guides & templates'}
+                    </div>
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0 ml-2 group-hover:translate-x-1 transition-transform">
-                  <ChevronRight className="w-4 h-4" />
-                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
               </a>
             )}
 
-            {hasStoreModule && theme.showStoreLink && (
+            {hasRateCard && (
               <a
-                href={storeHref}
-                onClick={() => trackSocialClick('digital_store', 'Digital Store')}
-                className="group p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/20 bg-white/10 hover:bg-white/20 backdrop-blur-md transition-all duration-300 flex items-center justify-between shadow-lg text-left"
-                style={{ color: theme.textColor }}
+                href={getGrowthModuleUrl(business, '/menu')}
+                onClick={() => trackSocialClick('rate_card', 'Digital Rate Card')}
+                className="group p-4 rounded-2xl border border-white/20 bg-white/95 hover:bg-white text-slate-900 shadow-lg transition flex items-center justify-between gap-2.5"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 flex items-center justify-center shrink-0">
-                    <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6" />
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                    <ListOrdered className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Digital Store</div>
-                    <div className="text-sm sm:text-base font-extrabold truncate">Downloads & Products</div>
-                    <div className="text-xs opacity-70 truncate mt-0.5">Instant downloads & resources</div>
+                    <div className="text-xs font-black text-slate-900 truncate">Rate Card &amp; Menu</div>
+                    <div className="text-[11px] text-slate-500 font-semibold truncate">
+                      {rateCardItems.length > 0
+                        ? `From ${currencySymbol}${Math.min(...rateCardItems.map((r) => r.price || 0))}`
+                        : 'View pricing & packages'}
+                    </div>
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0 ml-2 group-hover:translate-x-1 transition-transform">
-                  <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </a>
+            )}
+
+            {hasBookingSlot && (
+              <a
+                href={getModuleDeepUrl(business, 'consultations')}
+                onClick={() => trackSocialClick('booking_slot', '1:1 Booking Slot')}
+                className="group p-4 rounded-2xl border border-white/20 bg-white/95 hover:bg-white text-slate-900 shadow-lg transition flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                    <CalendarCheck className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 truncate">1:1 Booking Slot</div>
+                    <div className="text-[11px] text-slate-500 font-semibold truncate">
+                      {consultationItems[0]?.name || 'Reserve a time slot'}
+                    </div>
+                  </div>
                 </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
               </a>
             )}
           </div>
@@ -933,21 +1141,87 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
         )}
 
-        {/* ACTIVE OFFERS & DIGITAL PASSES (gated by showOffers & offers module) */}
-        {secOffers && business.modules?.offers !== false && offers.length > 0 && (
-          <div className="w-full mt-8 p-4 sm:p-5 rounded-3xl bg-white/95 text-slate-900 shadow-lg text-left">
+        {/* ACTIVE OFFERS & MEMBERSHIP PASSES (auto-connected toggle or section visibility) */}
+        {((secOffers && !theme.hideOffersCard) || theme.showOffersCard) &&
+          business.modules?.offers !== false &&
+          offers.length > 0 && (
+          <div className="w-full mt-8 p-4 sm:p-5 rounded-3xl bg-white/95 text-slate-900 shadow-lg text-left space-y-3">
+            {theme.showOffersCard && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
+                  Active Offers &amp; Gift Passes
+                </span>
+                <a
+                  href={getGrowthModuleUrl(business, '/offers')}
+                  className="text-xs font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                >
+                  <span>View All</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            )}
             <OffersPassGrid business={business} offers={offers} />
           </div>
         )}
 
+        {/* MEMBERSHIP PASSES AUTO-EMBED CARD */}
+        {theme.showOffersCard &&
+          business.modules?.membership_passes !== false &&
+          membershipPlans.length > 0 && (
+          <div className="w-full mt-5 p-4 sm:p-5 rounded-3xl bg-white/95 text-slate-900 shadow-lg text-left space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                  <Ticket className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-700">
+                    Membership Passes
+                  </div>
+                  <div className="text-sm font-black text-slate-900">Member Benefits &amp; Packs</div>
+                </div>
+              </div>
+              <a
+                href={getGrowthModuleUrl(business, '/passes')}
+                onClick={() => trackSocialClick('membership_passes', 'Membership Passes')}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold hover:bg-slate-800 transition shrink-0"
+              >
+                <span>Explore Passes</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {membershipPlans.slice(0, 2).map((plan) => (
+                <a
+                  key={plan.id}
+                  href={getGrowthModuleUrl(business, '/passes')}
+                  className="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-amber-300 transition flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-slate-900 truncate">{plan.title}</div>
+                    <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
+                      {plan.totalVisits > 0 ? `${plan.totalVisits} visits` : 'Unlimited'} ·{' '}
+                      {plan.validityDays > 0 ? `${plan.validityDays}d validity` : 'Lifetime'}
+                    </div>
+                  </div>
+                  <div className="text-sm font-black text-emerald-700 shrink-0">
+                    {currencySymbol}{plan.price}
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* VIP CUSTOMER OFFER CLUB (gated by showVipClub & vip_club module) */}
-        {secVipClub && business.modules?.vip_club !== false && (
+        {!isSingleFocusBio && secVipClub && business.modules?.vip_club !== false && (
           <div className="w-full mt-6 text-left">
             <VipOfferClubCard business={business} variant="bio" />
           </div>
         )}
 
         {/* TRUST SECTION */}
+        {!isSingleFocusBio && (
         <div className="w-full mt-8 sm:mt-10 p-5 sm:p-6 rounded-3xl border border-white/15 bg-black/15 backdrop-blur-md shadow-lg text-left space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -965,6 +1239,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
             This creator profile is officially verified. All featured links, digital products, and portfolio works are published directly by {business.name}.
           </p>
         </div>
+        )}
 
         {/* PRIMARY CTA BAR */}
         <div className="w-full mt-5 flex flex-col sm:flex-row items-center gap-3">

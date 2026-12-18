@@ -21,6 +21,7 @@ import {
   RefreshCw,
   ShieldAlert,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -43,9 +44,12 @@ import {
 import { exportToCSV } from '../../utils/csvExport';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { ModuleQrModal } from '../common/ModuleQrModal';
+import { ModuleActivityLeadsPanel } from './ModuleActivityLeadsPanel';
+import { notifyCrmUpdated } from '../../services/crmSyncService';
 
 interface CustomFormManagerProps {
   business: BusinessProfile;
+  onOpenCrm?: () => void;
 }
 
 const FIELD_TYPE_OPTIONS: Array<{ value: CustomFormFieldType; label: string }> = [
@@ -80,8 +84,11 @@ const DEFAULT_FIELDS = (): CustomFormField[] => [
   },
 ];
 
-export const CustomFormManager: React.FC<CustomFormManagerProps> = ({ business }) => {
-  const [activeTab, setActiveTab] = useState<'forms' | 'submissions'>('forms');
+export const CustomFormManager: React.FC<CustomFormManagerProps> = ({
+  business,
+  onOpenCrm,
+}) => {
+  const [activeTab, setActiveTab] = useState<'forms' | 'submissions' | 'leads'>('forms');
   const [forms, setForms] = useState<CustomForm[]>([]);
   const [submissions, setSubmissions] = useState<CustomFormSubmission[]>([]);
   const [selectedFormFilter, setSelectedFormFilter] = useState<string>('all');
@@ -290,6 +297,7 @@ export const CustomFormManager: React.FC<CustomFormManagerProps> = ({ business }
       await deleteFormSubmission(business.id, submissionToDelete.id);
       setSubmissions((prev) => prev.filter((s) => s.id !== submissionToDelete.id));
       setSubmissionToDelete(null);
+      notifyCrmUpdated(business.id);
       showToast('Submission deleted.');
     } catch (err: any) {
       showToast(err?.message || 'Could not delete submission.', 'error');
@@ -416,6 +424,18 @@ export const CustomFormManager: React.FC<CustomFormManagerProps> = ({ business }
             >
               <Inbox className="w-3.5 h-3.5" />
               <span>Submissions ({submissions.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('leads')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                activeTab === 'leads'
+                  ? 'bg-[#14532D] text-white shadow-xs'
+                  : 'text-[#0F172A] hover:bg-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Recent Activity &amp; Leads</span>
             </button>
           </div>
 
@@ -603,7 +623,7 @@ export const CustomFormManager: React.FC<CustomFormManagerProps> = ({ business }
             })}
           </div>
         )
-      ) : (
+      ) : activeTab === 'submissions' ? (
         /* Submissions View */
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -712,6 +732,14 @@ export const CustomFormManager: React.FC<CustomFormManagerProps> = ({ business }
             </div>
           )}
         </div>
+      ) : (
+        <ModuleActivityLeadsPanel
+          business={business}
+          moduleType="custom_form"
+          formSubmissions={submissions}
+          onRefresh={loadData}
+          onOpenMasterCrm={onOpenCrm}
+        />
       )}
 
       {/* Dynamic Form Builder Modal */}

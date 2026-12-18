@@ -37,15 +37,19 @@ import {
   Tag,
 } from 'lucide-react';
 import {
+  Booking,
   BusinessProfile,
   Customer,
+  CustomFormSubmission,
   Expense,
+  IssuedMembership,
   IssuedOfferPass,
   LeadSourceKey,
   PageLeadRecord,
   VipLead,
 } from '../../types';
 import {
+  getBookings,
   getCustomers,
   createCustomerManual,
   updateCustomer,
@@ -66,6 +70,11 @@ import {
   normalizeIndianPhone,
 } from '../../services/growthModulesService';
 import { listStampMembers, StampMember } from '../../services/counterModulesService';
+import {
+  listFormSubmissions,
+  listIssuedMemberships,
+} from '../../services/standaloneModulesService';
+import { CRM_UPDATED_EVENT, notifyCrmUpdated } from '../../services/crmSyncService';
 import { exportToCSV } from '../../utils/csvExport';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
@@ -116,6 +125,9 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
   const [vipLeads, setVipLeads] = useState<VipLead[]>([]);
   const [issuedPasses, setIssuedPasses] = useState<IssuedOfferPass[]>([]);
   const [stampMembers, setStampMembers] = useState<StampMember[]>([]);
+  const [issuedMemberships, setIssuedMemberships] = useState<IssuedMembership[]>([]);
+  const [formSubmissions, setFormSubmissions] = useState<CustomFormSubmission[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [leadSearchQuery, setLeadSearchQuery] = useState('');
   const [leadSourceFilter, setLeadSourceFilter] = useState<'all' | LeadSourceKey>('all');
   const [leadToDelete, setLeadToDelete] = useState<UnifiedCrmLeadRow | null>(null);
@@ -162,6 +174,9 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
         fetchedVipLeads,
         fetchedPasses,
         fetchedStamps,
+        fetchedMemberships,
+        fetchedSubmissions,
+        fetchedBookings,
       ] = await Promise.all([
         getCustomers(business.id).catch(() => []),
         getExpenses(business.id).catch(() => []),
@@ -169,6 +184,9 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
         getVipLeads(business.id).catch(() => []),
         getIssuedPasses(business.id).catch(() => []),
         listStampMembers(business.id).catch(() => []),
+        listIssuedMemberships(business.id).catch(() => []),
+        listFormSubmissions(business.id).catch(() => []),
+        getBookings(business.id).catch(() => []),
       ]);
       setCustomers(fetchedCustomers);
       setExpenses(fetchedExpenses);
@@ -176,6 +194,9 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       setVipLeads(fetchedVipLeads);
       setIssuedPasses(fetchedPasses);
       setStampMembers(fetchedStamps);
+      setIssuedMemberships(fetchedMemberships);
+      setFormSubmissions(fetchedSubmissions);
+      setBookings(fetchedBookings);
     } catch (err) {
       console.error('Error loading CRM data:', err);
     } finally {
@@ -185,6 +206,17 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
 
   useEffect(() => {
     loadData();
+  }, [business.id, business.slug]);
+
+  useEffect(() => {
+    const handleCrmSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ businessId?: string }>).detail;
+      if (!detail?.businessId || detail.businessId === business.id) {
+        loadData();
+      }
+    };
+    window.addEventListener(CRM_UPDATED_EVENT, handleCrmSync);
+    return () => window.removeEventListener(CRM_UPDATED_EVENT, handleCrmSync);
   }, [business.id, business.slug]);
 
   const handleOpenCustomerModal = (cust?: Customer) => {
@@ -233,6 +265,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       }
 
       setIsCustomerModalOpen(false);
+      notifyCrmUpdated(business.id);
       await loadData();
     } catch (err: any) {
       setCustomerError(err.message || 'Failed to save customer record.');
@@ -248,6 +281,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       await deleteCustomer(business.id, customerToDelete.id);
       setCustomerToDelete(null);
       setSelectedCustomerDetails(null);
+      notifyCrmUpdated(business.id);
       await loadData();
     } catch (err) {
       console.error('Error deleting customer:', err);
@@ -473,16 +507,50 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       row.lastActivityAt = Math.max(row.lastActivityAt, m.lastStampedAt || m.updatedAt || m.createdAt || 0);
     });
 
-    // 5. Storefront Order Customers (merged by phone)
+    // 5. Membership Passes
+    issuedMemberships.forEach((m) => {
+      const row = getOrCreate(m.customerPhone, m.customerName, 'membership_pass');
+      if (!row) return;
+      addSource(row, 'membership_pass');
+      if (m.passCode && !row.passCodes.includes(m.passCode)) {
+        row.passCodes.push(m.passCode);
+      }
+      if (m.planTitle) addTag(row, m.planTitle);
+      row.lastActivityAt = Math.max(row.lastActivityAt, m.lastCheckedInAt || m.updatedAt || m.createdAt || 0);
+    });
+
+    // 6. Custom Form Submissions
+    formSubmissions.forEach((s) => {
+      const row = getOrCreate(s.submitterPhone, s.submitterName, 'custom_form');
+      if (!row) return;
+      addSource(row, 'custom_form');
+      if (s.formTitle) addTag(row, s.formTitle);
+      row.lastActivityAt = Math.max(row.lastActivityAt, s.createdAt || 0);
+    });
+
+    // 7. Bookings & Consultations (tag clearly alongside Store Customers)
+    bookings.forEach((b) => {
+      const row = getOrCreate(b.customerPhone, b.customerName, 'store_order');
+      if (!row) return;
+      addSource(row, 'store_order');
+      addTag(row, b.bookingType === 'consultation' ? '1:1 Consultation' : 'Booking');
+      if (b.itemName) addTag(row, b.itemName);
+      row.lastActivityAt = Math.max(row.lastActivityAt, b.updatedAt || b.createdAt || 0);
+    });
+
+    // 8. Storefront & Booking Customers (merged by phone)
     customers.forEach((c) => {
       const row = getOrCreate(c.whatsapp || c.phone, c.name, 'store_order');
       if (!row) return;
       addSource(row, 'store_order');
+      if (c.sourceModule === 'consultation' || c.sourceModule === 'booking') {
+        addTag(row, 'Booking / 1:1 Session');
+      }
       row.lastActivityAt = Math.max(row.lastActivityAt, c.lastInteractionAt || c.createdAt || 0);
     });
 
     return Array.from(map.values()).sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
-  }, [pageLeads, vipLeads, issuedPasses, stampMembers, customers]);
+  }, [pageLeads, vipLeads, issuedPasses, stampMembers, issuedMemberships, formSubmissions, bookings, customers]);
 
   const sourceCounts = React.useMemo(() => {
     const counts: Record<string, number> = { all: unifiedLeads.length };
@@ -543,6 +611,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
       setVipLeads((prev) => prev.filter((item) => !leadToDelete.legacyVipIds.includes(item.id)));
       setIssuedPasses((prev) => prev.filter((item) => !leadToDelete.legacyPassIds.includes(item.id)));
       setLeadToDelete(null);
+      notifyCrmUpdated(business.id);
     } catch (err) {
       console.error('Error deleting lead:', err);
     } finally {
@@ -564,9 +633,10 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
                 </span>
               );
             case 'consultation':
+            case 'booking':
               return (
                 <span key={idx} className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
-                  <CalendarCheck className="w-3 h-3" /> 1:1 Session
+                  <CalendarCheck className="w-3 h-3" /> {s === 'booking' ? 'Booking' : '1:1 Session'}
                 </span>
               );
             case 'event':

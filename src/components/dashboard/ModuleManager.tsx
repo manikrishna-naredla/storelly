@@ -32,8 +32,12 @@ import {
   ListOrdered,
   ArrowRight,
   LayoutGrid,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
 } from "lucide-react";
-import { BusinessProfile, BusinessModules, EnabledSectionsConfig } from "../../types";
+import { BusinessProfile, BusinessModules, EnabledSectionsConfig, UnifiedSectionKey } from "../../types";
 import { updateBusinessProfile } from "../../services/firebaseService";
 import { ConfirmActionModal } from "../common/ConfirmActionModal";
 import { isCreatorProfile } from "../../utils/profileHelper";
@@ -43,7 +47,10 @@ import {
   SECTION_VISIBILITY_OPTIONS,
   ALL_SECTIONS_ENABLED,
   resolveEnabledSections,
-  countVisibleSections,
+  DEFAULT_SECTION_ORDER,
+  UNIFIED_SECTION_DEFINITIONS,
+  resolveSectionOrder,
+  detectSingleFocusModule,
 } from "../../utils/sectionVisibility";
 
 interface ModuleManagerProps {
@@ -628,12 +635,17 @@ export const PageModeSelector: React.FC<{
   onBusinessUpdated: (updated: BusinessProfile) => void;
 }> = ({ business, onBusinessUpdated }) => {
   const [pageMode, setPageMode] = useState<'unified' | 'single_focus'>(business.pageMode || 'unified');
+  const [sectionOrder, setSectionOrder] = useState<UnifiedSectionKey[]>(() =>
+    resolveSectionOrder(business)
+  );
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setPageMode(business.pageMode || 'unified');
-  }, [business.id, business.pageMode]);
+    setSectionOrder(resolveSectionOrder(business));
+  }, [business.id, business.pageMode, business.sectionOrder]);
 
   const handleModeChange = async (newMode: 'unified' | 'single_focus') => {
     const prev = pageMode;
@@ -652,8 +664,48 @@ export const PageModeSelector: React.FC<{
     }
   };
 
+  const persistSectionOrder = async (nextOrder: UnifiedSectionKey[]) => {
+    const prevOrder = sectionOrder;
+    setSectionOrder(nextOrder);
+    setIsSaving(true);
+    setErrorMsg(null);
+    try {
+      await updateBusinessProfile(business.id, { sectionOrder: nextOrder }, business);
+      onBusinessUpdated({ ...business, sectionOrder: nextOrder });
+    } catch (err: any) {
+      console.error('Error saving sectionOrder:', err);
+      setErrorMsg(err?.message || 'Could not save section order.');
+      setSectionOrder(prevOrder);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const moveSection = (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= sectionOrder.length) return;
+    const next = [...sectionOrder];
+    [next[index], next[targetIdx]] = [next[targetIdx], next[index]];
+    persistSectionOrder(next);
+  };
+
+  const handleDropAt = (dropIdx: number) => {
+    if (draggedIdx === null || draggedIdx === dropIdx) {
+      setDraggedIdx(null);
+      return;
+    }
+    const next = [...sectionOrder];
+    const [moved] = next.splice(draggedIdx, 1);
+    next.splice(dropIdx, 0, moved);
+    setDraggedIdx(null);
+    persistSectionOrder(next);
+  };
+
+  const enabledSections = resolveEnabledSections(business);
+  const singleFocusResult = detectSingleFocusModule(business);
+
   return (
-    <section className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
+    <section className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--r8)] bg-[#14532D]/10 border border-[#14532D]/20 text-[#14532D] text-[11px] font-bold uppercase tracking-wider">
@@ -664,7 +716,7 @@ export const PageModeSelector: React.FC<{
             Unified Smart Page vs. Single-Focus Mode
           </h3>
           <p className="text-xs text-[var(--t2)] max-w-2xl">
-            Choose how your public URL renders your storefront and modules. Unified Smart Page shows your custom section order; Single-Focus Mode renders a clean full-screen view when focusing on a single active module.
+            Unified Smart Page renders your chosen sections in custom order below. Single-Focus Mode renders a dedicated full-screen page with zero storefront clutter when only one module is active.
           </p>
         </div>
 
@@ -695,6 +747,125 @@ export const PageModeSelector: React.FC<{
           </button>
         </div>
       </div>
+
+      {pageMode === 'unified' ? (
+        <div className="pt-4 border-t border-[var(--border)] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wider text-[var(--t1)]">
+                Custom Section Display Order
+              </h4>
+              <p className="text-[11px] text-[var(--t2)]">
+                Drag rows or use the arrows to choose the exact top-to-bottom order on your Unified Smart Page.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => persistSectionOrder([...DEFAULT_SECTION_ORDER])}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-[var(--r8)] border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--g100)] text-[11px] font-bold text-[var(--t2)] hover:text-[var(--t1)] flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Default Order</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {sectionOrder.map((key, idx) => {
+              const def = UNIFIED_SECTION_DEFINITIONS.find((d) => d.key === key);
+              if (!def) return null;
+              const isVisible = def.visibilityKey ? enabledSections[def.visibilityKey] : true;
+
+              return (
+                <div
+                  key={key}
+                  draggable={!isSaving}
+                  onDragStart={() => setDraggedIdx(idx)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => handleDropAt(idx)}
+                  onDragEnd={() => setDraggedIdx(null)}
+                  className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-[var(--r12)] border transition ${
+                    draggedIdx === idx
+                      ? 'border-[#14532D] bg-[var(--g50)] opacity-75'
+                      : isVisible
+                      ? 'bg-[var(--bg)] border-[var(--border)] hover:border-[#14532D]/40'
+                      : 'bg-[var(--bg)]/60 border-[var(--border)] opacity-60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="text-[var(--t3)] cursor-grab active:cursor-grabbing shrink-0"
+                      title="Drag to reorder"
+                    >
+                      <GripVertical className="w-4 h-4" />
+                    </span>
+                    <span className="w-5 h-5 rounded-md bg-[var(--g100)] text-[var(--g700)] text-[10px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-[var(--t1)] truncate">
+                          {def.label}
+                        </span>
+                        <span
+                          className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
+                            isVisible
+                              ? 'bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)]'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {isVisible ? 'Visible' : 'Hidden'}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-[var(--t2)] truncate">
+                        {def.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isSaving || idx === 0}
+                      onClick={() => moveSection(idx, -1)}
+                      aria-label={`Move ${def.label} up`}
+                      className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--g100)] text-[var(--t2)] disabled:opacity-30 cursor-pointer transition"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving || idx === sectionOrder.length - 1}
+                      onClick={() => moveSection(idx, 1)}
+                      aria-label={`Move ${def.label} down`}
+                      className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--g100)] text-[var(--t2)] disabled:opacity-30 cursor-pointer transition"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-[var(--r12)] bg-[var(--g50)] border border-[var(--g200)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-[#14532D]">
+              {singleFocusResult
+                ? `Active Single-Focus Destination: ${singleFocusResult.label}`
+                : 'Multiple modules are currently active'}
+            </div>
+            <p className="text-[11px] text-[var(--t2)]">
+              {singleFocusResult
+                ? `Visitors opening your main PageBee URL will see only "${singleFocusResult.label}" full-screen with zero extra storefront clutter.`
+                : 'Keep only 1 module or 1 visible section enabled below to automatically render it full-screen on your main public URL.'}
+            </p>
+          </div>
+          {isSaving && <Loader2 className="w-4 h-4 animate-spin text-[#14532D] shrink-0" />}
+        </div>
+      )}
+
       {errorMsg && (
         <div className="p-3 rounded-lg bg-rose-50 text-rose-800 text-xs font-semibold">
           {errorMsg}

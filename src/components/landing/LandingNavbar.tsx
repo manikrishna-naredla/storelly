@@ -4,7 +4,7 @@ import { StorellyLogo } from '../common/StorellyLogo';
 import { Menu, X } from 'lucide-react';
 
 interface Props {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
 }
 
 export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {

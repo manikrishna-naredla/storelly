@@ -69,8 +69,13 @@ import {
 import { generateSlug, createCategory, createCatalogItem, createBioLink } from '../../services/firebaseService';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { sanitizePhoneNumberInput, isValidPhoneNumber } from '../../utils/phoneHelper';
-
-type StarterPathId = 'creator_coach' | 'shop_brand' | 'freelancer_pro';
+import {
+  applyIntentToBusinessUpdates,
+  captureIntentFromUrl,
+  getIntentMetadata,
+  getPendingIntent,
+  StarterPathId,
+} from '../../utils/intentRouting';
 
 const SHOP_STARTER_MODULE_KEYS: (keyof BusinessModuleConfig)[] = [
   'products',
@@ -234,10 +239,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   currentUserName,
   onSignOut,
 }) => {
+  const initialIntent = getPendingIntent() || captureIntentFromUrl(false);
+  const initialIntentMeta = getIntentMetadata(initialIntent);
+
   // Step 0: 3 Clear Starter Paths ('creator_coach' | 'shop_brand' | 'freelancer_pro')
-  const [starterPath, setStarterPath] = useState<StarterPathId>('shop_brand');
-  const [selectedProfileType, setSelectedProfileType] = useState<ProfileType>('vendor');
-  const [step, setStep] = useState<number>(0);
+  const [starterPath, setStarterPath] = useState<StarterPathId>(
+    () => initialIntentMeta?.starterPath || 'shop_brand'
+  );
+  const [selectedProfileType, setSelectedProfileType] = useState<ProfileType>(
+    () => initialIntentMeta?.profileType || 'vendor'
+  );
+  const [step, setStep] = useState<number>(() => (initialIntentMeta ? 1 : 0));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMoreTools, setShowMoreTools] = useState<boolean>(false);
@@ -248,7 +260,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [slug, setSlug] = useState('');
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
-  const [professionTitle, setProfessionTitle] = useState('Creator / Coach');
+  const [professionTitle, setProfessionTitle] = useState(() =>
+    initialIntentMeta?.starterPath === 'freelancer_pro'
+      ? 'Freelancer / Personal Pro'
+      : 'Creator / Coach'
+  );
 
   // Contact States
   const [phone, setPhone] = useState('');
@@ -263,16 +279,24 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [logo, setLogo] = useState('');
   const [banner, setBanner] = useState('');
 
-  // Vendor-Specific States (Shop / Brand starter path defaults to 5 clean starter modules)
+  // Vendor-Specific States (Shop / Brand starter path defaults to 5 clean starter modules + intent module)
   const [vendorType, setVendorType] = useState<BusinessType>('retail');
-  const [vendorModules, setVendorModules] = useState<BusinessModuleConfig>({
-    products: true,
-    cart_ordering: true,
-    offers: true,
-    reviews: true,
-    inquiries: true,
-    inventory_tracking: false,
-    digital_card: false,
+  const [vendorModules, setVendorModules] = useState<BusinessModuleConfig>(() => {
+    const base: BusinessModuleConfig = {
+      products: true,
+      cart_ordering: true,
+      offers: true,
+      reviews: true,
+      inquiries: true,
+      inventory_tracking: false,
+      digital_card: false,
+    };
+    if (initialIntentMeta?.profileType === 'vendor') {
+      initialIntentMeta.moduleKeys.forEach((k) => {
+        base[k] = true;
+      });
+    }
+    return base;
   });
 
   const [initialCategoryName, setInitialCategoryName] = useState('Featured');
@@ -292,34 +316,70 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [initialItemStock, setInitialItemStock] = useState<number>(50);
   const [initialItemUnit, setInitialItemUnit] = useState<string>('pcs');
 
-  // Creator & Freelancer Module Toggles (pre-configured per selected starter path)
-  const [creatorModules, setCreatorModules] = useState<BusinessModuleConfig>({
-    universal_links: true,
-    work_portfolio: false,
-    portfolio: false,
-    digital_products: true,
-    booking_appointments: true,
-    custom_quotes: false,
-    events_tickets: true,
-    reviews: true,
-    affiliate_products: false,
-    products: false,
-    cart_ordering: false,
-    table_delivery: false,
-    offers: true,
-    stamp_card: false,
-    counter_hub: false,
-    reel_finder: false,
-    vip_club: true,
+  // Creator & Freelancer Module Toggles (pre-configured per selected starter path & pending intent)
+  const [creatorModules, setCreatorModules] = useState<BusinessModuleConfig>(() => {
+    const isFreelancer = initialIntentMeta?.starterPath === 'freelancer_pro';
+    const base: BusinessModuleConfig = isFreelancer
+      ? {
+          work_portfolio: true,
+          portfolio: true,
+          booking_appointments: true,
+          custom_quotes: true,
+          universal_links: true,
+          reviews: true,
+          digital_products: false,
+          events_tickets: false,
+          affiliate_products: false,
+          products: false,
+          cart_ordering: false,
+          table_delivery: false,
+        }
+      : {
+          universal_links: true,
+          work_portfolio: false,
+          portfolio: false,
+          digital_products: true,
+          booking_appointments: true,
+          custom_quotes: false,
+          events_tickets: true,
+          reviews: true,
+          affiliate_products: false,
+          products: false,
+          cart_ordering: false,
+          table_delivery: false,
+          offers: true,
+          stamp_card: false,
+          counter_hub: false,
+          reel_finder: false,
+          vip_club: true,
+        };
+    if (initialIntentMeta) {
+      initialIntentMeta.moduleKeys.forEach((k) => {
+        base[k] = true;
+      });
+      if (initialIntentMeta.intent === 'portfolio') {
+        base.portfolio = true;
+        base.work_portfolio = true;
+      }
+    }
+    return base;
   });
 
   // Growth / QR Add-ons (optional under + Enable More Tools)
-  const [growthAddons, setGrowthAddons] = useState<Record<string, boolean>>({
-    offers: true,
-    stamp_card: false,
-    counter_hub: false,
-    reel_finder: false,
-    vip_club: false,
+  const [growthAddons, setGrowthAddons] = useState<Record<string, boolean>>(() => {
+    const base: Record<string, boolean> = {
+      offers: true,
+      stamp_card: false,
+      counter_hub: false,
+      reel_finder: false,
+      vip_club: initialIntentMeta?.starterPath === 'creator_coach',
+    };
+    if (initialIntentMeta) {
+      initialIntentMeta.moduleKeys.forEach((k) => {
+        base[String(k)] = true;
+      });
+    }
+    return base;
   });
 
   // Creator Social Links
@@ -759,7 +819,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         subscriptionPlan: 'trial',
       };
 
-      const newBiz = await createBusinessFn(businessData);
+      const activeIntent = getPendingIntent() || initialIntent;
+      const finalPayload = activeIntent
+        ? {
+            ...businessData,
+            ...applyIntentToBusinessUpdates(businessData as BusinessProfile, activeIntent).updates,
+          }
+        : businessData;
+
+      const newBiz = await createBusinessFn(finalPayload);
 
       // Create initial category and item for vendors if provided
       if (!isCreator && initialCategoryName.trim()) {
@@ -1038,6 +1106,19 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           MAIN FULL-PAGE SAAS CONTAINER
          ========================================================================= */}
       <main className="flex-1 flex flex-col justify-start max-w-4xl lg:max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+        {initialIntentMeta && (
+          <div className="mb-5 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 text-xs text-emerald-900">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Setting up <span className="font-bold">{initialIntentMeta.label}</span> — we&apos;ll enable this module and open it directly once setup finishes.
+              </span>
+            </div>
+            <span className="hidden sm:inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200 shrink-0">
+              {initialIntentMeta.shortTag}
+            </span>
+          </div>
+        )}
         {/* Error notification banner */}
         {error && (
           <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-semibold flex items-center justify-between animate-in fade-in shadow-xs">

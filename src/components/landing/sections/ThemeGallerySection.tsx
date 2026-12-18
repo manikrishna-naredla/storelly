@@ -337,7 +337,7 @@ const ROW_TWO_THEMES: RealBioThemeCard[] = [
 ];
 
 interface ThemeGallerySectionProps {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
 }
 
 const RealBioPreviewCard: React.FC<{
@@ -559,7 +559,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
 
             <button
               type="button"
-              onClick={() => onOpenAuth('signup')}
+              onClick={() => onOpenAuth('signup', 'bio')}
               className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#14532D] hover:bg-[#166534] text-white font-['Outfit',sans-serif] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
             >
               <span>Customize Your Bio Free</span>
@@ -587,7 +587,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
               <RealBioPreviewCard
                 key={`${theme.id}-${idx}`}
                 theme={theme}
-                onSelect={() => onOpenAuth('signup')}
+                onSelect={() => onOpenAuth('signup', 'bio')}
               />
             ))}
           </div>
@@ -600,7 +600,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
               <RealBioPreviewCard
                 key={`${theme.id}-${idx}`}
                 theme={theme}
-                onSelect={() => onOpenAuth('signup')}
+                onSelect={() => onOpenAuth('signup', 'bio')}
               />
             ))}
           </div>

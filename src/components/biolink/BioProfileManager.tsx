@@ -57,6 +57,8 @@ import {
   ShoppingBag,
   RefreshCw,
   AlertCircle,
+  Tag,
+  FileText,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { normalizeSocialLinksToObject, getSocialLinkValue } from '../../utils/profileHelper';
@@ -157,6 +159,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     showStoreLink: rawTheme.showStoreLink === true || (business as any)?.showStoreOnBio === true,
     showPortfolioLink: rawTheme.showPortfolioLink === true || (business as any)?.showPortfolioOnBio === true,
     showOfficialLinksBadge: rawTheme.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
+    showOffersCard: rawTheme.showOffersCard === true || business.showOffersOnBio === true,
+    showServicesCard: rawTheme.showServicesCard === true || business.showServicesOnBio === true,
     socials: rawTheme.socials || (() => {
       const existingSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
       return {
@@ -278,6 +282,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       showPortfolioLink: currentTheme.showPortfolioLink === true || (business as any)?.showPortfolioOnBio === true,
       showOfficialLinksBadge:
         currentTheme.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
+      showOffersCard: currentTheme.showOffersCard === true || business.showOffersOnBio === true,
+      showServicesCard: currentTheme.showServicesCard === true || business.showServicesOnBio === true,
       socials: currentTheme.socials || {
         whatsapp: business.whatsapp || existingSocials.whatsapp || '',
         instagram: existingSocials.instagram || '',
@@ -560,6 +566,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         showStoreOnBio: updatedTheme.showStoreLink === true,
         showPortfolioOnBio: updatedTheme.showPortfolioLink === true,
         showOfficialLinksBadge: updatedTheme.showOfficialLinksBadge === true,
+        showOffersOnBio: updatedTheme.showOffersCard === true,
+        showServicesOnBio: updatedTheme.showServicesCard === true,
       };
       const updatedBiz: BusinessProfile = {
         ...business,
@@ -621,6 +629,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           showStoreOnBio: theme.showStoreLink === true,
           showPortfolioOnBio: theme.showPortfolioLink === true,
           showOfficialLinksBadge: theme.showOfficialLinksBadge === true,
+          showOffersOnBio: theme.showOffersCard === true,
+          showServicesOnBio: theme.showServicesCard === true,
         };
         const updatedBiz: BusinessProfile = {
           ...currentBiz,
@@ -659,7 +669,12 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
   };
 
   const handleToggleSection = async (
-    key: 'showStoreLink' | 'showPortfolioLink' | 'showOfficialLinksBadge',
+    key:
+      | 'showStoreLink'
+      | 'showPortfolioLink'
+      | 'showOfficialLinksBadge'
+      | 'showOffersCard'
+      | 'showServicesCard',
     val: boolean
   ) => {
     const prevVal = theme[key];
@@ -673,6 +688,8 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     if (key === 'showStoreLink') updates.showStoreOnBio = val;
     if (key === 'showPortfolioLink') updates.showPortfolioOnBio = val;
     if (key === 'showOfficialLinksBadge') updates.showOfficialLinksBadge = val;
+    if (key === 'showOffersCard') updates.showOffersOnBio = val;
+    if (key === 'showServicesCard') updates.showServicesOnBio = val;
 
     const ok = await syncBusinessUpdate(updates);
     if (ok) {
@@ -956,11 +973,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {/* 1. Show Product Store Card */}
+                  {/* 1. Show My Product Store Card */}
                   <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900">Show Product Store Card</h4>
-                      <p className="text-[11px] text-slate-500">Renders live catalog preview card linking to your store.</p>
+                      <h4 className="text-xs font-bold text-slate-900">Show My Product Store Card</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Renders a live preview card linking directly to your catalog &amp; collections.
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -977,33 +996,37 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                   <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <h4 className="text-xs font-bold text-slate-900">Show Active Offers &amp; Passes</h4>
-                      <p className="text-[11px] text-slate-500">Embeds live discount coupons &amp; membership passes.</p>
+                      <p className="text-[11px] text-slate-500">
+                        Embeds live offers, coupons &amp; membership passes directly on your Bio page.
+                      </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleToggleSection('showPortfolioLink', !theme.showPortfolioLink)}
+                      onClick={() => handleToggleSection('showOffersCard', !theme.showOffersCard)}
                       className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
-                        theme.showPortfolioLink ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                        theme.showOffersCard ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                       }`}
                     >
-                      {theme.showPortfolioLink ? 'Enabled' : 'Disabled'}
+                      {theme.showOffersCard ? 'Enabled' : 'Disabled'}
                     </button>
                   </div>
 
-                  {/* 3. Show Digital PDFs / Rate Card */}
+                  {/* 3. Show Digital PDFs / Rate Card / Booking Slot */}
                   <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900">Show Digital PDFs / Rate Card</h4>
-                      <p className="text-[11px] text-slate-500">Links active rate cards &amp; digital downloads.</p>
+                      <h4 className="text-xs font-bold text-slate-900">Show Digital PDFs / Rate Card / Booking Slot</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Auto-detects &amp; embeds active Digital PDFs, Rate Card &amp; 1:1 Booking slots.
+                      </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleToggleSection('showOfficialLinksBadge', !theme.showOfficialLinksBadge)}
+                      onClick={() => handleToggleSection('showServicesCard', !theme.showServicesCard)}
                       className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
-                        theme.showOfficialLinksBadge ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                        theme.showServicesCard ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                       }`}
                     >
-                      {theme.showOfficialLinksBadge ? 'Enabled' : 'Disabled'}
+                      {theme.showServicesCard ? 'Enabled' : 'Disabled'}
                     </button>
                   </div>
                 </div>
@@ -2805,11 +2828,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                   </div>
                 )}
 
-                {/* Enabled Modules Showcase in Live Phone Preview */}
+                {/* Enabled Modules & Auto-Connected Cards Showcase in Live Phone Preview */}
                 {((theme.showPortfolioLink && Boolean(business.modules?.work_portfolio || business.modules?.portfolio)) ||
-                  (theme.showStoreLink && Boolean(business.modules?.digital_products || business.modules?.products || business.modules?.catalog))) && (
+                  theme.showStoreLink ||
+                  theme.showOffersCard ||
+                  theme.showServicesCard) && (
                   <div className="w-full mt-3 space-y-2 text-left">
-                    {theme.showPortfolioLink && (
+                    {theme.showPortfolioLink && Boolean(business.modules?.work_portfolio || business.modules?.portfolio) && (
                       <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-indigo-500/30 text-indigo-300 border border-indigo-400/40 flex items-center justify-center shrink-0">
@@ -2817,7 +2842,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                           </div>
                           <div className="min-w-0">
                             <div className="text-[11px] font-bold truncate">Curated Portfolio</div>
-                            <div className="text-[9px] opacity-70 truncate">Selected works & case studies</div>
+                            <div className="text-[9px] opacity-70 truncate">Selected works &amp; case studies</div>
                           </div>
                         </div>
                         <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
@@ -2831,8 +2856,38 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                             <ShoppingBag className="w-3.5 h-3.5" />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-[11px] font-bold truncate">Digital Store</div>
-                            <div className="text-[9px] opacity-70 truncate">Downloads & resources</div>
+                            <div className="text-[11px] font-bold truncate">Product Store &amp; Collections</div>
+                            <div className="text-[9px] opacity-70 truncate">Live catalog &amp; product preview</div>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                      </div>
+                    )}
+
+                    {theme.showOffersCard && (
+                      <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-amber-500/30 text-amber-300 border border-amber-400/40 flex items-center justify-center shrink-0">
+                            <Tag className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold truncate">Active Offers &amp; Passes</div>
+                            <div className="text-[9px] opacity-70 truncate">Live coupons &amp; membership passes</div>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                      </div>
+                    )}
+
+                    {theme.showServicesCard && (
+                      <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-sky-500/30 text-sky-300 border border-sky-400/40 flex items-center justify-center shrink-0">
+                            <FileText className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold truncate">PDFs, Rate Card &amp; Bookings</div>
+                            <div className="text-[9px] opacity-70 truncate">Downloads, pricing &amp; 1:1 slots</div>
                           </div>
                         </div>
                         <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />

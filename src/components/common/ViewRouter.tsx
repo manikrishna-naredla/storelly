@@ -23,6 +23,7 @@ import { PublicModuleUnavailableView } from './PublicModuleUnavailableView';
 import { evaluatePublicAvailability } from '../../utils/publicAvailability';
 import { CanonicalPublicView } from '../../utils/publicRouteResolver';
 import { isCreatorProfile } from '../../utils/profileHelper';
+import { detectSingleFocusModule } from '../../utils/sectionVisibility';
 import { useAuth } from '../../context/AuthContext';
 import { StorellyLogo } from './StorellyLogo';
 import { Loader2 } from 'lucide-react';
@@ -622,7 +623,11 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     );
   }
 
-  if (isCreator) {
+  const singleFocusDigitalOnly =
+    targetBusiness.pageMode === 'single_focus' &&
+    Boolean(detectSingleFocusModule(targetBusiness)?.digitalOnly);
+
+  if (isCreator || singleFocusDigitalOnly) {
     return (
       <StandaloneDigitalStoreView
         business={targetBusiness}

@@ -9,7 +9,7 @@ import {
 } from '../../../services/adminService';
 
 interface Props {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
 }
 
 export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {

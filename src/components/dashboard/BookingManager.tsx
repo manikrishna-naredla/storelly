@@ -40,12 +40,16 @@ import { ModuleQrModal } from '../common/ModuleQrModal';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { ModuleActivityLeadsPanel } from './ModuleActivityLeadsPanel';
+import { notifyCrmUpdated } from '../../services/crmSyncService';
 
 interface BookingManagerProps {
   business: BusinessProfile;
+  onOpenCrm?: () => void;
 }
 
-export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
+export const BookingManager: React.FC<BookingManagerProps> = ({ business, onOpenCrm }) => {
+  const [activeSubTab, setActiveSubTab] = useState<'bookings' | 'leads'>('bookings');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -138,6 +142,7 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
         notes: editNotes.trim() || undefined,
       });
       setIsEditing(false);
+      notifyCrmUpdated(business.id);
     } catch (err: any) {
       console.error('Error updating booking details:', err);
     } finally {
@@ -155,6 +160,7 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
       if (selectedBooking && selectedBooking.id === bookingId) {
         setSelectedBooking({ ...selectedBooking, status: newStatus });
       }
+      notifyCrmUpdated(business.id);
     } catch (err) {
       console.error('Error updating booking status:', err);
     } finally {
@@ -199,6 +205,7 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
       setNewCustomerEmail('');
       setNewMeetingUrl('');
       setNewNotes('');
+      notifyCrmUpdated(business.id);
     } catch (err: any) {
       setNewBookingError(err.message || 'Failed to create manual booking.');
     } finally {
@@ -213,6 +220,7 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
       await deleteBooking(business.id, bookingToDelete.id);
       setBookingToDelete(null);
       setSelectedBooking(null);
+      notifyCrmUpdated(business.id);
     } catch (err) {
       console.error('Error deleting booking:', err);
     } finally {
@@ -283,8 +291,38 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 bg-[var(--card)] p-3 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
+      {/* Sub-Tabs */}
+      <div className="inline-flex bg-[var(--card)] p-1 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)] gap-1">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('bookings')}
+          className={`px-3.5 py-2 rounded-[var(--r8)] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition tabular-nums ${
+            activeSubTab === 'bookings'
+              ? 'bg-[var(--g600)] text-white shadow-xs'
+              : 'text-[var(--t2)] hover:text-[var(--t1)]'
+          }`}
+        >
+          <CalendarCheck className="w-3.5 h-3.5" />
+          <span>{isCreator ? 'Consultations' : 'Bookings'} ({bookings.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('leads')}
+          className={`px-3.5 py-2 rounded-[var(--r8)] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+            activeSubTab === 'leads'
+              ? 'bg-[var(--g600)] text-white shadow-xs'
+              : 'text-[var(--t2)] hover:text-[var(--t1)]'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>Recent Activity &amp; Leads</span>
+        </button>
+      </div>
+
+      {activeSubTab === 'bookings' ? (
+        <>
+          {/* Filter Bar */}
+          <div className="flex flex-col sm:flex-row items-center gap-3 bg-[var(--card)] p-3 rounded-[var(--r12)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
         <div className="relative flex-1 w-full">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--t3)]" />
           <input
@@ -404,6 +442,15 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business }) => {
             }
           </p>
         </div>
+      )}
+        </>
+      ) : (
+        <ModuleActivityLeadsPanel
+          business={business}
+          moduleType="bookings"
+          bookings={bookings}
+          onOpenMasterCrm={onOpenCrm}
+        />
       )}
 
       {/* Booking Details / Edit Modal */}

@@ -103,6 +103,16 @@ export interface CreatorModuleState {
 
 export type CreatorModulesConfig = Record<string, CreatorModuleState>;
 
+export type UnifiedSectionKey =
+  | 'bio_links'
+  | 'catalog'
+  | 'collections'
+  | 'offers'
+  | 'digital_products'
+  | 'affiliate'
+  | 'reviews'
+  | 'vip_club';
+
 export interface EnabledSectionsConfig {
   showCatalog?: boolean;
   showOffers?: boolean;
@@ -214,8 +224,11 @@ export interface BusinessProfile {
   shareCount?: number;
   bioRouting?: 'standalone' | 'storefront' | 'both';
   pageMode?: 'unified' | 'single_focus';
+  sectionOrder?: UnifiedSectionKey[];
   bioTheme?: any;
   showStoreOnBio?: boolean;
+  showOffersOnBio?: boolean;
+  showServicesOnBio?: boolean;
   showPortfolioOnBio?: boolean;
   showOfficialLinksBadge?: boolean;
   portfolioSettings?: PortfolioSettings;

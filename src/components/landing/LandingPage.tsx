@@ -1,5 +1,10 @@
 import React, { useEffect } from 'react';
 import { MasterLandingView } from './MasterLandingView';
+import {
+  getPendingIntent,
+  persistPendingIntent,
+  syncIntentInLandingUrl,
+} from '../../utils/intentRouting';
 
 interface LandingPageProps {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
@@ -15,10 +20,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenMast
   return (
     <MasterLandingView
       onOpenAuth={(mode, intent) => {
-        if (intent) {
-          sessionStorage.setItem('pagebee_pending_intent', intent);
+        const effectiveIntent = intent
+          ? persistPendingIntent(intent)
+          : getPendingIntent();
+        if (intent && effectiveIntent) {
+          syncIntentInLandingUrl(effectiveIntent);
         }
-        onOpenAuth(mode, intent);
+        onOpenAuth(mode, effectiveIntent || undefined);
       }}
       onOpenMasterAdmin={onOpenMasterAdmin}
     />

@@ -63,6 +63,7 @@ export type InteractiveModuleKey =
 
 interface ModuleStageItem {
   id: InteractiveModuleKey;
+  intent: string;
   tabLabel: string;
   routeSlug: string;
   headlinePrimary: string;
@@ -77,9 +78,22 @@ interface ModuleStageItem {
   ctaText: string;
 }
 
+const MODULE_INTENT_MAP: Record<InteractiveModuleKey, string> = {
+  vendor: 'storefront',
+  biolink: 'bio',
+  growth: 'counter_hub',
+  stamp: 'stamp_card',
+  portfolio: 'portfolio',
+  digital: 'digital_products',
+  bookings: 'bookings',
+  affiliate: 'affiliate',
+  events: 'events',
+};
+
 const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   {
     id: 'vendor',
+    intent: 'storefront',
     tabLabel: 'WhatsApp Storefront',
     routeSlug: 'ananya-silks.pagebee.in',
     headlinePrimary: 'Your real storefront.',
@@ -108,6 +122,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'biolink',
+    intent: 'bio',
     tabLabel: 'Bio Link Hub',
     routeSlug: 'arjunfilms.pagebee.in',
     headlinePrimary: 'One link.',
@@ -136,6 +151,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'growth',
+    intent: 'counter_hub',
     tabLabel: '1-Scan Counter Hub',
     routeSlug: 'roast-crumb.pagebee.in/hub',
     headlinePrimary: 'One billing-desk scan.',
@@ -164,6 +180,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'stamp',
+    intent: 'stamp_card',
     tabLabel: 'Digital Stamp Card',
     routeSlug: 'roast-crumb.pagebee.in/stamp',
     headlinePrimary: 'Anti-cheat loyalty.',
@@ -192,6 +209,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'portfolio',
+    intent: 'portfolio',
     tabLabel: 'Work Portfolio',
     routeSlug: 'kiran-ui.pagebee.in/portfolio',
     headlinePrimary: 'Your best projects.',
@@ -220,6 +238,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'digital',
+    intent: 'digital_products',
     tabLabel: 'Digital Products',
     routeSlug: 'rahul-notes.pagebee.in',
     headlinePrimary: 'Sell PDFs & presets.',
@@ -248,6 +267,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'bookings',
+    intent: 'bookings',
     tabLabel: '1:1 Consultations',
     routeSlug: 'dr-meera.pagebee.in/consult',
     headlinePrimary: 'Live time slots.',
@@ -276,6 +296,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'affiliate',
+    intent: 'affiliate',
     tabLabel: 'Reel #12 & Deals',
     routeSlug: 'kavya-style.pagebee.in',
     headlinePrimary: 'Type #12 in bio.',
@@ -304,6 +325,7 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
   },
   {
     id: 'events',
+    intent: 'events',
     tabLabel: 'Events & Workshops',
     routeSlug: 'cohorts.pagebee.in/events',
     headlinePrimary: 'Host live workshops.',
@@ -1405,7 +1427,7 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
             <div className="pt-2 space-y-3">
               <button
                 type="button"
-                onClick={() => onOpenAuth('signup')}
+                onClick={() => onOpenAuth('signup', MODULE_INTENT_MAP[current.id] || 'storefront')}
                 className="min-h-[50px] px-7 py-3.5 rounded-full bg-[#14532D] hover:bg-[#166534] text-white font-['Outfit',sans-serif] font-bold text-sm sm:text-base inline-flex items-center gap-2.5 shadow-md shadow-[#14532D]/15 transition-colors cursor-pointer"
               >
                 <span>{current.ctaText}</span>

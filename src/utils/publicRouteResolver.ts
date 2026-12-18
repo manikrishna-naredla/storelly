@@ -1,6 +1,7 @@
 import { BusinessProfile } from '../types';
 import { isCreatorProfile } from './profileHelper';
 import { isCreatorModuleEnabled, isCreatorModulePublished } from './creatorModuleManager';
+import { detectSingleFocusModule } from './sectionVisibility';
 
 export type CanonicalPublicView =
   | 'store'
@@ -53,7 +54,11 @@ export const RESERVED_SUBDOMAINS = new Set([
 export const RESERVED_SYSTEM_PATHS = new Set([
   '',
   'login',
+  'signin',
+  'signup',
   'register',
+  'onboarding',
+  'auth',
   'dashboard',
   'admin',
   'api',
@@ -515,9 +520,15 @@ export function resolvePublicRouteFromUrl(
     else if (subView === 'hub') explicitView = 'hub';
     else if (subView === 'passes' || subView === 'pass') explicitView = 'passes';
     else if (subView === 'form' || subView === 'forms') explicitView = 'form';
-    else if (subView === 'menu' || subView === 'rate-card') explicitView = 'menu';
-    else if (subView === 'reviews' || subView === 'review') explicitView = 'reviews';
+    else if (subView === 'menu' || subView === 'rate-card' || subView === 'rates') explicitView = 'menu';
+    else if (subView === 'reviews' || subView === 'review' || subView === 'testimonials') explicitView = 'reviews';
     else if (subView === 'card') explicitView = 'card';
+    else if (subView === 'portfolio' || subView === 'p') explicitView = 'portfolio';
+    else if (subView === 'bio' || subView === 'links') explicitView = 'bio';
+    else if (subView === 'consult' || subView === 'consultations' || subView === 'book') explicitView = 'consultations';
+    else if (subView === 'events' || subView === 'event') explicitView = 'events';
+    else if (subView === 'quote' || subView === 'quotes') explicitView = 'quotes';
+    else if (subView === 'recommendations' || subView === 'affiliate') explicitView = 'recommendations';
     else if (queryView === 'events' || queryView === 'event') {
       explicitView = 'events';
     } else if (queryView === 'consult' || queryView === 'consultations' || queryView === 'bookings') {
@@ -620,7 +631,7 @@ export function resolvePublicRouteFromUrl(
 
   // 10c. Standalone Public Module Sub-Routes: /:slug/:module
   const slugModuleMatch = pathname.match(
-    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|offers|reels|vip|stamp|hub|passes|form|menu|store|portfolio|bio|card|consult|consultations|events|event|quotes?|recommendations)\/?$/i
+    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|testimonials|offers?|reels?|vip|stamp|hub|passes|pass|forms?|menu|rate-card|rates|store|shop|digital|portfolio|p|bio|links|card|consult|consultations|book|events?|quotes?|recommendations|affiliate)\/?$/i
   );
   if (slugModuleMatch && slugModuleMatch[1] && slugModuleMatch[2]) {
     const rawCandidate = slugModuleMatch[1].replace(/^@/, '');
@@ -630,35 +641,40 @@ export function resolvePublicRouteFromUrl(
       const modRaw = slugModuleMatch[2].toLowerCase();
       let explicitView: CanonicalPublicView = 'store';
       let canonicalPath = `/${slug}/${modRaw}`;
-      if (modRaw === 'review' || modRaw === 'reviews') {
+      if (modRaw === 'review' || modRaw === 'reviews' || modRaw === 'testimonials') {
         explicitView = 'reviews';
         canonicalPath = `/${slug}/reviews`;
-      } else if (modRaw === 'offers') {
+      } else if (modRaw === 'offers' || modRaw === 'offer') {
         explicitView = 'offers';
-      } else if (modRaw === 'reels') {
+        canonicalPath = `/${slug}/offers`;
+      } else if (modRaw === 'reels' || modRaw === 'reel') {
         explicitView = 'reels';
+        canonicalPath = `/${slug}/reels`;
       } else if (modRaw === 'vip') {
         explicitView = 'vip';
       } else if (modRaw === 'stamp') {
         explicitView = 'stamp';
       } else if (modRaw === 'hub') {
         explicitView = 'hub';
-      } else if (modRaw === 'passes') {
+      } else if (modRaw === 'passes' || modRaw === 'pass') {
         explicitView = 'passes';
-      } else if (modRaw === 'form') {
+        canonicalPath = `/${slug}/passes`;
+      } else if (modRaw === 'form' || modRaw === 'forms') {
         explicitView = 'form';
-      } else if (modRaw === 'menu') {
+        canonicalPath = `/${slug}/form`;
+      } else if (modRaw === 'menu' || modRaw === 'rate-card' || modRaw === 'rates') {
         explicitView = 'menu';
-      } else if (modRaw === 'portfolio') {
+        canonicalPath = `/${slug}/menu`;
+      } else if (modRaw === 'portfolio' || modRaw === 'p') {
         explicitView = 'portfolio';
         canonicalPath = `/portfolio/${slug}`;
-      } else if (modRaw === 'bio') {
+      } else if (modRaw === 'bio' || modRaw === 'links') {
         explicitView = 'bio';
         canonicalPath = `/@${slug}`;
       } else if (modRaw === 'card') {
         explicitView = 'card';
         canonicalPath = `/card/${slug}`;
-      } else if (modRaw === 'consult' || modRaw === 'consultations') {
+      } else if (modRaw === 'consult' || modRaw === 'consultations' || modRaw === 'book') {
         explicitView = 'consultations';
         canonicalPath = `/consult/${slug}`;
       } else if (modRaw === 'event' || modRaw === 'events') {
@@ -667,7 +683,7 @@ export function resolvePublicRouteFromUrl(
       } else if (modRaw === 'quote' || modRaw === 'quotes') {
         explicitView = 'quotes';
         canonicalPath = `/quote/${slug}`;
-      } else if (modRaw === 'recommendations') {
+      } else if (modRaw === 'recommendations' || modRaw === 'affiliate') {
         explicitView = 'recommendations';
         canonicalPath = `/recommendations/${slug}`;
       } else {
@@ -913,6 +929,20 @@ export function resolveTargetViewForBusiness(
   }
 
   if (route.explicitView === 'store') {
+    if (
+      business.pageMode === 'single_focus' &&
+      !route.categoryDeepLink &&
+      !route.itemDeepLink
+    ) {
+      const singleFocus = detectSingleFocusModule(business);
+      if (singleFocus) {
+        return {
+          targetView: singleFocus.targetView,
+          canonicalPath: isSubdomainOrCustom ? '/' : subPathFor(singleFocus.targetView),
+        };
+      }
+    }
+
     // Creator smart resolution:
     // If a creator hasn't enabled the digital products module, gracefully route visitors
     // to their active creator experience (Portfolio, Bio Link, Consultations, Events, etc.)
@@ -945,7 +975,22 @@ export function resolveTargetViewForBusiness(
     return { targetView: 'store', canonicalPath: subPathFor('store') };
   }
 
-  // 2. Handle Root Handle `/{slug}` or Subdomain Root `/`:
+  // 2. Single-Focus Mode at root handle `/{slug}` or subdomain `/`
+  if (
+    business.pageMode === 'single_focus' &&
+    !route.categoryDeepLink &&
+    !route.itemDeepLink
+  ) {
+    const singleFocus = detectSingleFocusModule(business);
+    if (singleFocus) {
+      return {
+        targetView: singleFocus.targetView,
+        canonicalPath: isSubdomainOrCustom ? '/' : subPathFor(singleFocus.targetView),
+      };
+    }
+  }
+
+  // 3. Handle Root Handle `/{slug}` or Subdomain Root `/`:
   if (!isCreator) {
     return { targetView: 'store', canonicalPath: subPathFor('store') };
   }

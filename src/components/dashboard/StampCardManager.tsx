@@ -37,18 +37,22 @@ import {
   StampMember,
 } from '../../services/counterModulesService';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
+import { ModuleActivityLeadsPanel } from './ModuleActivityLeadsPanel';
+import { notifyCrmUpdated } from '../../services/crmSyncService';
 
 interface StampCardManagerProps {
   business: BusinessProfile;
   onBusinessUpdated?: (updated: BusinessProfile) => void;
+  onOpenCrm?: () => void;
 }
 
 export const StampCardManager: React.FC<StampCardManagerProps> = ({
   business,
   onBusinessUpdated,
+  onOpenCrm,
 }) => {
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [subTab, setSubTab] = useState<'setup' | 'members'>('setup');
+  const [subTab, setSubTab] = useState<'setup' | 'members' | 'leads'>('setup');
   const [settings, setSettings] = useState<StampCardSettings>({
     ...DEFAULT_STAMP_CARD_SETTINGS,
   });
@@ -244,6 +248,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
         pageSlug: business.slug,
       });
       setMembers((prev) => prev.map((m) => (m.phone === member.phone ? updated : m)));
+      notifyCrmUpdated(business.id);
       showToast(`Reward confirmed for ${member.name}! Card reset to 0 stamps.`);
     } catch (err: any) {
       showToast(err?.message || 'Failed to redeem reward.', 'error');
@@ -257,6 +262,7 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
     try {
       await deleteStampMember(business.id, deleteTarget.phone);
       setMembers((prev) => prev.filter((m) => m.phone !== deleteTarget.phone));
+      notifyCrmUpdated(business.id);
       showToast(`Removed ${deleteTarget.name} from stamp card members.`);
     } catch (err: any) {
       showToast(err?.message || 'Could not delete member.', 'error');
@@ -447,10 +453,21 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
           <Users className="w-4 h-4" />
           Counter Redeem & Members
           {readyRewardsCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-[#14532D] text-white text-[11px] font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-[#14532D] text-white text-[11px] font-bold tabular-nums">
               {readyRewardsCount} Ready
             </span>
           )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('leads')}
+          className={`px-4 py-2.5 text-sm font-bold rounded-t-xl border-b-2 transition-colors cursor-pointer ${
+            subTab === 'leads'
+              ? 'border-[#14532D] text-[#14532D] bg-[#F6FAF7]'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Recent Activity &amp; Leads
         </button>
       </div>
 
@@ -881,6 +898,18 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB 3: CONTEXTUAL MINI-CRM */}
+      {subTab === 'leads' && (
+        <ModuleActivityLeadsPanel
+          business={business}
+          moduleType="stamp_card"
+          stampMembers={members}
+          stampTarget={settings.totalStampsRequired}
+          onRefresh={loadAll}
+          onOpenMasterCrm={onOpenCrm}
+        />
       )}
 
       {/* PRINTABLE A4 COUNTER STAMP QR STANDEE MODAL */}
