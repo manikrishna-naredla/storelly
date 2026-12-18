@@ -830,7 +830,7 @@ export async function adminSaveGlobalSettings(settings: PlatformGlobalSettings):
 }
 
 export const DEFAULT_SEO_CONFIG: PlatformSeoConfig = {
-  googleVerification: '',
+  googleVerification: 'R4dAqtGa80Kf66QkWWSs27d0wMKPFBuZBRaXDso-98k',
   metaTitle: 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
   metaDescription: 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.',
   defaultTitle: 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
@@ -951,7 +951,7 @@ function normalizeSeoConfig(raw?: Partial<PlatformSeoConfig> | null): PlatformSe
     .replace(/\/+$/, '');
   const ogImage = (raw?.defaultOgImage || DEFAULT_SEO_CONFIG.defaultOgImage || 'https://pagebee.in/og-banner.png').trim();
   return {
-    googleVerification: sanitizeGoogleVerificationToken(raw?.googleVerification),
+    googleVerification: sanitizeGoogleVerificationToken(raw?.googleVerification) || DEFAULT_SEO_CONFIG.googleVerification,
     metaTitle: title,
     metaDescription: desc,
     defaultTitle: title,

@@ -5,16 +5,61 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
+import { fileURLToPath } from "url";
+import { createRequire } from "module";
 import bodyParser from "body-parser";
 import Razorpay from "razorpay";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getFirestore, doc, getDoc, collection, query, where, getDocs, limit, updateDoc, setDoc, runTransaction } from "firebase/firestore";
-import { initializeApp as initAdminApp, getApps as getAdminApps } from "firebase-admin/app";
+import { initializeApp as initAdminApp, getApps as getAdminApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore as getAdminFirestore } from "firebase-admin/firestore";
-import appletConfig from "./firebase-applet-config.json";
+
+const safeDirname = (() => {
+  try {
+    if (typeof __dirname !== "undefined") return __dirname;
+  } catch {}
+  try {
+    return path.dirname(fileURLToPath(import.meta.url));
+  } catch {}
+  return process.cwd();
+})();
+
+function loadAppletConfig(): Record<string, any> {
+  const candidates = [
+    path.join(process.cwd(), "firebase-applet-config.json"),
+    path.join(safeDirname, "firebase-applet-config.json"),
+    path.join(safeDirname, "..", "firebase-applet-config.json"),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, "utf-8");
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn(`[Firebase Config] Failed to parse ${filePath}:`, err);
+    }
+  }
+  try {
+    const req = createRequire(import.meta.url);
+    const loaded = req("./firebase-applet-config.json");
+    if (loaded && typeof loaded === "object") return loaded;
+  } catch {}
+  return {
+    projectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || "",
+    apiKey: process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "",
+    authDomain: process.env.FIREBASE_AUTH_DOMAIN || process.env.VITE_FIREBASE_AUTH_DOMAIN || "",
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || "",
+    appId: process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || "",
+  };
+}
+
+const appletConfig = loadAppletConfig();
 
 // Prevent unhandled promise rejections and uncaught exceptions from terminating the server process
 process.on("uncaughtException", (err) => {
@@ -25,28 +70,67 @@ process.on("unhandledRejection", (reason, promise) => {
   console.error("CRITICAL: Unhandled Rejection at:", promise, "reason:", reason);
 });
 
-// Initialize Firebase Client for canonical server-side data verification
-const firebaseApp = !getApps().length
-  ? initializeApp({
-      apiKey: appletConfig.apiKey,
-      authDomain: appletConfig.authDomain,
-      projectId: appletConfig.projectId,
-      storageBucket: appletConfig.storageBucket,
-      appId: appletConfig.appId,
-    })
-  : getApp();
-
-// Initialize Firebase Admin for token verification and authoritative operations
-if (!getAdminApps().length) {
-  initAdminApp({
-    projectId: appletConfig.projectId,
-  });
+// Initialize Firebase Client for canonical server-side data verification (guarded)
+let firebaseApp: any = null;
+let serverDb: any = null;
+try {
+  if (appletConfig.apiKey && appletConfig.projectId) {
+    firebaseApp = !getApps().length
+      ? initializeApp({
+          apiKey: appletConfig.apiKey,
+          authDomain: appletConfig.authDomain,
+          projectId: appletConfig.projectId,
+          storageBucket: appletConfig.storageBucket,
+          appId: appletConfig.appId,
+        })
+      : getApp();
+    serverDb = getFirestore(firebaseApp);
+  } else {
+    console.warn("[Firebase Client] Missing projectId/apiKey; client fallback DB disabled.");
+  }
+} catch (err) {
+  console.warn("[Firebase Client] Initialization failed (non-fatal):", err);
 }
 
-// Strictly target the "(default)" Firestore database across Admin & Client SDKs
-const adminDb = getAdminFirestore();
-
-const serverDb = getFirestore(firebaseApp);
+// Initialize Firebase Admin for token verification and authoritative operations (guarded)
+let adminDb: ReturnType<typeof getAdminFirestore> | null = null;
+let isFirebaseAdminReady = false;
+try {
+  if (!getAdminApps().length) {
+    const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    if (rawSa && rawSa.trim()) {
+      const parsedSa = JSON.parse(rawSa);
+      if (!parsedSa || typeof parsedSa !== "object" || !parsedSa.client_email || !parsedSa.private_key) {
+        throw new Error("Malformed FIREBASE_SERVICE_ACCOUNT JSON: missing client_email or private_key");
+      }
+      initAdminApp({
+        credential: cert(parsedSa),
+        projectId: parsedSa.project_id || appletConfig.projectId || undefined,
+      });
+    } else if (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+      initAdminApp({
+        credential: cert({
+          projectId: process.env.FIREBASE_PROJECT_ID || appletConfig.projectId,
+          clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        }),
+        projectId: process.env.FIREBASE_PROJECT_ID || appletConfig.projectId || undefined,
+      });
+    } else if (appletConfig.projectId) {
+      initAdminApp({
+        projectId: appletConfig.projectId,
+      });
+    } else {
+      throw new Error("Missing Firebase projectId and service account credentials");
+    }
+  }
+  adminDb = getAdminFirestore();
+  isFirebaseAdminReady = true;
+} catch (err) {
+  console.warn("[Firebase Admin] Initialization skipped (missing or malformed credentials):", err);
+  adminDb = null;
+  isFirebaseAdminReady = false;
+}
 
 // Initialize Razorpay strictly from secure environment/database configuration (NO hardcoded secrets)
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || "";
@@ -59,6 +143,7 @@ const razorpay = (RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET)
 
 async function readPublicDoc(collectionPath: string[], docId: string): Promise<any | null> {
   try {
+    if (!adminDb) throw new Error("Firebase Admin Firestore unavailable");
     let ref: any = adminDb;
     for (let i = 0; i < collectionPath.length; i += 2) {
       ref = ref.collection(collectionPath[i]);
@@ -70,6 +155,7 @@ async function readPublicDoc(collectionPath: string[], docId: string): Promise<a
     return snap.exists ? snap.data() : null;
   } catch (adminErr: any) {
     try {
+      if (!serverDb) return null;
       const [c0, ...rest] = collectionPath;
       const snap = await getDoc(doc(serverDb, c0, ...rest, docId));
       return snap.exists() ? snap.data() : null;
@@ -187,7 +273,7 @@ interface RateLimitOptions {
 
 const createRateLimiter = (options: RateLimitOptions) => {
   const requests = new Map<string, { count: number; resetTime: number }>();
-  setInterval(() => {
+  const cleanupTimer = setInterval(() => {
     const now = Date.now();
     for (const [key, data] of requests.entries()) {
       if (now > data.resetTime) {
@@ -195,6 +281,9 @@ const createRateLimiter = (options: RateLimitOptions) => {
       }
     }
   }, options.windowMs);
+  if (typeof (cleanupTimer as any).unref === "function") {
+    (cleanupTimer as any).unref();
+  }
 
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const ip = req.ip || req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown";
@@ -4108,6 +4197,7 @@ async function resolveBusinessOnServer(rawSlug: string): Promise<{
   let bizData: any = null;
 
   try {
+    if (!adminDb) throw new Error("Firebase Admin Firestore unavailable");
     const col = adminDb.collection("businesses");
     const sSnap = await col.where("slug", "==", slug).limit(1).get();
     if (!sSnap.empty) {
@@ -4134,6 +4224,7 @@ async function resolveBusinessOnServer(rawSlug: string): Promise<{
     }
   } catch (adminErr: any) {
     try {
+      if (!serverDb) return { business: cached?.data || null, quotaExceeded: false };
       const qSlug = query(collection(serverDb, "businesses"), where("slug", "==", slug), limit(1));
       const sSnap = await getDocs(qSlug);
       if (!sSnap.empty) {
@@ -4237,7 +4328,7 @@ interface ServerSeoConfig {
 }
 
 const DEFAULT_SERVER_SEO: ServerSeoConfig = {
-  googleVerification: "",
+  googleVerification: "R4dAqtGa80Kf66QkWWSs27d0wMKPFBuZBRaXDso-98k",
   defaultTitle: "PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS",
   defaultDescription:
     "Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.",
@@ -4294,7 +4385,7 @@ async function getServerSeoConfig(forceFresh = false): Promise<ServerSeoConfig> 
     const raw = primary || legacy;
     if (raw) {
       const normalized: ServerSeoConfig = {
-        googleVerification: sanitizeServerGscToken(raw.googleVerification),
+        googleVerification: sanitizeServerGscToken(raw.googleVerification) || DEFAULT_SERVER_SEO.googleVerification,
         defaultTitle: String(raw.defaultTitle || raw.metaTitle || DEFAULT_SERVER_SEO.defaultTitle).trim(),
         defaultDescription: String(raw.defaultDescription || raw.metaDescription || DEFAULT_SERVER_SEO.defaultDescription).trim(),
         defaultOgImage: String(raw.defaultOgImage || DEFAULT_SERVER_SEO.defaultOgImage).trim(),
@@ -4331,10 +4422,12 @@ async function fetchAllActivePublicBusinesses(): Promise<any[]> {
   };
 
   try {
+    if (!adminDb) throw new Error("Firebase Admin Firestore unavailable");
     const snap = await adminDb.collection("businesses").limit(1000).get();
     snap.docs.forEach((d) => pushBiz(d.data(), d.id));
   } catch {
     try {
+      if (!serverDb) throw new Error("Server Firestore unavailable");
       const snap = await getDocs(query(collection(serverDb, "businesses"), limit(1000)));
       snap.docs.forEach((d) => pushBiz(d.data(), d.id));
     } catch {
@@ -4361,11 +4454,14 @@ async function fetchStoreExtrasForSchema(businessId: string): Promise<{
   try {
     let revDocs: any[] = [];
     try {
+      if (!adminDb) throw new Error("Admin DB unavailable");
       const revSnap = await adminDb.collection("businesses").doc(businessId).collection("reviews").limit(30).get();
       revDocs = revSnap.docs.map((d) => d.data());
     } catch {
-      const revSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "reviews"), limit(30)));
-      revDocs = revSnap.docs.map((d) => d.data());
+      if (serverDb) {
+        const revSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "reviews"), limit(30)));
+        revDocs = revSnap.docs.map((d) => d.data());
+      }
     }
     const approved = revDocs.filter((r) => r && r.isApproved !== false && r.status !== "rejected" && Number(r.rating) > 0);
     if (approved.length > 0) {
@@ -4378,11 +4474,14 @@ async function fetchStoreExtrasForSchema(businessId: string): Promise<{
   try {
     let catDocs: any[] = [];
     try {
+      if (!adminDb) throw new Error("Admin DB unavailable");
       const catSnap = await adminDb.collection("businesses").doc(businessId).collection("catalog").limit(5).get();
       catDocs = catSnap.docs.map((d) => d.data());
     } catch {
-      const catSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "catalog"), limit(5)));
-      catDocs = catSnap.docs.map((d) => d.data());
+      if (serverDb) {
+        const catSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "catalog"), limit(5)));
+        catDocs = catSnap.docs.map((d) => d.data());
+      }
     }
     for (const item of catDocs) {
       if (item && item.name && item.isAvailable !== false) {
@@ -4635,85 +4734,119 @@ function buildLandingMeta(baseUrl: string, seo: ServerSeoConfig): ResolvedPageMe
   };
 }
 
+async function withMetaTimeout<T>(promise: Promise<T>, fallback: T, ms = 2500): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+      }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function getStoreMetaForPath(reqPath: string, host: string, protocol: string): Promise<ResolvedPageMeta | null> {
-  const cleanHost = (host || "").toLowerCase().trim().split(":")[0].replace(/\.$/, "");
-  const cleanPath = reqPath.split("?")[0].replace(/^\/+|\/+$/g, "");
-  if (cleanPath.startsWith("api") || cleanPath.includes(".")) {
-    return null;
-  }
-
-  const seo = await getServerSeoConfig();
-  const baseUrl = seo.canonicalBaseUrl || `${protocol || "https"}://${cleanHost || "pagebee.in"}`;
-
-  let slug = "";
-  let isSubdomainRoute = false;
-  const reservedSubdomains = new Set(["www", "app", "admin", "api", "mail", "cdn", "staging", "dev", "static", "assets"]);
-  if (cleanHost.endsWith(".pagebee.in")) {
-    const subPrefix = cleanHost.slice(0, -".pagebee.in".length);
-    if (subPrefix && !subPrefix.includes(".") && !reservedSubdomains.has(subPrefix)) {
-      slug = subPrefix;
-      isSubdomainRoute = true;
+  try {
+    const cleanHost = (host || "").toLowerCase().trim().split(":")[0].replace(/\.$/, "");
+    let cleanPath = "";
+    try {
+      cleanPath = reqPath.split("?")[0].replace(/^\/+|\/+$/g, "");
+    } catch {
+      cleanPath = "";
     }
-  }
+    if ((cleanPath.startsWith("api") && cleanPath !== "api/index") || cleanPath.includes(".")) {
+      return null;
+    }
+    if (cleanPath === "api/index") {
+      cleanPath = "";
+    }
 
-  if (!slug && cleanPath) {
-    if (cleanPath.startsWith("@")) {
-      slug = decodeURIComponent(cleanPath.slice(1).split("/")[0]);
-    } else {
-      const parts = cleanPath.split("/");
-      const prefix = parts[0].toLowerCase();
-      if (
-        [
-          "store",
-          "digital",
-          "p",
-          "portfolio",
-          "creator",
-          "card",
-          "quote",
-          "quotes",
-          "reviews",
-          "testimonials",
-          "events",
-          "event",
-          "consult",
-          "consultations",
-          "book",
-          "recommendations",
-          "affiliate",
-          "offers",
-          "reels",
-          "vip",
-          "stamp",
-          "hub",
-        ].includes(prefix) &&
-        parts[1]
-      ) {
-        slug = decodeURIComponent(parts[1]).replace(/^@/, "");
-      } else if (parts.length === 3 && parts[1].toLowerCase() === "collection" && parts[2]) {
-        slug = decodeURIComponent(parts[0]).replace(/^@/, "");
-      } else if (
-        parts.length === 2 &&
-        ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(
-          parts[1].toLowerCase()
-        )
-      ) {
-        slug = decodeURIComponent(parts[0]).replace(/^@/, "");
-      } else if (
-        parts.length === 1 &&
-        !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms", "collection", "collections"].includes(prefix)
-      ) {
-        slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+    const seo = await withMetaTimeout(getServerSeoConfig(), { ...DEFAULT_SERVER_SEO }, 1500);
+    const baseUrl = seo.canonicalBaseUrl || `${protocol || "https"}://${cleanHost || "pagebee.in"}`;
+
+    let slug = "";
+    let isSubdomainRoute = false;
+    const reservedSubdomains = new Set(["www", "app", "admin", "api", "mail", "cdn", "staging", "dev", "static", "assets"]);
+    if (cleanHost.endsWith(".pagebee.in")) {
+      const subPrefix = cleanHost.slice(0, -".pagebee.in".length);
+      if (subPrefix && !subPrefix.includes(".") && !reservedSubdomains.has(subPrefix)) {
+        slug = subPrefix;
+        isSubdomainRoute = true;
       }
     }
-  }
 
-  if (!slug) {
-    return buildLandingMeta(baseUrl, seo);
-  }
+    if (!slug && cleanPath) {
+      if (cleanPath.startsWith("@")) {
+        slug = decodeURIComponent(cleanPath.slice(1).split("/")[0]);
+      } else {
+        const parts = cleanPath.split("/");
+        const prefix = parts[0].toLowerCase();
+        if (
+          [
+            "store",
+            "digital",
+            "p",
+            "portfolio",
+            "creator",
+            "card",
+            "quote",
+            "quotes",
+            "reviews",
+            "testimonials",
+            "events",
+            "event",
+            "consult",
+            "consultations",
+            "book",
+            "recommendations",
+            "affiliate",
+            "offers",
+            "reels",
+            "vip",
+            "stamp",
+            "hub",
+          ].includes(prefix) &&
+          parts[1]
+        ) {
+          slug = decodeURIComponent(parts[1]).replace(/^@/, "");
+        } else if (parts.length === 3 && parts[1].toLowerCase() === "collection" && parts[2]) {
+          slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+        } else if (
+          parts.length === 2 &&
+          ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(
+            parts[1].toLowerCase()
+          )
+        ) {
+          slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+        } else if (
+          parts.length === 1 &&
+          !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms", "collection", "collections"].includes(prefix)
+        ) {
+          slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+        }
+      }
+    }
 
-  try {
-    const { business: bizData } = await resolveBusinessOnServer(slug);
+    if (!slug) {
+      return buildLandingMeta(baseUrl, seo);
+    }
+
+    // If neither Admin SDK nor Client SDK could initialize, skip server-side OG lookup cleanly
+    if (!isFirebaseAdminReady && !serverDb) {
+      console.warn("[Meta Injection] Firebase unavailable; skipping server-side OG lookup.");
+      return buildLandingMeta(baseUrl, seo);
+    }
+
+    const { business: bizData } = await withMetaTimeout(
+      resolveBusinessOnServer(slug),
+      { business: null, quotaExceeded: false },
+      2500
+    );
     if (!bizData || bizData.status === "deleted" || bizData.status === "suspended") {
       return buildLandingMeta(baseUrl, seo);
     }
@@ -4746,7 +4879,9 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
     const cleanSlug = encodeURIComponent(String(bizData.slug || slug).replace(/^@/, "").trim());
     const canonicalUrl = isSubdomainRoute ? `https://${cleanHost}` : `${baseUrl}/${cleanSlug}`;
 
-    const extras = bizData.id ? await fetchStoreExtrasForSchema(bizData.id) : { ratingValue: 0, reviewCount: 0, offers: [] };
+    const extras = bizData.id
+      ? await withMetaTimeout(fetchStoreExtrasForSchema(bizData.id), { ratingValue: 0, reviewCount: 0, offers: [] }, 1200)
+      : { ratingValue: 0, reviewCount: 0, offers: [] };
     const ratingValue = extras.ratingValue || Number(bizData.averageRating || bizData.rating || 0);
     const reviewCount = extras.reviewCount || Number(bizData.reviewCount || bizData.ratingCount || 0);
 
@@ -4810,7 +4945,7 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
     };
   } catch (err) {
     console.warn("[Meta Injection] Error resolving store metadata:", err);
-    return buildLandingMeta(baseUrl, seo);
+    return buildLandingMeta("https://pagebee.in", DEFAULT_SERVER_SEO);
   }
 }
 
@@ -4844,10 +4979,14 @@ function injectOpenGraphMeta(html: string, meta: ResolvedPageMeta | null): strin
   );
 
   if (meta.googleVerification) {
-    result = result.replace(
-      /<!--\s*GSC_VERIFICATION_META\s*-->/i,
-      `<meta name="google-site-verification" content="${escapeHtmlMeta(meta.googleVerification)}" />`
-    );
+    const gscTag = `<meta name="google-site-verification" content="${escapeHtmlMeta(meta.googleVerification)}" />`;
+    if (/<meta\s+name=["']google-site-verification["'][^>]*\/?>/i.test(result)) {
+      result = result.replace(/<meta\s+name=["']google-site-verification["'][^>]*\/?>/i, gscTag);
+    } else if (/<!--\s*GSC_VERIFICATION_META\s*-->/i.test(result)) {
+      result = result.replace(/<!--\s*GSC_VERIFICATION_META\s*-->/i, gscTag);
+    } else {
+      result = result.replace(/<\/head>/i, `  ${gscTag}\n  </head>`);
+    }
   }
 
   result = result.replace(
@@ -4902,53 +5041,227 @@ function injectOpenGraphMeta(html: string, meta: ResolvedPageMeta | null): strin
   return result;
 }
 
+const FALLBACK_HTML_SHELL = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PageBee.in — Instant Public Storefront, Bio Link &amp; Creator Commerce OS</title>
+    <meta name="description" content="Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes." />
+    <meta name="keywords" content="pagebee, pagebee.in, digital store, whatsapp store" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://pagebee.in" />
+    <meta name="google-site-verification" content="R4dAqtGa80Kf66QkWWSs27d0wMKPFBuZBRaXDso-98k" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PageBee.in — Instant Public Storefront &amp; Creator Commerce OS" />
+    <meta property="og:description" content="Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes." />
+    <meta property="og:image" content="https://pagebee.in/og-banner.png" />
+    <meta property="og:image:secure_url" content="https://pagebee.in/og-banner.png" />
+    <meta property="og:image:alt" content="PageBee.in" />
+    <meta property="og:url" content="https://pagebee.in" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PageBee.in — Instant Public Storefront &amp; Creator Commerce OS" />
+    <meta name="twitter:description" content="Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes." />
+    <meta name="twitter:image" content="https://pagebee.in/og-banner.png" />
+    <script type="application/ld+json" id="pagebee-seo-schema">{}</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>`;
+
+let cachedProductionHtml: string | null = null;
+
 function findProductionHtmlPath(): string | null {
-  const distHtml = path.join(process.cwd(), "dist", "index.html");
-  if (fs.existsSync(distHtml)) return distHtml;
-  const rootHtml = path.join(process.cwd(), "index.html");
-  if (fs.existsSync(rootHtml)) return rootHtml;
+  const candidates = [
+    path.join(process.cwd(), "dist", "index.html"),
+    path.join(safeDirname, "..", "dist", "index.html"),
+    path.join(safeDirname, "dist", "index.html"),
+    path.join(process.cwd(), "index.html"),
+    path.join(safeDirname, "..", "index.html"),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {}
+  }
   return null;
+}
+
+function isSafePublicHost(hostWithPort: string): boolean {
+  const hostNoPort = hostWithPort.split(":")[0].toLowerCase().trim();
+  if (!hostNoPort || !hostNoPort.includes(".")) return false;
+  if (!/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(hostWithPort)) return false;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostNoPort)) return false;
+  if (
+    hostNoPort === "localhost" ||
+    hostNoPort.endsWith(".local") ||
+    hostNoPort.endsWith(".internal") ||
+    hostNoPort.endsWith(".localhost")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function getSafeRequestOrigin(req?: express.Request): string {
+  const rawHost = String(req?.get?.("host") || req?.headers?.host || "pagebee.in").trim();
+  const hostOnly = rawHost.split(",")[0].trim();
+  const safeHost = isSafePublicHost(hostOnly)
+    ? hostOnly
+    : process.env.VERCEL_URL && isSafePublicHost(process.env.VERCEL_URL)
+    ? process.env.VERCEL_URL
+    : "pagebee.in";
+  return `https://${safeHost}`;
+}
+
+export async function resolveIndexHtml(req?: express.Request): Promise<string> {
+  if (cachedProductionHtml) {
+    return cachedProductionHtml;
+  }
+
+  const diskPath = findProductionHtmlPath();
+  if (diskPath) {
+    try {
+      const content = fs.readFileSync(diskPath, "utf-8");
+      if (content && content.includes("<html")) {
+        cachedProductionHtml = content;
+        return content;
+      }
+    } catch (err) {
+      console.warn(`[HTML Resolver] Failed reading ${diskPath}:`, err);
+    }
+  }
+
+  // Fallback: fetch static /index.html from request origin (guarded against loops)
+  if (req && !req.headers["x-pagebee-origin-fetch"]) {
+    try {
+      const origin = getSafeRequestOrigin(req);
+      const resp = await fetch(`${origin}/index.html`, {
+        method: "GET",
+        headers: {
+          "x-pagebee-origin-fetch": "1",
+          Accept: "text/html",
+        },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (resp.ok) {
+        const fetchedHtml = await resp.text();
+        if (fetchedHtml && fetchedHtml.includes("<html") && fetchedHtml.includes('id="root"')) {
+          cachedProductionHtml = fetchedHtml;
+          return fetchedHtml;
+        }
+      }
+    } catch (fetchErr) {
+      console.warn("[HTML Resolver] Origin /index.html fetch fallback failed:", fetchErr);
+    }
+  }
+
+  return FALLBACK_HTML_SHELL;
+}
+
+function extractEffectiveSpaPath(req: express.Request): string {
+  try {
+    const rawHeaderUrl =
+      (req.headers["x-vercel-original-url"] as string) ||
+      (req.headers["x-forwarded-uri"] as string) ||
+      (req.headers["x-invoke-path"] as string) ||
+      "";
+    const candidate = rawHeaderUrl ? rawHeaderUrl.split("?")[0] : req.path || "/";
+    if (candidate === "/api/index" || candidate === "/api/index.ts") {
+      const origUrl = (req.originalUrl || "/").split("?")[0];
+      if (origUrl && origUrl !== "/api/index" && origUrl !== "/api/index.ts") {
+        return origUrl;
+      }
+      return "/";
+    }
+    return candidate || "/";
+  } catch {
+    return "/";
+  }
 }
 
 // Production / Vercel HTML route handler (runs outside startServer so Vercel serverless exports include it)
 if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
-  const distPath = path.join(process.cwd(), "dist");
-  if (fs.existsSync(distPath)) {
-    app.use(express.static(distPath, { index: false }));
+  const distCandidates = [
+    path.join(process.cwd(), "dist"),
+    path.join(safeDirname, "..", "dist"),
+    path.join(safeDirname, "dist"),
+  ];
+  for (const distPath of distCandidates) {
+    try {
+      if (fs.existsSync(distPath)) {
+        app.use(express.static(distPath, { index: false }));
+        break;
+      }
+    } catch {}
   }
 
   app.use(async (req, res, next) => {
-    if (
-      req.method === "GET" &&
-      !req.path.startsWith("/api") &&
-      req.path !== "/robots.txt" &&
-      req.path !== "/sitemap.xml" &&
-      !req.path.includes(".")
-    ) {
-      try {
-        const indexHtmlPath = findProductionHtmlPath();
-        if (indexHtmlPath) {
-          let template = fs.readFileSync(indexHtmlPath, "utf-8");
-          try {
-            const host = req.get("host") || "pagebee.in";
-            const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : "https";
-            const meta = await getStoreMetaForPath(req.path, host, protocol);
-            if (meta) {
-              template = injectOpenGraphMeta(template, meta);
-            }
-          } catch {}
-          res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
-          return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(template);
+    try {
+      const effectivePath = extractEffectiveSpaPath(req);
+      const isApiCall =
+        (req.path.startsWith("/api/") && req.path !== "/api/index") ||
+        effectivePath.startsWith("/api/");
+      const isSpecialAsset =
+        req.path === "/robots.txt" ||
+        req.path === "/sitemap.xml" ||
+        req.path === "/widget.js" ||
+        effectivePath.includes(".");
+
+      if (req.method === "GET" && !isApiCall && !isSpecialAsset) {
+        let template = await resolveIndexHtml(req);
+        try {
+          const host = req.get("host") || "pagebee.in";
+          const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : "https";
+          const meta = await getStoreMetaForPath(effectivePath, host, protocol);
+          if (meta) {
+            template = injectOpenGraphMeta(template, meta);
+          }
+        } catch (metaErr) {
+          console.warn("[OG Injection] Non-fatal meta fallback:", metaErr);
         }
-      } catch {}
+        res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+        return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(template);
+      }
+    } catch (handlerErr) {
+      console.error("[Production HTML Handler Error]:", handlerErr);
+      if (!res.headersSent && req.method === "GET" && !req.path.startsWith("/api/")) {
+        try {
+          const safeHtml = await resolveIndexHtml(req);
+          return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(safeHtml);
+        } catch {
+          return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(FALLBACK_HTML_SHELL);
+        }
+      }
     }
     next();
+  });
+
+  // Global Express Error Handler for Vercel / Production serverless invocations
+  app.use(async (err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error("[Express Serverless Global Error]:", err);
+    if (res.headersSent) return;
+    if (req.method === "GET" && !req.path.startsWith("/api/")) {
+      try {
+        const safeHtml = await resolveIndexHtml(req);
+        return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(safeHtml);
+      } catch {
+        return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(FALLBACK_HTML_SHELL);
+      }
+    }
+    return res.status(500).json({ error: "Internal Server Error", message: err?.message || "Unexpected server error" });
   });
 }
 
 const startServer = async () => {
-  // Vite middleware for development
+  // Vite middleware for development (loaded dynamically so Vercel serverless never bundles Vite)
   if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
+    const vitePkg = "vite";
+    const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: "spa",
@@ -4997,23 +5310,25 @@ const startServer = async () => {
     });
 
     app.use(vite.middlewares);
+
+    // Global Express Error Handler for local/Node server
+    app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+      console.error("[Express Global Internal Error]:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Internal Server Error", message: err?.message || "Unexpected server error" });
+      }
+    });
   }
 
-  // Global Express Error Handler
-  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    console.error("[Express Global Internal Error]:", err);
-    if (!res.headersSent) {
-      res.status(500).json({ error: "Internal Server Error", message: err?.message || "Unexpected server error" });
-    }
-  });
+  if (!process.env.VERCEL) {
+    const server = app.listen(Number(PORT), "0.0.0.0", () => {
+      console.log(`Server running on http://0.0.0.0:${PORT}`);
+    });
 
-  const server = app.listen(Number(PORT), "0.0.0.0", () => {
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
-  });
-
-  // Set generous keep-alive timeouts to prevent connection drops behind Cloud Run reverse proxies
-  server.keepAliveTimeout = 65000;
-  server.headersTimeout = 66000;
+    // Set generous keep-alive timeouts to prevent connection drops behind Cloud Run reverse proxies
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
+  }
 };
 
 if (!process.env.VERCEL && process.env.NODE_ENV !== "test") {
