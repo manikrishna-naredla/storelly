@@ -28,7 +28,7 @@ import { adminGetLandingHero, DEFAULT_LANDING_HERO } from '../../services/adminS
 import { PlatformLandingHeroConfig } from '../../types/admin';
 
 interface MasterLandingViewProps {
-  onOpenAuth: (mode: 'login' | 'signup') => void;
+  onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
   onOpenMasterAdmin?: () => void;
 }
 

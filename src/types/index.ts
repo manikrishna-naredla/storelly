@@ -213,6 +213,7 @@ export interface BusinessProfile {
   publicProfileStatus?: 'published' | 'draft'; // Specific for creators
   shareCount?: number;
   bioRouting?: 'standalone' | 'storefront' | 'both';
+  pageMode?: 'unified' | 'single_focus';
   bioTheme?: any;
   showStoreOnBio?: boolean;
   showPortfolioOnBio?: boolean;

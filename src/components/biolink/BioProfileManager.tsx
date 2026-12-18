@@ -940,6 +940,75 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           {/* TAB 1: LINKS MANAGEMENT */}
           {activeTab === 'links' && (
             <div className="space-y-6">
+              {/* Auto-Connected Store & Growth Cards Panel */}
+              <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#14532D]/10 border border-[#14532D]/20 text-[#14532D] text-[11px] font-bold uppercase tracking-wider">
+                    <Store className="w-3.5 h-3.5 text-[#14532D]" />
+                    Auto-Connected Store &amp; Growth Cards
+                  </div>
+                  <h3 className="text-base sm:text-lg font-black font-heading text-slate-900">
+                    Embed Store &amp; Offers Inside Bio Page Automatically
+                  </h3>
+                  <p className="text-xs text-slate-500 max-w-2xl">
+                    Never copy-paste store URLs manually. Toggle on below to automatically render rich live store preview cards and active offer badges directly on your Bio link page.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {/* 1. Show Product Store Card */}
+                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <h4 className="text-xs font-bold text-slate-900">Show Product Store Card</h4>
+                      <p className="text-[11px] text-slate-500">Renders live catalog preview card linking to your store.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSection('showStoreLink', !theme.showStoreLink)}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
+                        theme.showStoreLink ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                      }`}
+                    >
+                      {theme.showStoreLink ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+
+                  {/* 2. Show Active Offers & Passes */}
+                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <h4 className="text-xs font-bold text-slate-900">Show Active Offers &amp; Passes</h4>
+                      <p className="text-[11px] text-slate-500">Embeds live discount coupons &amp; membership passes.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSection('showPortfolioLink', !theme.showPortfolioLink)}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
+                        theme.showPortfolioLink ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                      }`}
+                    >
+                      {theme.showPortfolioLink ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+
+                  {/* 3. Show Digital PDFs / Rate Card */}
+                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <h4 className="text-xs font-bold text-slate-900">Show Digital PDFs / Rate Card</h4>
+                      <p className="text-[11px] text-slate-500">Links active rate cards &amp; digital downloads.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSection('showOfficialLinksBadge', !theme.showOfficialLinksBadge)}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
+                        theme.showOfficialLinksBadge ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                      }`}
+                    >
+                      {theme.showOfficialLinksBadge ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* "Add Any Link Type" Preset Grid (From reference image!) */}
               <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
                 <div className="flex items-center justify-between">

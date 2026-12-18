@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES, getRelevantModulesForVertical } from "../../services/businessConfig";
-import { subscribeToPendingOrdersCount, getStorefrontUrl } from "../../services/firebaseService";
+import { subscribeToPendingOrdersCount, getStorefrontUrl, getCustomers } from "../../services/firebaseService";
 import { auth } from "../../config/firebase";
 import { isCreatorProfile, getProfileTypeLabel } from "../../utils/profileHelper";
 import { isCreatorModuleEnabled } from "../../utils/creatorModuleManager";
@@ -99,14 +99,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { t } = useLanguage();
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [customerCount, setCustomerCount] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  type SidebarGroupId = "my_page" | "offers_qr" | "customers_reviews" | "payments_settings";
+  type SidebarGroupId = "overview_crm" | "my_public_page" | "growth_qr" | "orders_settings";
   const [expandedGroups, setExpandedGroups] = useState<Record<SidebarGroupId, boolean>>({
-    my_page: true,
-    offers_qr: false,
-    customers_reviews: false,
-    payments_settings: false,
+    overview_crm: true,
+    my_public_page: true,
+    growth_qr: false,
+    orders_settings: false,
   });
 
   const toggleGroup = (groupId: SidebarGroupId) => {
@@ -131,6 +132,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (!storeUrl) return;
     window.open(storeUrl, '_blank');
   };
+
+  useEffect(() => {
+    if (!business?.id) {
+      setCustomerCount(0);
+      return;
+    }
+    getCustomers(business.id)
+      .then((list) => setCustomerCount(list.length))
+      .catch(() => {});
+  }, [business?.id]);
 
   useEffect(() => {
     if (!business?.id || !auth?.currentUser) {
@@ -182,219 +193,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
     badge?: string;
     visible: boolean;
     section: SidebarGroupId;
-  }[] = isCreator
-    ? [
-        // 1. My Page
-        { id: "overview", label: "Overview", icon: LayoutDashboard, visible: true, section: "my_page" },
-        { id: "share", label: "Profile Link & QR", icon: Share2, badge: "Public", visible: true, section: "my_page" },
-        { id: "modules", label: "Sections & Modules", icon: Layers, visible: true, section: "my_page" },
-        { id: "portfolio", label: "Portfolio", icon: Briefcase, badge: "Live", visible: isCreatorModuleEnabled(business, 'portfolio'), section: "my_page" },
-        { id: "biolink", label: "Bio Link", icon: Link, badge: "@link", visible: isCreatorModuleEnabled(business, 'universal_links'), section: "my_page" },
-        { id: "catalog", label: "Digital Products", icon: ShoppingBag, visible: isCreatorModuleEnabled(business, 'digital_products'), section: "my_page" },
-        { id: "rate_card", label: "Rate Card & Menu", icon: ListOrdered, badge: "Price List", visible: modules?.rate_card !== false, section: "my_page" },
-        { id: "events", label: "Events & Workshops", icon: Ticket, visible: isCreatorModuleEnabled(business, 'events_tickets'), section: "my_page" },
-        { id: "recommendations", label: "Recommendations", icon: Tag, visible: isCreatorModuleEnabled(business, 'affiliate_products'), section: "my_page" },
-        // 2. Offers & QR Growth
-        { id: "offers", label: "Offers & Passes", icon: Tag, badge: "QR", visible: modules?.offers !== false, section: "offers_qr" },
-        { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: modules?.membership_passes !== false, section: "offers_qr" },
-        { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: modules?.stamp_card !== false, section: "offers_qr" },
-        { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: modules?.counter_hub !== false, section: "offers_qr" },
-        { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: modules?.reel_finder !== false, section: "offers_qr" },
-        { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: modules?.vip_club !== false, section: "offers_qr" },
-        // 3. Customers & Reviews
-        { id: "orders", label: "Digital Sales", icon: Package, visible: isCreatorModuleEnabled(business, 'digital_products'), section: "customers_reviews" },
-        { id: "bookings", label: "1:1 Consultations", icon: CalendarCheck, visible: isCreatorModuleEnabled(business, 'booking_appointments'), section: "customers_reviews" },
-        { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isCreatorModuleEnabled(business, 'custom_quotes'), section: "customers_reviews" },
-        { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: modules?.custom_forms !== false, section: "customers_reviews" },
-        { id: "customers", label: "Unified CRM & Leads", icon: Users, visible: true, section: "customers_reviews" },
-        { id: "reviews", label: "Reviews Hub", icon: Star, visible: isCreatorModuleEnabled(business, 'reviews') && modules?.reviews !== false, section: "customers_reviews" },
-        // 4. Payments & Settings
-        { id: "analytics", label: "Traffic & Sales", icon: BarChart3, visible: true, section: "payments_settings" },
-        { id: "payments", label: "Payments", icon: CreditCard, visible: true, section: "payments_settings" },
-        { id: "notifications", label: "Activity", icon: Bell, visible: true, section: "payments_settings" },
-        { id: "settings", label: "Creator Profile", icon: Settings, visible: true, section: "payments_settings" },
-      ]
-    : [
-        // 1. My Page
-        {
-          id: "overview",
-          label: t("sidebar.dashboard"),
-          icon: LayoutDashboard,
-          visible: true,
-          section: "my_page",
-        },
-        {
-          id: "share",
-          label: "Store URL & QR",
-          icon: Share2,
-          badge: "Public",
-          visible: true,
-          section: "my_page",
-        },
-        {
-          id: "modules",
-          label: "Sections & Modules",
-          icon: Sliders,
-          visible: true,
-          section: "my_page",
-        },
-        {
-          id: "catalog",
-          label: bizMeta.itemPlural || t("sidebar.catalog"),
-          icon: Package,
-          visible:
-            (relevantModules.has('products') && !!modules?.products) ||
-            (relevantModules.has('services') && !!modules?.services) ||
-            (relevantModules.has('menu') && !!modules?.menu) ||
-            (relevantModules.has('rooms') && !!modules?.rooms) ||
-            (relevantModules.has('vehicles') && !!modules?.vehicles),
-          section: "my_page",
-        },
-        {
-          id: "categories",
-          label: t("sidebar.categories"),
-          icon: Layers,
-          visible:
-            (relevantModules.has('products') && !!modules?.products) ||
-            (relevantModules.has('services') && !!modules?.services) ||
-            (relevantModules.has('menu') && !!modules?.menu) ||
-            (relevantModules.has('rooms') && !!modules?.rooms) ||
-            (relevantModules.has('vehicles') && !!modules?.vehicles),
-          section: "my_page",
-        },
-        {
-          id: "rate_card",
-          label: "Rate Card & Menu",
-          icon: ListOrdered,
-          badge: "Price List",
-          visible: modules?.rate_card !== false,
-          section: "my_page",
-        },
-        // 2. Offers & QR Growth
-        {
-          id: "offers",
-          label: t("sidebar.offers"),
-          icon: Tag,
-          badge: "QR",
-          visible: modules?.offers !== false,
-          section: "offers_qr",
-        },
-        {
-          id: "membership_passes",
-          label: "Membership Passes",
-          icon: Ticket,
-          badge: "Check-In",
-          visible: modules?.membership_passes !== false,
-          section: "offers_qr",
-        },
-        {
-          id: "stamp_card",
-          label: "Stamp Card",
-          icon: Award,
-          badge: "Loyalty",
-          visible: modules?.stamp_card !== false,
-          section: "offers_qr",
-        },
-        {
-          id: "counter_hub",
-          label: "Counter Hub",
-          icon: QrCode,
-          badge: "1-Scan",
-          visible: modules?.counter_hub !== false,
-          section: "offers_qr",
-        },
-        {
-          id: "reel_finder",
-          label: "Reel Finder",
-          icon: Film,
-          badge: "#Code",
-          visible: modules?.reel_finder !== false,
-          section: "offers_qr",
-        },
-        {
-          id: "vip_club",
-          label: "VIP Club",
-          icon: Crown,
-          badge: "VIP",
-          visible: modules?.vip_club !== false,
-          section: "offers_qr",
-        },
-        // 3. Customers & Reviews
-        {
-          id: "orders",
-          label: t("sidebar.orders"),
-          icon: ShoppingBag,
-          badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined,
-          visible:
-            (relevantModules.has('cart_ordering') && !!modules?.cart_ordering) ||
-            (relevantModules.has('menu') && !!modules?.menu) ||
-            (relevantModules.has('products') && !!modules?.products) ||
-            (relevantModules.has('table_delivery') && !!modules?.table_delivery) ||
-            (relevantModules.has('inquiries') && !!modules?.inquiries),
-          section: "customers_reviews",
-        },
-        {
-          id: "bookings",
-          label: t("sidebar.bookings"),
-          icon: CalendarCheck,
-          visible:
-            (relevantModules.has('booking_appointments') && !!modules?.booking_appointments) ||
-            (relevantModules.has('stay_booking') && !!modules?.stay_booking) ||
-            (relevantModules.has('rental_booking') && !!modules?.rental_booking),
-          section: "customers_reviews",
-        },
-        {
-          id: "custom_forms",
-          label: "Enquiry Forms",
-          icon: ClipboardList,
-          badge: "Form",
-          visible: modules?.custom_forms !== false,
-          section: "customers_reviews",
-        },
-        {
-          id: "customers",
-          label: t("sidebar.customers"),
-          icon: Users,
-          visible: true,
-          section: "customers_reviews",
-        },
-        {
-          id: "reviews",
-          label: t("sidebar.reviews"),
-          icon: Star,
-          visible: modules?.reviews !== false,
-          section: "customers_reviews",
-        },
-        // 4. Payments & Settings
-        {
-          id: "analytics",
-          label: t("sidebar.analytics"),
-          icon: BarChart3,
-          visible: true,
-          section: "payments_settings",
-        },
-        {
-          id: "payments",
-          label: t("sidebar.payments"),
-          icon: CreditCard,
-          visible: true,
-          section: "payments_settings",
-        },
-        {
-          id: "notifications",
-          label: t("sidebar.notifications"),
-          icon: Bell,
-          visible: true,
-          section: "payments_settings",
-        },
-        {
-          id: "settings",
-          label: t("sidebar.settings"),
-          icon: Settings,
-          visible: true,
-          section: "payments_settings",
-        },
-      ];
+  }[] = [
+    // 1. Overview & CRM
+    { id: "overview", label: t("sidebar.dashboard") || "Dashboard", icon: LayoutDashboard, visible: true, section: "overview_crm" },
+    { id: "customers", label: t("sidebar.customers") || "Customers & CRM", icon: Users, badge: customerCount > 0 ? customerCount.toString() : "CRM", visible: true, section: "overview_crm" },
+    { id: "orders", label: t("sidebar.orders") || "Digital Sales & Orders", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: true, section: "overview_crm" },
+    { id: "bookings", label: t("sidebar.bookings") || "Consultations & Bookings", icon: CalendarCheck, visible: true, section: "overview_crm" },
+    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: true, section: "overview_crm" },
+    { id: "reviews", label: t("sidebar.reviews") || "Reviews Hub", icon: Star, visible: modules?.reviews !== false, section: "overview_crm" },
+
+    // 2. My Public Page
+    { id: "share", label: "Store URL & QR", icon: Share2, badge: "Public", visible: true, section: "my_public_page" },
+    { id: "modules", label: "Sections & Modules", icon: Sliders, visible: true, section: "my_public_page" },
+    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Catalog", icon: Package, visible: true, section: "my_public_page" },
+    { id: "categories", label: t("sidebar.categories") || "Categories", icon: Layers, visible: true, section: "my_public_page" },
+    { id: "rate_card", label: "Rate Card & Menu", icon: ListOrdered, badge: "Price List", visible: modules?.rate_card !== false, section: "my_public_page" },
+    { id: "portfolio", label: "Portfolio", icon: Briefcase, badge: "Live", visible: isCreator ? isCreatorModuleEnabled(business, 'portfolio') : true, section: "my_public_page" },
+    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: true, section: "my_public_page" },
+    { id: "events", label: "Events & Workshops", icon: Ticket, visible: true, section: "my_public_page" },
+    { id: "recommendations", label: "Recommendations", icon: Tag, visible: true, section: "my_public_page" },
+
+    // 3. Growth & QR Tools
+    { id: "offers", label: t("sidebar.offers") || "Offers & Passes", icon: Tag, badge: "QR", visible: modules?.offers !== false, section: "growth_qr" },
+    { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: modules?.membership_passes !== false, section: "growth_qr" },
+    { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: modules?.stamp_card !== false, section: "growth_qr" },
+    { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: modules?.counter_hub !== false, section: "growth_qr" },
+    { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: modules?.reel_finder !== false, section: "growth_qr" },
+    { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: modules?.vip_club !== false, section: "growth_qr" },
+    { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: modules?.custom_forms !== false, section: "growth_qr" },
+
+    // 4. Orders & Settings
+    { id: "analytics", label: t("sidebar.analytics") || "Traffic & Sales", icon: BarChart3, visible: true, section: "orders_settings" },
+    { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: true, section: "orders_settings" },
+    { id: "notifications", label: t("sidebar.notifications") || "Activity", icon: Bell, visible: true, section: "orders_settings" },
+    { id: "settings", label: t("sidebar.settings") || "Settings & Profile", icon: Settings, visible: true, section: "orders_settings" },
+  ];
 
   // Ensure the group holding the active tab automatically expands when navigating
   useEffect(() => {
@@ -414,30 +247,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
     items: typeof navItems;
   }[] = [
     {
-      id: "my_page",
-      title: "My Page",
-      items: navItems.filter((item) => item.visible && item.section === "my_page"),
-      statusPill: `${navItems.filter((item) => item.visible && item.section === "my_page").length} active`,
+      id: "overview_crm",
+      title: "Overview & CRM",
+      items: navItems.filter((item) => item.visible && item.section === "overview_crm"),
+      statusPill: customerCount > 0 ? `${customerCount} contacts` : "Active",
     },
     {
-      id: "offers_qr",
-      title: "Offers & QR Growth",
-      items: navItems.filter((item) => item.visible && item.section === "offers_qr"),
-      statusPill: `${navItems.filter((item) => item.visible && item.section === "offers_qr").length} live`,
+      id: "my_public_page",
+      title: "My Public Page",
+      items: navItems.filter((item) => item.visible && item.section === "my_public_page"),
+      statusPill: "Store",
     },
     {
-      id: "customers_reviews",
-      title: "Customers & Reviews",
-      items: navItems.filter((item) => item.visible && item.section === "customers_reviews"),
-      statusPill:
-        pendingOrdersCount > 0
-          ? `${pendingOrdersCount} new`
-          : `${navItems.filter((item) => item.visible && item.section === "customers_reviews").length} tools`,
+      id: "growth_qr",
+      title: "Growth & QR Tools",
+      items: navItems.filter((item) => item.visible && item.section === "growth_qr"),
+      statusPill: "Live",
     },
     {
-      id: "payments_settings",
-      title: "Payments & Settings",
-      items: navItems.filter((item) => item.visible && item.section === "payments_settings"),
+      id: "orders_settings",
+      title: "Orders & Settings",
+      items: navItems.filter((item) => item.visible && item.section === "orders_settings"),
       statusPill: "Setup",
     },
   ];
@@ -608,7 +438,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </div>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-[var(--r6)] border shrink-0 tabular-nums ${
-                          hasActiveChild || (group.id === "customers_reviews" && pendingOrdersCount > 0)
+                          hasActiveChild || (group.id === "overview_crm" && (pendingOrdersCount > 0 || customerCount > 0))
                             ? "bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)]"
                             : "bg-[var(--bg)] text-[var(--t3)] border-[var(--border)]"
                         }`}
@@ -677,6 +507,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span>Master Admin Portal</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("modules");
+              onClose();
+            }}
+            className="w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 bg-[var(--card)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] text-xs font-bold transition shadow-[var(--shadow-xs)] cursor-pointer"
+          >
+            <Sliders className="w-3.5 h-3.5 text-[var(--g600)]" />
+            <span>+ Manage Modules</span>
+          </button>
 
           <button
             type="button"

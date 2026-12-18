@@ -31,6 +31,7 @@ import {
   ClipboardList,
   ListOrdered,
   ArrowRight,
+  LayoutGrid,
 } from "lucide-react";
 import { BusinessProfile, BusinessModules, EnabledSectionsConfig } from "../../types";
 import { updateBusinessProfile } from "../../services/firebaseService";
@@ -622,6 +623,87 @@ export const StandaloneToolsTogglePanel: React.FC<{
   );
 };
 
+export const PageModeSelector: React.FC<{
+  business: BusinessProfile;
+  onBusinessUpdated: (updated: BusinessProfile) => void;
+}> = ({ business, onBusinessUpdated }) => {
+  const [pageMode, setPageMode] = useState<'unified' | 'single_focus'>(business.pageMode || 'unified');
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPageMode(business.pageMode || 'unified');
+  }, [business.id, business.pageMode]);
+
+  const handleModeChange = async (newMode: 'unified' | 'single_focus') => {
+    const prev = pageMode;
+    setPageMode(newMode);
+    setIsSaving(true);
+    setErrorMsg(null);
+    try {
+      await updateBusinessProfile(business.id, { pageMode: newMode }, business);
+      onBusinessUpdated({ ...business, pageMode: newMode });
+    } catch (err: any) {
+      console.error('Error saving pageMode:', err);
+      setErrorMsg(err?.message || 'Could not update page mode.');
+      setPageMode(prev);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <section className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--r8)] bg-[#14532D]/10 border border-[#14532D]/20 text-[#14532D] text-[11px] font-bold uppercase tracking-wider">
+            <LayoutGrid className="w-3.5 h-3.5 text-[#14532D]" />
+            Page Rendering Mode
+          </span>
+          <h3 className="text-base sm:text-lg font-black font-heading text-[var(--t1)]">
+            Unified Smart Page vs. Single-Focus Mode
+          </h3>
+          <p className="text-xs text-[var(--t2)] max-w-2xl">
+            Choose how your public URL renders your storefront and modules. Unified Smart Page shows your custom section order; Single-Focus Mode renders a clean full-screen view when focusing on a single active module.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 bg-[var(--bg)] p-1 rounded-xl border border-[var(--border)] shrink-0">
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => handleModeChange('unified')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+              pageMode === 'unified'
+                ? 'bg-[#14532D] text-white shadow-sm'
+                : 'text-[var(--t2)] hover:text-[var(--t1)]'
+            }`}
+          >
+            Unified Smart Page
+          </button>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => handleModeChange('single_focus')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+              pageMode === 'single_focus'
+                ? 'bg-[#14532D] text-white shadow-sm'
+                : 'text-[var(--t2)] hover:text-[var(--t1)]'
+            }`}
+          >
+            Single-Focus Mode
+          </button>
+        </div>
+      </div>
+      {errorMsg && (
+        <div className="p-3 rounded-lg bg-rose-50 text-rose-800 text-xs font-semibold">
+          {errorMsg}
+        </div>
+      )}
+    </section>
+  );
+};
+
 export const ModuleManager: React.FC<ModuleManagerProps> = ({
   business,
   onBusinessUpdated,
@@ -738,6 +820,12 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
           )}
         </div>
       )}
+
+      {/* Page Rendering Mode Selector (Unified vs Single-Focus) */}
+      <PageModeSelector
+        business={business}
+        onBusinessUpdated={onBusinessUpdated}
+      />
 
       {/* Public Page Section Visibility Toggles (10 independent ON/OFF switches) */}
       <PublicSectionsVisibilityPanel

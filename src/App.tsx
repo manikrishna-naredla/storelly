@@ -46,6 +46,7 @@ import {
   Home,
   RefreshCw,
   AlertCircle,
+  Sliders,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { StorefrontCartProvider } from './context/StorefrontCartContext';
@@ -58,6 +59,7 @@ import {
   resolveBusinessByCustomDomainWithStatus,
   getBusinessById,
   createBusiness,
+  updateBusiness,
   getStorefrontUrl,
   subscribeToNotifications,
   markNotificationAsRead,
@@ -171,6 +173,44 @@ const DashboardTabSkeleton: React.FC = () => (
     <div className="h-64 bg-slate-200 rounded-2xl w-full" />
   </div>
 );
+
+export function mapIntentToDashboardTab(intent: string): DashboardTab {
+  switch (intent.toLowerCase()) {
+    case 'bio':
+    case 'biolink':
+      return 'biolink';
+    case 'affiliate':
+    case 'recommendations':
+      return 'recommendations';
+    case 'digital_products':
+    case 'digital':
+    case 'storefront':
+    case 'store':
+    case 'catalog':
+      return 'catalog';
+    case 'stamp_card':
+    case 'stamp':
+      return 'stamp_card';
+    case 'offers':
+      return 'offers';
+    case 'rate_card':
+    case 'menu':
+      return 'rate_card';
+    case 'forms':
+    case 'form':
+    case 'custom_forms':
+      return 'custom_forms';
+    case 'bookings':
+    case 'consultations':
+      return 'bookings';
+    case 'events':
+      return 'events';
+    case 'reviews':
+      return 'reviews';
+    default:
+      return 'overview';
+  }
+}
 
 /**
  * Extract quote payment parameters from URL
@@ -976,6 +1016,21 @@ function MainContent() {
     }
   }, [isMasterAdminMode, isOnboardingOpen, currentUser, selectedBusiness?.id, selectedBusiness?.name, selectedBusiness?.profileType, publicRouteInfo.isPublicRoute, publicStoreSlug, publicCustomDomainHost]);
 
+  // Handle pending intent after user is logged in and business is selected
+  useEffect(() => {
+    const pendingIntent = sessionStorage.getItem('pagebee_pending_intent');
+    if (pendingIntent && selectedBusiness) {
+      const tab = mapIntentToDashboardTab(pendingIntent);
+      setActiveTab(tab);
+      const modKey = pendingIntent === 'digital_products' ? 'digital_products' : pendingIntent === 'bio' ? 'universal_links' : pendingIntent;
+      if (modKey && selectedBusiness.modules) {
+        const updatedModules = { ...(selectedBusiness.modules || {}), [modKey]: true };
+        updateBusiness(selectedBusiness.id, { modules: updatedModules as any }, selectedBusiness).catch(() => {});
+      }
+      sessionStorage.removeItem('pagebee_pending_intent');
+    }
+  }, [selectedBusiness?.id]);
+
   // Business Selector Handler
   const handleSelectBusiness = (biz: BusinessProfile) => {
     selectBusiness(biz);
@@ -988,7 +1043,19 @@ function MainContent() {
     setIsOnboardingOpen(false);
     await refreshBusinesses();
     selectBusiness(newBiz);
-    setActiveTab('overview');
+    const pendingIntent = sessionStorage.getItem('pagebee_pending_intent');
+    if (pendingIntent) {
+      const tab = mapIntentToDashboardTab(pendingIntent);
+      setActiveTab(tab);
+      const modKey = pendingIntent === 'digital_products' ? 'digital_products' : pendingIntent === 'bio' ? 'universal_links' : pendingIntent;
+      if (modKey && newBiz.modules) {
+        const updatedModules = { ...(newBiz.modules || {}), [modKey]: true };
+        updateBusiness(newBiz.id, { modules: updatedModules as any }, newBiz).catch(() => {});
+      }
+      sessionStorage.removeItem('pagebee_pending_intent');
+    } else {
+      setActiveTab('overview');
+    }
   };
 
   // Create Business through Onboarding
@@ -1164,17 +1231,17 @@ function MainContent() {
       // Public URLs must NEVER use dashboard/auth guards or expose Dashboard/Edit/Manage/Owner controls.
       // Owner preview is strictly permitted ONLY if explicitly requested, authenticated user is verified owner or platform admin, and business is not deleted.
       const userEmailLower = currentUser?.email?.trim().toLowerCase() || '';
-      const isExplicitOwnerPreview =
-        publicRouteInfo.isExplicitPreview &&
-        Boolean(
-          currentUser &&
-            (targetBusiness.ownerId === currentUser.uid ||
-              isAuthorizedAdminUser ||
-              (userEmailLower &&
-                (targetBusiness.ownerEmail?.toLowerCase() === userEmailLower ||
-                  targetBusiness.email?.toLowerCase() === userEmailLower)))
-        ) &&
-        targetBusiness.status !== 'deleted';
+      const isVerifiedOwner = Boolean(
+        currentUser &&
+          (targetBusiness.ownerId === currentUser.uid ||
+            isAuthorizedAdminUser ||
+            (userEmailLower &&
+              (targetBusiness.ownerEmail?.toLowerCase() === userEmailLower ||
+                targetBusiness.email?.toLowerCase() === userEmailLower)))
+      ) &&
+      targetBusiness.status !== 'deleted';
+
+      const isExplicitOwnerPreview = publicRouteInfo.isExplicitPreview && isVerifiedOwner;
 
       const availability = evaluatePublicAvailability(targetBusiness, targetView, isExplicitOwnerPreview);
 
@@ -1200,24 +1267,41 @@ function MainContent() {
       }
 
       return (
-        <ViewRouter
-          viewMode={targetView === 'store' ? 'storefront' : targetView === 'bio' ? 'biolink' : targetView}
-          targetBusiness={targetBusiness}
-          isOwner={isExplicitOwnerPreview}
-          isExplicitPreview={isExplicitOwnerPreview}
-          initialCategory={publicRouteInfo.categoryDeepLink || undefined}
-          formSlug={publicRouteInfo.formSlug || undefined}
-          onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
-          onOpenStorefront={navigateToStorefront}
-          onOpenDigitalCard={
-            isExplicitOwnerPreview
-              ? () => {
+        <div className="relative">
+          <ViewRouter
+            viewMode={targetView === 'store' ? 'storefront' : targetView === 'bio' ? 'biolink' : targetView}
+            targetBusiness={targetBusiness}
+            isOwner={isVerifiedOwner}
+            isExplicitPreview={isExplicitOwnerPreview}
+            initialCategory={publicRouteInfo.categoryDeepLink || undefined}
+            formSlug={publicRouteInfo.formSlug || undefined}
+            onBackToDashboard={isVerifiedOwner ? navigateToDashboard : undefined}
+            onOpenStorefront={navigateToStorefront}
+            onOpenDigitalCard={
+              isVerifiedOwner
+                ? () => {
+                    setSelectedBusiness(targetBusiness);
+                    setIsShareModalOpen(true);
+                  }
+                : undefined
+            }
+          />
+          {isVerifiedOwner && (
+            <div className="fixed bottom-6 right-6 z-50">
+              <button
+                type="button"
+                onClick={() => {
                   setSelectedBusiness(targetBusiness);
-                  setIsShareModalOpen(true);
-                }
-              : undefined
-          }
-        />
+                  navigateToDashboard();
+                }}
+                className="px-4 py-3 bg-[#14532D] hover:bg-[#166534] text-white rounded-2xl shadow-2xl font-bold text-xs flex items-center gap-2 border border-emerald-400/40 cursor-pointer transition transform hover:scale-105"
+              >
+                <Sliders className="w-4 h-4 text-emerald-300" />
+                <span>Edit Page in Dashboard</span>
+              </button>
+            </div>
+          )}
+        </div>
       );
     }
 
