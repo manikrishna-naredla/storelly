@@ -272,7 +272,7 @@ export const AffiliateProductsShowcase: React.FC<AffiliateProductsShowcaseProps>
                       )}
                       {item.priceDisplay && (
                         <span className="px-2.5 py-1 rounded-[var(--r8)] bg-[var(--g900)]/90 backdrop-blur-md text-white font-mono font-bold text-xs shadow-xs border border-white/20 ml-auto">
-                          {item.priceDisplay}
+                          {/^\d+/.test(item.priceDisplay) && !item.priceDisplay.startsWith('₹') && !item.priceDisplay.toLowerCase().includes('rs') ? `₹${item.priceDisplay}` : item.priceDisplay}
                         </span>
                       )}
                     </div>

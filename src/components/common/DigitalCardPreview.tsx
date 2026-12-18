@@ -28,7 +28,12 @@ import {
   Link2,
   QrCode,
   Ticket,
-  Star
+  Star,
+  Tag,
+  Award,
+  Film,
+  Crown,
+  ListOrdered
 } from 'lucide-react';
 import { BusinessProfile, CatalogItem } from '../../types';
 import {
@@ -37,7 +42,8 @@ import {
   getPortfolioUrl,
   getModuleDeepUrl,
   getProductDeepUrl,
-  getCatalogItems
+  getCatalogItems,
+  getGrowthModuleUrl
 } from '../../services/firebaseService';
 import { BUSINESS_TYPES } from '../../services/businessConfig';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -121,6 +127,69 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
       color: 'bg-emerald-500 text-white',
       url: storeUrl,
       desc: 'Full catalog where customers browse, add to cart, and order.'
+    },
+    {
+      key: 'offers',
+      name: 'Offers & Gift Passes',
+      badge: 'QR Offer',
+      icon: Tag,
+      color: 'bg-amber-600 text-white',
+      url: getGrowthModuleUrl(business, '/offers'),
+      desc: 'Claimable counter passes, discount coupons & instant savings.'
+    },
+    {
+      key: 'membership_passes',
+      name: 'Service & Membership Passes',
+      badge: 'Check-In',
+      icon: Ticket,
+      color: 'bg-teal-600 text-white',
+      url: getGrowthModuleUrl(business, '/passes'),
+      desc: 'Visit-based salon, gym or grooming passes with QR check-in.'
+    },
+    {
+      key: 'stamp_card',
+      name: 'Digital Stamp Card',
+      badge: 'Loyalty',
+      icon: Award,
+      color: 'bg-emerald-600 text-white',
+      url: getGrowthModuleUrl(business, '/stamp'),
+      desc: 'Anti-cheat punch card & repeat customer rewards.'
+    },
+    {
+      key: 'counter_hub',
+      name: '1-Scan Counter Hub',
+      badge: '1-Scan',
+      icon: QrCode,
+      color: 'bg-indigo-600 text-white',
+      url: getGrowthModuleUrl(business, '/hub'),
+      desc: 'Google review, Instagram, WiFi & offers in 1 counter QR code.'
+    },
+    {
+      key: 'reel_finder',
+      name: 'Reel Code Finder',
+      badge: '#Code',
+      icon: Film,
+      color: 'bg-purple-600 text-white',
+      url: getGrowthModuleUrl(business, '/reels'),
+      desc: 'Search #104 codes from Instagram Reels to jump straight to items.'
+    },
+    {
+      key: 'vip_club',
+      name: 'VIP Offer Club',
+      badge: 'VIP',
+      icon: Crown,
+      color: 'bg-amber-700 text-white',
+      url: getGrowthModuleUrl(business, '/vip'),
+      desc: '1-tap WhatsApp VIP list for early festive drops & private deals.'
+    },
+    {
+      key: 'rate_card',
+      name: 'Digital Rate Card & Menu',
+      badge: 'Price List',
+      icon: ListOrdered,
+      color: 'bg-emerald-700 text-white',
+      url: getGrowthModuleUrl(business, '/menu'),
+      desc: 'Publish a fast, searchable service & price list with 1-tap WhatsApp booking.'
     },
     {
       key: 'digital',

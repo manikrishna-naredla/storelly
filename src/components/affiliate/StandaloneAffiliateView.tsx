@@ -358,7 +358,7 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
                       </span>
                       {item.priceDisplay && (
                         <span className="text-xs font-black text-[var(--t1)] font-mono">
-                          {item.priceDisplay}
+                          {/^\d+/.test(item.priceDisplay) && !item.priceDisplay.startsWith('₹') && !item.priceDisplay.toLowerCase().includes('rs') ? `₹${item.priceDisplay}` : item.priceDisplay}
                         </span>
                       )}
                     </div>

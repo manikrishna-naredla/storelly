@@ -16,6 +16,8 @@ import {
   Sparkles,
   AlertCircle,
   CheckCircle2,
+  Ticket,
+  ListOrdered,
 } from 'lucide-react';
 import { BusinessProfile, GrowthModuleKey } from '../../types';
 import { updateBusiness, getGrowthModuleUrl, getCanonicalPageBeeUrl } from '../../services/firebaseService';
@@ -41,7 +43,7 @@ interface StandaloneGrowthModulesGridProps {
 }
 
 interface ModuleCardMeta {
-  key: GrowthModuleKey;
+  key: GrowthModuleKey | string;
   title: string;
   subtitle: string;
   routeSuffix: string;
@@ -61,6 +63,16 @@ const MODULE_CARDS: ModuleCardMeta[] = [
     icon: Tag,
     standeeHeadline: 'Scan & Claim Today’s Counter Offer',
     standeeSubtext: 'Unlock an instant pass code and show it at billing',
+  },
+  {
+    key: 'membership_passes',
+    title: 'Service & Membership Passes',
+    subtitle: 'Visit-based salon, gym & grooming passes',
+    routeSuffix: 'passes',
+    tab: 'membership_passes',
+    icon: Ticket,
+    standeeHeadline: 'Scan & Join Membership Pass',
+    standeeSubtext: 'Unlock visit passes with QR check-in & WhatsApp confirmation',
   },
   {
     key: 'stamp_card',
@@ -103,6 +115,16 @@ const MODULE_CARDS: ModuleCardMeta[] = [
     standeeSubtext: 'Get private deals & early festival drops first',
   },
   {
+    key: 'rate_card',
+    title: 'Digital Rate Card & Menu',
+    subtitle: 'Fast searchable service & price list',
+    routeSuffix: 'menu',
+    tab: 'rate_card',
+    icon: ListOrdered,
+    standeeHeadline: 'Scan for Rate Card & Services',
+    standeeSubtext: 'View transparent pricing and book instantly via WhatsApp',
+  },
+  {
     key: 'reviews',
     title: 'Customer Reviews Hub',
     subtitle: 'Text, voice & video testimonials wall',
@@ -132,19 +154,14 @@ export const StandaloneGrowthModulesGrid: React.FC<StandaloneGrowthModulesGridPr
   const getModuleUrl = (suffix: string) => getGrowthModuleUrl(business, `/${suffix}`);
   const getModuleCaptionUrl = (suffix: string) => getCanonicalPageBeeUrl(business, `/${suffix}`);
 
-  const isModuleEnabled = (key: GrowthModuleKey): boolean => {
+  const isModuleEnabled = (key: GrowthModuleKey | string): boolean => {
     const m = business.modules;
     if (!m) return true;
-    if (key === 'offers') return m.offers !== false;
-    if (key === 'stamp_card') return m.stamp_card !== false;
-    if (key === 'counter_hub') return m.counter_hub !== false;
-    if (key === 'reel_finder') return m.reel_finder !== false;
-    if (key === 'vip_club') return m.vip_club !== false;
-    if (key === 'reviews') return m.reviews !== false;
+    if (m[key as keyof typeof m] === false) return false;
     return true;
   };
 
-  const handleToggleModule = async (key: GrowthModuleKey) => {
+  const handleToggleModule = async (key: GrowthModuleKey | string) => {
     const nextEnabled = !isModuleEnabled(key);
     try {
       setTogglingKey(key);

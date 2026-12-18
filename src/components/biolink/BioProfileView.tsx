@@ -111,9 +111,11 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
   const canonicalBioUrl = getBioLinkUrl(businessSlug);
 
+  const cleanBusinessName = (business?.name || 'Creator').replace(/["'\\]+$/, '').trim();
+
   useEffect(() => {
     if (!businessId) return;
-    const title = businessName;
+    const title = cleanBusinessName;
     document.title = title;
     recordAnalyticsEvent(businessId, 'bio_view', { slug: businessSlug }).catch(() => {});
     loadData();
@@ -141,9 +143,24 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
         needAffiliate ? getAffiliateProducts(businessId).catch(() => []) : Promise.resolve([]),
         needOffers ? getOffers(businessId).catch(() => []) : Promise.resolve([]),
       ]);
-      const activeLinks = ((linksData as BioLink[]) || [])
+
+      const rawActiveLinks = ((linksData as BioLink[]) || [])
         .filter((l) => l.enabled !== false)
         .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+      // Deduplicate by ID and normalized URL
+      const seenIds = new Set<string>();
+      const seenUrls = new Set<string>();
+      const activeLinks: BioLink[] = [];
+      for (const l of rawActiveLinks) {
+        if (!l || !l.id) continue;
+        if (seenIds.has(l.id)) continue;
+        const normUrl = (l.url || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+        if (normUrl && seenUrls.has(normUrl)) continue;
+        seenIds.add(l.id);
+        if (normUrl) seenUrls.add(normUrl);
+        activeLinks.push(l);
+      }
 
       setLinks(activeLinks);
       setCatalogItems((catalogData as CatalogItem[]) || []);
@@ -418,7 +435,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                   rel="noopener noreferrer"
                   onClick={() => trackSocialClick('portfolio', 'Work Portfolio')}
                   title="Open work portfolio"
-                  className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-indigo-500/30 hover:bg-indigo-500/40 text-indigo-200 border border-indigo-400/40 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-[#14532D]/30 hover:bg-[#14532D]/40 text-emerald-200 border border-[#14532D]/40 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
                 >
                   <Briefcase className="w-4 h-4" />
                   <span>Portfolio</span>
@@ -483,7 +500,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 rel="noopener noreferrer"
                 onClick={() => trackSocialClick('portfolio', 'Work Portfolio')}
                 title="Open work portfolio"
-                className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
+                className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-[#14532D]/20 hover:bg-[#14532D]/30 text-emerald-300 border border-[#14532D]/30 shadow-xs cursor-pointer active:scale-95 touch-manipulation"
               >
                 <Briefcase className="w-4 h-4" />
                 <span>Portfolio</span>
@@ -740,11 +757,11 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
                 style={{ color: theme.textColor }}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-500/30 text-indigo-300 border border-indigo-400/40 flex items-center justify-center shrink-0">
+                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#14532D]/30 text-emerald-200 border border-[#14532D]/40 flex items-center justify-center shrink-0">
                     <Briefcase className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-indigo-300">Selected Works</div>
+                    <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Selected Works</div>
                     <div className="text-sm sm:text-base font-extrabold truncate">Curated Portfolio</div>
                     <div className="text-xs opacity-70 truncate mt-0.5">Explore case studies & projects</div>
                   </div>
@@ -968,7 +985,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           <button
             type="button"
             onClick={handleShare}
-            className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 rounded-2xl bg-white/20 hover:bg-white/30 backdrop-blur-md text-white font-black text-sm transition-all border border-white/25 active:scale-95 flex items-center justify-center gap-2"
+            className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 rounded-2xl bg-white text-slate-900 border-2 border-slate-900 hover:bg-slate-50 font-black text-sm transition-all shadow-md active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
             <span>Share Profile</span>

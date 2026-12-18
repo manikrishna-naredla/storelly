@@ -42,19 +42,31 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
 }) => {
   const cardNodeRef = useRef<HTMLDivElement>(null);
 
-  // Settings from business or smart fallbacks matching the reference card
+  // Category-aware trust badge fallbacks
+  const bizType = (business.businessType || business.category || business.type || '').toLowerCase();
+  const isFood = /food|bakery|pickle|restaurant|cafe|sweets|snack|tiffin|kitchen|catering|grocery/i.test(bizType);
+  const isFashion = /fashion|apparel|clothing|wear|boutique|jewel|jewelry|garment|store|footwear|shoe/i.test(bizType);
+
+  const fallbackBadge1 = isFood ? '100% Homemade' : isFashion ? '100% Quality Assured' : 'Verified Profile';
+  const fallbackBadge2 = isFood ? 'Freshly Prepared' : isFashion ? 'Easy Size Exchange' : 'Direct Booking';
+  const fallbackPill1 = isFood ? 'Pure Ingredients' : isFashion ? 'Verified Store' : 'Trusted by Clients';
+  const fallbackPill2 = isFood ? 'Hygienic Packing' : isFashion ? 'Fast Dispatch' : 'Instant Response';
+  const fallbackPill3 = isFood ? 'Pan India Delivery' : isFashion ? 'Secure Checkout' : 'Professional Service';
+  const fallbackPill4 = isFood ? 'Made with Love' : isFashion ? 'Trendy Styles' : 'Guaranteed Quality';
+
+  // Settings from business or smart fallbacks matching the category
   const settings = business.trustCardSettings || {};
-  const defaultHeadline = settings.headline || business.name || 'Sri Lakshmi Pickles';
-  const defaultSubHeadline = settings.subHeadline || business.tagline || 'Homemade with love';
-  const defaultBadge1 = settings.badge1 || '100% Homemade';
-  const defaultBadge2 = settings.badge2 || 'No Preservatives';
-  const defaultPill1 = settings.trustPill1Text || 'Pure Ingredients';
-  const defaultPill2 = settings.trustPill2Text || 'Hygienic Prepared';
-  const defaultPill3 = settings.trustPill3Text || 'Pan India Delivery';
-  const defaultPill4 = settings.trustPill4Text || 'Made with Love';
+  const defaultHeadline = settings.headline || business.name || 'Official Store';
+  const defaultSubHeadline = settings.subHeadline || business.tagline || 'Trusted Quality & Service';
+  const defaultBadge1 = settings.badge1 || fallbackBadge1;
+  const defaultBadge2 = settings.badge2 || fallbackBadge2;
+  const defaultPill1 = settings.trustPill1Text || fallbackPill1;
+  const defaultPill2 = settings.trustPill2Text || fallbackPill2;
+  const defaultPill3 = settings.trustPill3Text || fallbackPill3;
+  const defaultPill4 = settings.trustPill4Text || fallbackPill4;
   const defaultTaglineDivider =
     settings.taglineDivider ||
-    `${defaultSubHeadline} · Fresh & Natural ingredients · ${defaultPill3}`;
+    `${defaultSubHeadline} · ${defaultPill1} · ${defaultPill3}`;
 
   // Default coupon code derived from business name (e.g. LAKSHMI10)
   const cleanNameForCode = business.name
