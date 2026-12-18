@@ -9,11 +9,17 @@ import {
   resolveTargetViewForBusiness,
   PublicRouteInfo,
 } from './utils/publicRouteResolver';
-import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getAppLogo, getAppName, getBusinessLogo } from './utils/branding';
 import { useDynamicBranding } from './utils/dynamicBranding';
-import { StorellyLogo } from './components/common/StorellyLogo';
+import { lazyWithRetry } from './utils/lazyWithRetry';
+import {
+  PublicPageSkeleton,
+  DashboardShellSkeleton,
+  AdminPageSkeleton,
+} from './components/common/DashboardSkeleton';
+import { SmartImage } from './components/common/SmartImage';
 import { scheduleIdleDashboardPrefetch } from './utils/prefetchTabs';
 import {
   Store,
@@ -85,19 +91,8 @@ import {
 import { doc, getDoc } from 'firebase/firestore';
 import { BUSINESS_TYPES } from './services/businessConfig';
 import { isCreatorProfile, getPrimaryPublicDisplayPath } from './utils/profileHelper';
-import { Sidebar, DashboardTab } from './components/dashboard/Sidebar';
-import { Header } from './components/dashboard/Header';
-import { FloatingActionButton } from './components/dashboard/FloatingActionButton';
-import { DashboardOverview } from './components/dashboard/DashboardOverview';
-import { BioProfileView } from './components/biolink/BioProfileView';
-import { StorefrontView } from './components/storefront/StorefrontView';
-import { PortfolioShowcase } from './components/storefront/PortfolioShowcase';
-import { StandalonePortfolioView } from './components/portfolio/StandalonePortfolioView';
-import { StandaloneTrustCardView } from './components/common/StandaloneTrustCardView';
-import { QuotePaymentView } from './components/storefront/QuotePaymentView';
-import { LandingPage } from './components/landing/LandingPage';
+import type { DashboardTab } from './components/dashboard/Sidebar';
 import { OfflineBanner } from './components/common/OfflineBanner';
-import { AuthModal } from './components/auth/AuthModal';
 import {
   isUserAuthorizedAdmin,
   adminGetGlobalSettings,
@@ -105,35 +100,19 @@ import {
   adminGetSeoConfig,
   adminGetCustomDomains,
   getCachedSeoConfig,
+  applyPlatformSeo,
 } from './services/adminService';
 import { PlatformGlobalSettings, PlatformSeoConfig } from './types/admin';
 
-import { CatalogManager } from './components/dashboard/CatalogManager';
-import { OrderManager } from './components/dashboard/OrderManager';
-
-// Resilient dynamic loader to survive brief network hiccups or dev server restarts
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>,
-  retries = 2
-): React.LazyExoticComponent<T> {
-  return lazy(() =>
-    new Promise<{ default: T }>((resolve, reject) => {
-      const attempt = (remaining: number) => {
-        factory()
-          .then(resolve)
-          .catch((err) => {
-            if (remaining > 0) {
-              setTimeout(() => attempt(remaining - 1), 300);
-            } else {
-              console.error('[Storelly Dynamic Import Retry Exceeded]:', err);
-              reject(err);
-            }
-          });
-      };
-      attempt(retries);
-    })
-  );
-}
+const Sidebar = lazyWithRetry(() => import('./components/dashboard/Sidebar').then(m => ({ default: m.Sidebar })));
+const Header = lazyWithRetry(() => import('./components/dashboard/Header').then(m => ({ default: m.Header })));
+const FloatingActionButton = lazyWithRetry(() => import('./components/dashboard/FloatingActionButton').then(m => ({ default: m.FloatingActionButton })));
+const DashboardOverview = lazyWithRetry(() => import('./components/dashboard/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
+const CatalogManager = lazyWithRetry(() => import('./components/dashboard/CatalogManager').then(m => ({ default: m.CatalogManager })));
+const OrderManager = lazyWithRetry(() => import('./components/dashboard/OrderManager').then(m => ({ default: m.OrderManager })));
+const QuotePaymentView = lazyWithRetry(() => import('./components/storefront/QuotePaymentView').then(m => ({ default: m.QuotePaymentView })));
+const LandingPage = lazyWithRetry(() => import('./components/landing/LandingPage').then(m => ({ default: m.LandingPage })));
+const AuthModal = lazyWithRetry(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
 
 const PortfolioManager = lazyWithRetry(() => import('./components/dashboard/PortfolioManager').then(m => ({ default: m.PortfolioManager })));
 const EventManager = lazyWithRetry(() => import('./components/dashboard/EventManager').then(m => ({ default: m.EventManager })));
@@ -221,14 +200,24 @@ function generateFallbackOgImage(name: string): string {
   return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
+function stripHtmlAndTruncate(text: string, maxLen = 155): string {
+  const clean = String(text || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 3).trim()}...`;
+}
+
 /**
- * Helper function to update document head with charset, viewport, and vendor-specific og:title, og:description, and og:image
+ * Helper function to update document head with charset, viewport, and vendor-specific og:title, og:description, og:image, and AEO/GEO JSON-LD
  */
 function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSeoConfig | null) {
   if (!business) return;
 
   const seo = platformSeo || getCachedSeoConfig();
   const brandName = getAppName() || 'PageBee.in';
+  const baseUrl = (seo?.canonicalBaseUrl || 'https://pagebee.in').replace(/\/+$/, '');
 
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
   const search = typeof window !== 'undefined' ? window.location.search : '';
@@ -238,6 +227,7 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
     pathname.startsWith('/p/') ||
     urlParams.has('portfolio') ||
     urlParams.has('p');
+  const isCreator = isCreatorProfile(business);
 
   // Ensure charset and viewport tags exist for social crawlers and mobile previews
   let charsetMeta = document.querySelector('meta[charset]');
@@ -255,13 +245,11 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
   }
   viewportMeta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
 
-  // Dynamic Title: combines merchant identifier with dynamic SEO metaTitle suffix or tagline
-  const platformTitleSuffix = seo?.metaTitle ? ` | ${seo.metaTitle}` : ` | ${brandName}`;
-  const vendorTitleContent = isPortfolio
-    ? (business.portfolioSettings?.headline || business.tagline || 'Official Creator Portfolio & Case Studies')
-    : (business.tagline || 'Official Storefront');
+  const subtitle = isPortfolio
+    ? (business.portfolioSettings?.headline || business.tagline || business.category || 'Creator Portfolio')
+    : (business.tagline || business.category || (isCreator ? 'Creator Hub' : 'Official Storefront'));
 
-  const title = `${business.name} — ${vendorTitleContent}${platformTitleSuffix}`;
+  const title = `${business.name} — ${subtitle} | ${brandName}`;
   document.title = title;
 
   const updateMeta = (property: string, content: string, isProperty = true) => {
@@ -279,12 +267,14 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
     meta.setAttribute('content', content);
   };
 
-  // Description: merchant description or dynamic platform SEO fallback
-  const desc = isPortfolio
-    ? (business.portfolioSettings?.subheadline || business.description || seo?.metaDescription || `Explore verified work samples, case studies, and creative services by ${business.name}.`)
-    : (business.tagline || business.description || seo?.metaDescription || `Explore catalog, special offers, and order instantly from ${business.name}.`);
+  const rawBio = isPortfolio
+    ? (business.portfolioSettings?.subheadline || (business as any).bio || business.description || business.tagline)
+    : ((business as any).bio || business.description || business.tagline);
+  const desc = stripHtmlAndTruncate(
+    rawBio || seo?.defaultDescription || seo?.metaDescription || `Explore ${business.name} on ${brandName}.`,
+    155
+  );
 
-  // Keywords: dynamic combination of merchant tags + platform SEO keywords
   const dynamicKeywords = [
     business.name,
     business.category || '',
@@ -293,29 +283,57 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
     seo?.keywords || '',
   ].filter(Boolean).join(', ');
 
-  // Standard SEO tags
   updateMeta('description', desc, false);
   if (dynamicKeywords) {
     updateMeta('keywords', dynamicKeywords, false);
   }
+  updateMeta('robots', seo?.allowIndexing === false ? 'noindex, nofollow' : 'index, follow', false);
 
   if (seo?.googleVerification) {
     updateMeta('google-site-verification', seo.googleVerification, false);
   }
 
-  const img = business.logo || business.profileImage || business.banner || generateFallbackOgImage(business.name);
-  const url = window.location.href;
+  const bAny = business as any;
+  const rawImg =
+    bAny.coverImage ||
+    bAny.banner ||
+    bAny.logoUrl ||
+    bAny.logo ||
+    bAny.avatarUrl ||
+    bAny.profileImage ||
+    seo?.defaultOgImage ||
+    `${baseUrl}/og-banner.png`;
+  const img = String(rawImg).startsWith('/')
+    ? `${baseUrl}${String(rawImg).replace(/ /g, '%20')}`
+    : String(rawImg);
+
+  const cleanSlug = (business.slug || '').replace(/^@/, '').trim();
+  const canonicalUrl =
+    typeof window !== 'undefined' && window.location.hostname.endsWith('.pagebee.in') && !window.location.hostname.startsWith('www.')
+      ? window.location.href.split('#')[0]
+      : cleanSlug
+      ? `${baseUrl}/${cleanSlug}`
+      : (typeof window !== 'undefined' ? window.location.href.split('#')[0] : baseUrl);
+
+  let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!canonicalEl) {
+    canonicalEl = document.createElement('link');
+    canonicalEl.rel = 'canonical';
+    document.head.appendChild(canonicalEl);
+  }
+  canonicalEl.href = canonicalUrl;
+
   const imageType = img.startsWith('data:image/svg')
     ? 'image/svg+xml'
-    : img.endsWith('.png')
+    : img.toLowerCase().includes('.png')
     ? 'image/png'
-    : img.endsWith('.webp')
+    : img.toLowerCase().includes('.webp')
     ? 'image/webp'
     : 'image/jpeg';
 
-  // Primary OpenGraph Metadata (LinkedIn, WhatsApp, Facebook, iMessage)
+  // Primary OpenGraph Metadata (WhatsApp, Instagram, Facebook, LinkedIn)
   updateMeta('og:site_name', brandName);
-  updateMeta('og:title', isPortfolio ? `${business.name} | Creator Portfolio` : `${business.name} | Official Store`);
+  updateMeta('og:title', title);
   updateMeta('og:description', desc);
   updateMeta('og:image', img);
   if (img.startsWith('https://')) {
@@ -324,25 +342,25 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
   updateMeta('og:image:width', '1200');
   updateMeta('og:image:height', '630');
   updateMeta('og:image:type', imageType);
-  updateMeta('og:image:alt', `${business.name} — ${isPortfolio ? 'Portfolio & Showcase' : 'Storefront & Catalog'}`);
-  updateMeta('og:url', url);
-  updateMeta('og:type', isPortfolio ? 'profile' : 'website');
-  updateMeta('og:locale', 'en_US');
+  updateMeta('og:image:alt', `${business.name} — ${subtitle}`);
+  updateMeta('og:url', canonicalUrl);
+  updateMeta('og:type', isPortfolio || isCreator ? 'profile' : 'website');
+  updateMeta('og:locale', 'en_IN');
 
-  // LinkedIn & Twitter Card metadata
+  // Twitter / X Card metadata
   updateMeta('twitter:card', 'summary_large_image', false);
   updateMeta('twitter:site', `@${brandName.toLowerCase().replace(/\s+/g, '')}`, false);
-  updateMeta('twitter:title', isPortfolio ? `${business.name} Portfolio` : business.name, false);
+  updateMeta('twitter:title', title, false);
   updateMeta('twitter:description', desc, false);
   updateMeta('twitter:image', img, false);
   updateMeta('twitter:image:alt', `${business.name} preview`, false);
 
-  // Author & Theme color for WhatsApp browser bar
-  const themeColor = business.portfolioSettings?.themeColor || (business as unknown as { primaryColor?: string })?.primaryColor || '#10b981';
+  // Author & Theme color
+  const themeColor = business.portfolioSettings?.themeColor || bAny?.primaryColor || '#14532D';
   updateMeta('author', business.name, false);
   updateMeta('theme-color', themeColor, false);
 
-  // Structured JSON-LD Schema for Google & Search Crawlers
+  // Structured AEO/GEO JSON-LD Schema
   try {
     let schemaTag = document.querySelector('script[type="application/ld+json"]#pagebee-seo-schema');
     if (!schemaTag) {
@@ -352,29 +370,53 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
       document.head.appendChild(schemaTag);
     }
 
-    const structuredData = isPortfolio
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'Person',
-          name: business.name,
-          jobTitle: business.portfolioSettings?.profession || 'Creator',
-          description: desc,
-          url: url,
-          image: img,
-          telephone: business.whatsapp || business.phone || undefined,
-        }
-      : {
-          '@context': 'https://schema.org',
-          '@type': 'Store',
-          name: business.name,
-          description: desc,
-          url: url,
-          image: img,
-          telephone: business.whatsapp || business.phone || undefined,
-        };
+    const bizType = String(bAny.businessType || bAny.type || '').toLowerCase();
+    const schemaType = isPortfolio || isCreator
+      ? 'Person'
+      : bizType === 'service' || bizType === 'salon' || bizType === 'booking'
+      ? 'ProfessionalService'
+      : business.city
+      ? 'LocalBusiness'
+      : 'Store';
+
+    const ratingValue = Number(bAny.averageRating || bAny.rating || 0);
+    const reviewCount = Number(bAny.reviewCount || bAny.ratingCount || 0);
+
+    const structuredData: Record<string, any> = {
+      '@context': 'https://schema.org',
+      '@type': schemaType,
+      name: business.name,
+      description: desc,
+      url: canonicalUrl,
+      image: img,
+      telephone: business.whatsapp || business.phone || undefined,
+    };
+
+    if (isPortfolio || isCreator) {
+      structuredData.jobTitle = business.portfolioSettings?.profession || business.category || 'Creator';
+    }
+
+    if (business.city || business.state || business.address) {
+      structuredData.address = {
+        '@type': 'PostalAddress',
+        streetAddress: business.address || undefined,
+        addressLocality: business.city || undefined,
+        addressRegion: business.state || undefined,
+        addressCountry: 'IN',
+      };
+      structuredData.areaServed = [business.city, business.state, 'India'].filter(Boolean);
+    }
+
+    if (ratingValue > 0 && reviewCount > 0) {
+      structuredData.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: ratingValue.toFixed(1),
+        reviewCount,
+      };
+    }
 
     schemaTag.textContent = JSON.stringify(structuredData);
-  } catch (err) {
+  } catch {
     // Non-blocking schema injection failure
   }
 }
@@ -644,8 +686,10 @@ function MainContent() {
   useEffect(() => {
     if (publicBusiness) {
       injectStoreMetadata(publicBusiness, platformSeoConfig);
+    } else if (!publicStoreSlug && !publicCustomDomainHost && platformSeoConfig) {
+      applyPlatformSeo(platformSeoConfig);
     }
-  }, [publicBusiness, platformSeoConfig]);
+  }, [publicBusiness, platformSeoConfig, publicStoreSlug, publicCustomDomainHost]);
   const [isMasterAdminMode, setIsMasterAdminMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
@@ -1131,7 +1175,7 @@ function MainContent() {
   if (isMasterAdminMode) {
     if (currentUser && isUserAuthorizedAdmin(currentUser.email)) {
       return (
-        <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center"><Loader2 className="w-8 h-8 text-emerald-500 animate-spin" /></div>}>
+        <Suspense fallback={<AdminPageSkeleton />}>
           <MasterAdminDashboard
             adminEmail={currentUser.email!}
             onLogout={async () => {
@@ -1163,7 +1207,7 @@ function MainContent() {
       );
     }
     return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center"><Loader2 className="w-8 h-8 text-emerald-500 animate-spin" /></div>}>
+      <Suspense fallback={<AdminPageSkeleton />}>
         <MasterAdminLogin
           onLoginSuccess={() => setIsMasterAdminMode(true)}
           onBackToApp={() => {
@@ -1195,22 +1239,20 @@ function MainContent() {
   // ==========================================
   if (quotePayInfo) {
     if (loadingQuotePay) {
-      return (
-        <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 select-none">
-          <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-emerald-600 animate-spin" />
-        </div>
-      );
+      return <PublicPageSkeleton />;
     }
     if (quotePayBusiness) {
       return (
-        <QuotePaymentView
-          business={quotePayBusiness}
-          requestId={quotePayInfo.requestId}
-          onBackToStorefront={() => {
-            setQuotePayInfo(null);
-            navigateToStorefront(quotePayBusiness.slug);
-          }}
-        />
+        <Suspense fallback={<PublicPageSkeleton />}>
+          <QuotePaymentView
+            business={quotePayBusiness}
+            requestId={quotePayInfo.requestId}
+            onBackToStorefront={() => {
+              setQuotePayInfo(null);
+              navigateToStorefront(quotePayBusiness.slug);
+            }}
+          />
+        </Suspense>
       );
     }
   }
@@ -1221,11 +1263,7 @@ function MainContent() {
   if (publicRouteInfo.isPublicRoute || publicStoreSlug || publicCustomDomainHost || (viewMode === 'storefront' && (publicBusiness || selectedBusiness))) {
     // 1A. Loading Screen (shown while resolving - never flashes platform logo or 404)
     if (isLoadingPublicStore || ((publicStoreSlug || publicCustomDomainHost) && !publicBusiness && !publicStoreNotFound)) {
-      return (
-        <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 select-none">
-          <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-emerald-600 animate-spin" />
-        </div>
-      );
+      return <PublicPageSkeleton />;
     }
 
     // 1B. Storefront Found & Authoritative Availability Check
@@ -1367,12 +1405,7 @@ function MainContent() {
   // ROUTE 2: AUTHENTICATION & LOADING GATES
   // ==========================================
   if (authLoading || (currentUser && businessLoading)) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 overflow-hidden select-none space-y-4">
-        <StorellyLogo size="xl" badge="OS" />
-        <div className="w-8 h-8 rounded-full border-3 border-emerald-200 border-t-emerald-600 animate-spin" />
-      </div>
-    );
+    return <PublicPageSkeleton />;
   }
 
   // Business Resolution Error Gate (Network/Firestore error - NEVER send to onboarding on error!)
@@ -1411,7 +1444,7 @@ function MainContent() {
   // If User is Not Logged In -> Show Full SaaS Landing Page Experience
   if (!currentUser) {
     return (
-      <>
+      <Suspense fallback={<PublicPageSkeleton />}>
         <LandingPage
           onOpenAuth={(mode, intent) => {
             if (intent) {
@@ -1428,14 +1461,16 @@ function MainContent() {
         />
 
         {/* Auth Modal */}
-        <AuthModal
-          isOpen={isAuthModalOpen}
-          onClose={() => setIsAuthModalOpen(false)}
-          initialMode={authModalMode}
-          activeIntent={authModalIntent}
-          allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
-        />
-      </>
+        {isAuthModalOpen && (
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            onClose={() => setIsAuthModalOpen(false)}
+            initialMode={authModalMode}
+            activeIntent={authModalIntent}
+            allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
+          />
+        )}
+      </Suspense>
     );
   }
 
@@ -1465,14 +1500,7 @@ function MainContent() {
     }
 
     return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 select-none space-y-4">
-            <StorellyLogo size="xl" badge="SETUP" />
-            <div className="w-8 h-8 rounded-full border-3 border-emerald-200 border-t-emerald-600 animate-spin" />
-          </div>
-        }
-      >
+      <Suspense fallback={<DashboardShellSkeleton />}>
         <OnboardingWizard
           onComplete={(newBiz) => {
             handleOnboardingComplete(newBiz);
@@ -1492,22 +1520,11 @@ function MainContent() {
   // ==========================================
   if (!selectedBusiness && businesses.length > 0) {
     selectBusiness(businesses[0]);
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 space-y-4">
-        <StorellyLogo size="xl" badge="HUB" />
-        <div className="w-8 h-8 rounded-full border-3 border-emerald-200 border-t-emerald-600 animate-spin" />
-      </div>
-    );
+    return <DashboardShellSkeleton />;
   }
 
   if (!selectedBusiness) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 space-y-4">
-        <StorellyLogo size="xl" badge="HUB" />
-        <div className="w-8 h-8 rounded-full border-3 border-emerald-200 border-t-emerald-600 animate-spin" />
-        <p className="text-xs text-slate-500 font-medium">Preparing workspace...</p>
-      </div>
-    );
+    return <DashboardShellSkeleton />;
   }
 
   const biz = selectedBusiness;
@@ -1515,43 +1532,47 @@ function MainContent() {
   return (
     <div key={biz.id} className="min-h-screen bg-slate-100/70 flex font-sans text-slate-900 w-full overflow-x-hidden">
       {/* Sidebar Navigation */}
-      <Sidebar
-        activeTab={activeTab}
-        setActiveTab={(tab) => {
-          setActiveTab(tab);
-          setIsSidebarOpen(false);
-        }}
-        business={biz}
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-        onOpenStorefront={() => navigateToStorefront(biz.slug)}
-        onLogout={logout}
-        onOpenMasterAdmin={() => setIsMasterAdminMode(true)}
-      />
+      <Suspense fallback={null}>
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={(tab) => {
+            setActiveTab(tab);
+            setIsSidebarOpen(false);
+          }}
+          business={biz}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+          onOpenStorefront={() => navigateToStorefront(biz.slug)}
+          onLogout={logout}
+          onOpenMasterAdmin={() => setIsMasterAdminMode(true)}
+        />
+      </Suspense>
 
       {/* Main Workspace Area: lg:pl-64 guarantees zero overlap with fixed sidebar on desktop */}
       <div className="flex-1 flex flex-col min-w-0 w-full lg:pl-64 overflow-x-hidden">
         {/* Top Header */}
-        <Header
-          business={biz}
-          userBusinesses={businesses}
-          onSelectBusiness={handleSelectBusiness}
-          onCreateNewBusiness={() => setIsOnboardingOpen(true)}
-          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-          onOpenStorefront={() => navigateToStorefront(biz.slug)}
-          onOpenShareModal={() => setIsShareModalOpen(true)}
-          onNavigateToNotifications={() => {
-            setActiveTab('notifications');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onNavigateToCrm={() => {
-            setActiveTab('customers');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          userName={currentUser.displayName || currentUser.email}
-          onLogout={logout}
-          onOpenSettings={() => setActiveTab('settings')}
-        />
+        <Suspense fallback={<div className="h-16 bg-white border-b border-slate-200 animate-pulse" />}>
+          <Header
+            business={biz}
+            userBusinesses={businesses}
+            onSelectBusiness={handleSelectBusiness}
+            onCreateNewBusiness={() => setIsOnboardingOpen(true)}
+            onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+            onOpenStorefront={() => navigateToStorefront(biz.slug)}
+            onOpenShareModal={() => setIsShareModalOpen(true)}
+            onNavigateToNotifications={() => {
+              setActiveTab('notifications');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToCrm={() => {
+              setActiveTab('customers');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            userName={currentUser.displayName || currentUser.email}
+            onLogout={logout}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
+        </Suspense>
 
         {/* Tab Content Router */}
         <main className="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
@@ -1842,12 +1863,14 @@ function MainContent() {
       )}
 
       {/* Floating Quick Actions Button with Dynamic Branding & Profile Differentiation */}
-      <FloatingActionButton
-        business={biz}
-        onSelectTab={(tab) => setActiveTab(tab as any)}
-        onOpenStorefront={() => navigateToStorefront(biz.slug)}
-        onOpenShareModal={() => setIsShareModalOpen(true)}
-      />
+      <Suspense fallback={null}>
+        <FloatingActionButton
+          business={biz}
+          onSelectTab={(tab) => setActiveTab(tab as any)}
+          onOpenStorefront={() => navigateToStorefront(biz.slug)}
+          onOpenShareModal={() => setIsShareModalOpen(true)}
+        />
+      </Suspense>
 
       {/* Real-time Push Notification Alert Banner with Swipe-to-Dismiss */}
       <AnimatePresence>
@@ -1876,7 +1899,7 @@ function MainContent() {
                   : 'bg-emerald-600/20 border-emerald-500/30 text-emerald-400'
               }`}>
                 {biz.logo ? (
-                  <img src={biz.logo} alt={biz.name} className="w-full h-full object-cover" />
+                  <SmartImage src={biz.logo} alt={biz.name} thumbnail fallbackType="avatar" fallbackText={biz.name} className="w-full h-full object-cover" />
                 ) : (
                   <Bell className="w-6 h-6 animate-bounce" />
                 )}

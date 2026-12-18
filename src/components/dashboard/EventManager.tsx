@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { DashboardEmptyState } from '../common/DashboardEmptyState';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import {
@@ -62,7 +62,14 @@ import { auth } from '../../config/firebase';
 import { EventAttendeesModal } from './EventAttendeesModal';
 import { EventCalendarView } from './EventCalendarView';
 import { ModuleQrModal } from '../common/ModuleQrModal';
-import { VisualSeatingChartCreator } from '../events/VisualSeatingChartCreator';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { DashboardSkeleton } from '../common/DashboardSkeleton';
+
+const VisualSeatingChartCreator = lazyWithRetry(() =>
+  import('../events/VisualSeatingChartCreator').then((m) => ({
+    default: m.VisualSeatingChartCreator,
+  }))
+);
 
 interface EventManagerProps {
   business: BusinessProfile;
@@ -1881,11 +1888,13 @@ export const EventManager: React.FC<EventManagerProps> = ({ business, onOpenStor
               </div>
 
               {/* Visual Seating Chart Designer */}
-              <VisualSeatingChartCreator
-                value={formSeatingChart}
-                onChange={setFormSeatingChart}
-                onCapacityChange={setFormCapacity}
-              />
+              <Suspense fallback={<DashboardSkeleton count={1} type="list" />}>
+                <VisualSeatingChartCreator
+                  value={formSeatingChart}
+                  onChange={setFormSeatingChart}
+                  onCapacityChange={setFormCapacity}
+                />
+              </Suspense>
 
               {/* Submit / Cancel Buttons */}
               <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">

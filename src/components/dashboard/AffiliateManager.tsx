@@ -34,6 +34,7 @@ import { ModuleQrModal } from '../common/ModuleQrModal';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { checkReelCodeConflict, normalizeReelCode } from '../../services/growthModulesService';
+import { SmartImage } from '../common/SmartImage';
 
 interface AffiliateManagerProps {
   business: BusinessProfile;
@@ -465,7 +466,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
                 <div className="flex items-start gap-3">
                   <div className="w-16 h-16 rounded-xl overflow-hidden bg-[var(--bg)] border border-[var(--border)] shrink-0 flex items-center justify-center relative">
                     {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
+                      <SmartImage src={item.imageUrl} alt={item.title} thumbnail fallbackType="product" className="w-full h-full object-cover" />
                     ) : (
                       <Tag className="w-6 h-6 text-teal-500" />
                     )}
@@ -760,13 +761,12 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
 
                 {formImageUrl && (
                   <div className="p-3 bg-[var(--bg)] border border-[var(--border)] rounded-[var(--r12)] flex items-center gap-3">
-                    <img
+                    <SmartImage
                       src={formImageUrl}
                       alt="Preview"
+                      thumbnail
+                      fallbackType="product"
                       className="w-12 h-12 rounded-lg object-cover border border-[var(--border)] shrink-0 bg-white"
-                      onError={(e) => {
-                        (e.target as HTMLElement).classList.add('opacity-40');
-                      }}
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-[var(--t1)] flex items-center gap-1.5 truncate">

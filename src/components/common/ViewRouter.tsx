@@ -1,23 +1,7 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BusinessProfile } from '../../types';
-import { StorefrontView } from '../storefront/StorefrontView';
-import { BioProfileView } from '../biolink/BioProfileView';
-import { StandalonePortfolioView } from '../portfolio/StandalonePortfolioView';
-import { StandaloneTrustCardView } from './StandaloneTrustCardView';
-import { StandaloneConsultationView } from '../consultation/StandaloneConsultationView';
-import { StandaloneEventsView } from '../events/StandaloneEventsView';
-import { StandaloneQuoteView } from '../quotes/StandaloneQuoteView';
-import { StandaloneReviewsView } from '../reviews/StandaloneReviewsView';
-import { StandaloneDigitalStoreView } from '../digital/StandaloneDigitalStoreView';
-import { StandaloneAffiliateView } from '../affiliate/StandaloneAffiliateView';
-import { StampCardView } from '../storefront/StampCardView';
-import { CounterHubView } from '../storefront/CounterHubView';
-import { StandaloneOffersView } from '../storefront/StandaloneOffersView';
-import { StandaloneReelFinderView } from '../storefront/StandaloneReelFinderView';
-import { StandaloneVipClubView } from '../storefront/StandaloneVipClubView';
-import { StandalonePassesView } from '../storefront/StandalonePassesView';
-import { StandaloneFormView } from '../storefront/StandaloneFormView';
-import { StandaloneRateCardView } from '../storefront/StandaloneRateCardView';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { PublicPageSkeleton, DashboardShellSkeleton } from './DashboardSkeleton';
 import { PublicStatusView } from './PublicStatusView';
 import { PublicModuleUnavailableView } from './PublicModuleUnavailableView';
 import { evaluatePublicAvailability } from '../../utils/publicAvailability';
@@ -25,8 +9,25 @@ import { CanonicalPublicView } from '../../utils/publicRouteResolver';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { detectSingleFocusModule } from '../../utils/sectionVisibility';
 import { useAuth } from '../../context/AuthContext';
-import { StorellyLogo } from './StorellyLogo';
-import { Loader2 } from 'lucide-react';
+
+const StorefrontView = lazyWithRetry(() => import('../storefront/StorefrontView').then(m => ({ default: m.StorefrontView })));
+const BioProfileView = lazyWithRetry(() => import('../biolink/BioProfileView').then(m => ({ default: m.BioProfileView })));
+const StandalonePortfolioView = lazyWithRetry(() => import('../portfolio/StandalonePortfolioView').then(m => ({ default: m.StandalonePortfolioView })));
+const StandaloneTrustCardView = lazyWithRetry(() => import('./StandaloneTrustCardView').then(m => ({ default: m.StandaloneTrustCardView })));
+const StandaloneConsultationView = lazyWithRetry(() => import('../consultation/StandaloneConsultationView').then(m => ({ default: m.StandaloneConsultationView })));
+const StandaloneEventsView = lazyWithRetry(() => import('../events/StandaloneEventsView').then(m => ({ default: m.StandaloneEventsView })));
+const StandaloneQuoteView = lazyWithRetry(() => import('../quotes/StandaloneQuoteView').then(m => ({ default: m.StandaloneQuoteView })));
+const StandaloneReviewsView = lazyWithRetry(() => import('../reviews/StandaloneReviewsView').then(m => ({ default: m.StandaloneReviewsView })));
+const StandaloneDigitalStoreView = lazyWithRetry(() => import('../digital/StandaloneDigitalStoreView').then(m => ({ default: m.StandaloneDigitalStoreView })));
+const StandaloneAffiliateView = lazyWithRetry(() => import('../affiliate/StandaloneAffiliateView').then(m => ({ default: m.StandaloneAffiliateView })));
+const StampCardView = lazyWithRetry(() => import('../storefront/StampCardView').then(m => ({ default: m.StampCardView })));
+const CounterHubView = lazyWithRetry(() => import('../storefront/CounterHubView').then(m => ({ default: m.CounterHubView })));
+const StandaloneOffersView = lazyWithRetry(() => import('../storefront/StandaloneOffersView').then(m => ({ default: m.StandaloneOffersView })));
+const StandaloneReelFinderView = lazyWithRetry(() => import('../storefront/StandaloneReelFinderView').then(m => ({ default: m.StandaloneReelFinderView })));
+const StandaloneVipClubView = lazyWithRetry(() => import('../storefront/StandaloneVipClubView').then(m => ({ default: m.StandaloneVipClubView })));
+const StandalonePassesView = lazyWithRetry(() => import('../storefront/StandalonePassesView').then(m => ({ default: m.StandalonePassesView })));
+const StandaloneFormView = lazyWithRetry(() => import('../storefront/StandaloneFormView').then(m => ({ default: m.StandaloneFormView })));
+const StandaloneRateCardView = lazyWithRetry(() => import('../storefront/StandaloneRateCardView').then(m => ({ default: m.StandaloneRateCardView })));
 
 interface ViewRouterProps {
   viewMode:
@@ -71,14 +72,7 @@ export const StrictBusinessVerificationGuard: React.FC<{
   // Block rendering until auth is initialized and business ownership lookup is completed
   if (authLoading || (currentUser && businessLoading) || (currentUser && !businessesLoaded) || !resolved) {
     if (fallback) return <>{fallback}</>;
-    return (
-      <div className="min-h-screen bg-white flex items-center justify-center p-6 overflow-hidden">
-        <div className="flex flex-col items-center gap-4">
-          <StorellyLogo size="xl" badge="OS" />
-          <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
-        </div>
-      </div>
-    );
+    return <DashboardShellSkeleton />;
   }
 
   return <>{children}</>;
@@ -101,21 +95,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   // If in dashboard view or targetBusiness not yet resolved, verify auth state first
   if (viewMode === 'dashboard') {
     if (authLoading || (currentUser && businessLoading) || (currentUser && !businessesLoaded) || !resolved) {
-      return (
-        <div className="min-h-screen bg-white flex items-center justify-center p-6 overflow-hidden">
-          <StorellyLogo size="xl" badge="HUB" />
-        </div>
-      );
+      return <DashboardShellSkeleton />;
     }
     return <>{children}</>;
   }
 
   if (!targetBusiness) {
-    return (
-      <div className="min-h-screen bg-white flex items-center justify-center p-6 overflow-hidden">
-        <StorellyLogo size="xl" />
-      </div>
-    );
+    return <PublicPageSkeleton />;
   }
 
   // Enforce preview separation: owner preview controls ONLY show when isExplicitPreview is true, authenticated owner is verified, and business is not deleted
@@ -182,15 +168,17 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <BioProfileView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        onOpenStorefront={
-          onOpenStorefront
-            ? () => onOpenStorefront(targetBusiness.slug, `/store/${targetBusiness.slug}`)
-            : undefined
-        }
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <BioProfileView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          onOpenStorefront={
+            onOpenStorefront
+              ? () => onOpenStorefront(targetBusiness.slug, `/store/${targetBusiness.slug}`)
+              : undefined
+          }
+        />
+      </Suspense>
     );
   }
 
@@ -215,11 +203,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandalonePortfolioView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandalonePortfolioView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -244,16 +234,18 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneTrustCardView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        onOpenStorefront={
-          onOpenStorefront
-            ? () => onOpenStorefront(targetBusiness.slug, `/store/${targetBusiness.slug}`)
-            : undefined
-        }
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneTrustCardView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          onOpenStorefront={
+            onOpenStorefront
+              ? () => onOpenStorefront(targetBusiness.slug, `/store/${targetBusiness.slug}`)
+              : undefined
+          }
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -278,11 +270,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneConsultationView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneConsultationView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -307,11 +301,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneEventsView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneEventsView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -336,11 +332,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneQuoteView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneQuoteView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -365,11 +363,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneReviewsView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneReviewsView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -394,11 +394,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneAffiliateView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneAffiliateView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
@@ -419,11 +421,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneOffersView
-        business={targetBusiness}
-        isOwner={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneOffersView
+          business={targetBusiness}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -444,11 +448,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneReelFinderView
-        business={targetBusiness}
-        isOwner={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneReelFinderView
+          business={targetBusiness}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -469,11 +475,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneVipClubView
-        business={targetBusiness}
-        isOwner={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneVipClubView
+          business={targetBusiness}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -494,11 +502,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StampCardView
-        business={targetBusiness}
-        isExplicitPreview={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StampCardView
+          business={targetBusiness}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -519,11 +529,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <CounterHubView
-        business={targetBusiness}
-        isExplicitPreview={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <CounterHubView
+          business={targetBusiness}
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -544,11 +556,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandalonePassesView
-        business={targetBusiness}
-        isOwner={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandalonePassesView
+          business={targetBusiness}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -569,12 +583,14 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneFormView
-        business={targetBusiness}
-        formSlug={formSlug}
-        isOwner={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneFormView
+          business={targetBusiness}
+          formSlug={formSlug}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -595,11 +611,13 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     }
 
     return (
-      <StandaloneRateCardView
-        business={targetBusiness}
-        isOwner={activePreview}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneRateCardView
+          business={targetBusiness}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
     );
   }
 
@@ -629,22 +647,26 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
 
   if (isCreator || singleFocusDigitalOnly) {
     return (
-      <StandaloneDigitalStoreView
-        business={targetBusiness}
-        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-        isOwner={activePreview}
-      />
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <StandaloneDigitalStoreView
+          business={targetBusiness}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          isOwner={activePreview}
+        />
+      </Suspense>
     );
   }
 
   // Vendor Commerce Storefront (Retail, Restaurant, Bakery, Hotel, Rental, etc.)
   return (
-    <StorefrontView
-      business={targetBusiness}
-      initialView="store"
-      initialCategory={initialCategory}
-      onBackToDashboard={activePreview ? onBackToDashboard : undefined}
-      onOpenDigitalCard={onOpenDigitalCard}
-    />
+    <Suspense fallback={<PublicPageSkeleton />}>
+      <StorefrontView
+        business={targetBusiness}
+        initialView="store"
+        initialCategory={initialCategory}
+        onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        onOpenDigitalCard={onOpenDigitalCard}
+      />
+    </Suspense>
   );
 };

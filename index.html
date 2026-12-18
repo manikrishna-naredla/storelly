@@ -6,13 +6,20 @@
     <title>PageBee.in — Instant Public Storefront, Bio Link &amp; Creator Commerce OS</title>
     <meta name="description" content="Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments." />
     <meta name="keywords" content="pagebee, pagebee.in, digital store, whatsapp store, online storefront, indian saas, digital catalog, creator bio link, appointment booking" />
+    <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://pagebee.in" />
+    <!-- GSC_VERIFICATION_META -->
 
-    <!-- Open Graph / Facebook -->
+    <!-- Open Graph / Facebook / WhatsApp -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content="PageBee.in — Instant Public Storefront, Bio Link &amp; Creator Commerce OS" />
     <meta property="og:description" content="Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments." />
-    <meta property="og:image" content="/icons/icon.svg" />
+    <meta property="og:image" content="https://pagebee.in/og-banner.png" />
+    <meta property="og:image:secure_url" content="https://pagebee.in/og-banner.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="PageBee.in — Storefront, Bio Link &amp; Creator Commerce OS" />
     <meta property="og:url" content="https://pagebee.in" />
     <meta property="og:site_name" content="PageBee.in" />
 
@@ -20,14 +27,17 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="PageBee.in — Instant Public Storefront, Bio Link &amp; Creator Commerce OS" />
     <meta name="twitter:description" content="Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments." />
-    <meta name="twitter:image" content="/icons/icon.svg" />
+    <meta name="twitter:image" content="https://pagebee.in/og-banner.png" />
 
+    <!-- Favicons, Apple Touch Icon & Manifest -->
     <meta name="theme-color" content="#14532D" />
-    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
-    <link rel="apple-touch-icon" href="/icons/icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
 
-    <!-- JSON-LD Structured Data for SEO -->
-    <script type="application/ld+json">
+    <!-- JSON-LD Structured Data for SEO, AEO & GEO -->
+    <script type="application/ld+json" id="pagebee-seo-schema">
     {
       "@context": "https://schema.org",
       "@graph": [
@@ -36,7 +46,7 @@
           "@id": "https://pagebee.in/#organization",
           "name": "PageBee.in",
           "url": "https://pagebee.in",
-          "logo": "https://pagebee.in/icons/icon.svg",
+          "logo": "https://pagebee.in/icons/icon-512.png",
           "sameAs": [
             "https://twitter.com/pagebeein",
             "https://instagram.com/pagebeein"
@@ -50,6 +60,11 @@
           "description": "Instant Public Storefront, Bio Link & Creator Commerce OS",
           "publisher": {
             "@id": "https://pagebee.in/#organization"
+          },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://pagebee.in/?q={search_term_string}",
+            "query-input": "required name=search_term_string"
           }
         },
         {
@@ -57,11 +72,41 @@
           "name": "PageBee.in Commerce & Bio OS",
           "operatingSystem": "All",
           "applicationCategory": "BusinessApplication",
+          "areaServed": "IN",
           "offers": {
             "@type": "Offer",
             "price": "0",
             "priceCurrency": "INR"
           }
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is PageBee.in?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "PageBee.in is a unified storefront, link-in-bio hub, digital product checkout, appointment booking, and loyalty stamp card platform for Indian creators and local businesses."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can customers order directly on WhatsApp from a PageBee.in link?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Every PageBee.in storefront and bio profile supports direct WhatsApp cart checkout, UPI/Razorpay payments, and instant lead notifications."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does PageBee.in give each creator or shop their own custom URL?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Every business receives a shareable PageBee.in URL, subdomain support, and rich social preview metadata for WhatsApp, Instagram, X, and LinkedIn."
+              }
+            }
+          ]
         }
       ]
     }

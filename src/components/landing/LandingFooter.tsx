@@ -33,6 +33,10 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
 
   const appLogo = getAppLogo();
   const appName = getAppName();
+  const cleanBrandLabel =
+    !appName || appName.trim() === 'PageBee.in' || appName.trim() === 'PageBee'
+      ? 'PageBee'
+      : appName.trim();
 
   return (
     <footer className="bg-[#0D2F1A] text-emerald-100 py-16 sm:py-20 border-t border-[#184D2C]">
@@ -72,7 +76,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
             <div className="flex items-center gap-2.5">
               <StorellyLogo size="md" variant="mark-only" logoUrl={!logoError ? appLogo : ''} />
               <span className="text-xl font-['Plus_Jakarta_Sans',sans-serif] font-extrabold text-white tracking-[-0.03em]">
-                {appName}
+                {cleanBrandLabel}
               </span>
             </div>
             <p className="text-sm text-emerald-100/90 leading-relaxed max-w-sm">

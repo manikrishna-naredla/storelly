@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, Star, ShieldCheck } from 'lucide-react';
+import { UpiPaymentsStrip } from '../../common/UpiBrandIcons';
 import { PlatformPricingPlan, PlatformPricingCMS } from '../../../types/admin';
 import {
   adminGetPricingPlans,
@@ -212,8 +213,13 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
           })}
         </div>
 
+        {/* Direct 0% Fee UPI Strip */}
+        <div className="mt-12 flex justify-center">
+          <UpiPaymentsStrip centered label="Direct 0% Fee Payments" />
+        </div>
+
         {/* Footer Guarantee Note */}
-        <div className="mt-10 flex items-center justify-center gap-2 text-center text-xs sm:text-sm text-slate-600 font-medium">
+        <div className="mt-6 flex items-center justify-center gap-2 text-center text-xs sm:text-sm text-slate-600 font-medium">
           <ShieldCheck className="w-4 h-4 text-[#166534] shrink-0" />
           <span>
             {cms.footerNote ||

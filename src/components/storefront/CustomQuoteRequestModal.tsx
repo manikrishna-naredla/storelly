@@ -19,6 +19,7 @@ import { BusinessProfile, CustomQuoteRequest } from '../../types';
 import { submitCustomQuoteRequest } from '../../services/firebaseService';
 import { uploadToCloudinary } from '../../services/cloudinary';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { SmartImage } from '../common/SmartImage';
 
 interface CustomQuoteRequestModalProps {
   business: BusinessProfile;
@@ -273,7 +274,7 @@ export const CustomQuoteRequestModal: React.FC<CustomQuoteRequestModalProps> = (
                 <div className="flex items-center gap-2 flex-wrap">
                   {referenceImages.map((imgUrl, idx) => (
                     <div key={idx} className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 group">
-                      <img src={imgUrl} alt="Ref" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      <SmartImage src={imgUrl} alt="Ref" thumbnail fallbackType="item" className="w-full h-full object-cover" />
                       <button
                         type="button"
                         onClick={() => handleRemoveImage(idx)}

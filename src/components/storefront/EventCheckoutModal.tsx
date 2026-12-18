@@ -31,6 +31,8 @@ import { BusinessProfile, EventItem, EventTicket, EventScheduleDate, EventTimeSl
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
 import { purchaseEventTicketTransaction, reserveEventSeat, releaseEventSeat } from '../../services/firebaseService';
 import { loadRazorpayScript } from '../../services/razorpayService';
+import { SmartImage } from '../common/SmartImage';
+import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
 
 interface EventCheckoutModalProps {
   event: EventItem | null;
@@ -669,10 +671,12 @@ export const EventCheckoutModal: React.FC<EventCheckoutModalProps> = ({
             {/* Event Summary Banner */}
             <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-200">
-                <img
-                  src={event.coverImage || business.coverImage || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=600&auto=format&fit=crop&q=80'}
+                <SmartImage
+                  src={event.coverImage || business.coverImage}
                   alt={event.title}
-                  referrerPolicy="no-referrer"
+                  thumbnail
+                  priority
+                  fallbackType="banner"
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -970,6 +974,12 @@ export const EventCheckoutModal: React.FC<EventCheckoutModalProps> = ({
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-2 text-xs text-rose-800">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {!isFree && (
+              <div className="p-3 rounded-2xl bg-[#F6FAF7] border border-[#E2ECE5]">
+                <UpiPaymentsStrip compact centered label="Direct 0% Fee UPI & Cards" />
               </div>
             )}
 

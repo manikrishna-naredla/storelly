@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="pb_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14532D" />
+      <stop offset="100%" stop-color="#0C381D" />
+    </linearGradient>
+    <linearGradient id="pb_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#FACC15" />
+    </linearGradient>
+    <linearGradient id="pb_wing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FEF9C3" />
+    </linearGradient>
+  </defs>
+
+  <!-- Forest Green Rounded Badge -->
+  <rect width="512" height="512" rx="124" fill="url(#pb_bg)" />
+  <rect x="14" y="14" width="484" height="484" rx="112" fill="none" stroke="#FACC15" stroke-width="6" stroke-opacity="0.32" />
+
+  <!-- Bee Wings flanking the rounded chain-link body -->
+  <path d="M220 192 C192 110 106 102 88 156 C74 202 130 238 206 238 Z" fill="url(#pb_wing)" fill-opacity="0.95" />
+  <path d="M292 192 C320 110 406 102 424 156 C438 202 382 238 306 238 Z" fill="url(#pb_wing)" fill-opacity="0.95" />
+
+  <!-- Secondary Golden-Tinted Lower Wings -->
+  <path d="M214 256 C152 246 112 278 128 316 C140 346 192 336 222 298 Z" fill="#FACC15" fill-opacity="0.72" />
+  <path d="M298 256 C360 246 400 278 384 316 C372 346 320 336 290 298 Z" fill="#FACC15" fill-opacity="0.72" />
+
+  <!-- Rounded Vertical Chain-Link Bee Body -->
+  <rect x="196" y="128" width="120" height="176" rx="60" fill="none" stroke="#FFFFFF" stroke-width="30" />
+  <rect x="196" y="218" width="120" height="176" rx="60" fill="none" stroke="url(#pb_gold)" stroke-width="30" />
+
+  <!-- Clean Interlock Arc Overlap -->
+  <path d="M196 244 V188 A60 60 0 0 1 316 188 V214" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" />
+
+  <!-- Golden Bee Antennae -->
+  <path d="M234 114 L212 80" stroke="#FACC15" stroke-width="14" stroke-linecap="round" />
+  <path d="M278 114 L300 80" stroke="#FACC15" stroke-width="14" stroke-linecap="round" />
+  <circle cx="210" cy="76" r="10" fill="#FACC15" />
+  <circle cx="302" cy="76" r="10" fill="#FACC15" />
+</svg>

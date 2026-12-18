@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SafeImage } from '../common/SafeImage';
+import { SmartImage } from '../common/SmartImage';
 import {
   BusinessProfile,
   BioLink,
@@ -470,9 +471,11 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       {/* Decorative Cover / Top Banner if Available */}
       {(business.banner || business.coverImage) ? (
         <div className="w-full h-44 sm:h-56 md:h-64 relative overflow-hidden">
-          <img
+          <SmartImage
             src={business.banner || business.coverImage}
             alt={business.name}
+            priority
+            fallbackType="banner"
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/20 to-black/80" />
@@ -617,9 +620,13 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
             }`}
           >
             {getBusinessLogo(business) ? (
-              <img
+              <SmartImage
                 src={getBusinessLogo(business)!}
                 alt={business.name}
+                thumbnail
+                priority
+                fallbackType="avatar"
+                fallbackText={business.name}
                 className={`w-full h-full object-cover shadow-inner bg-slate-900 high-dpi-crisp ${getAvatarRadiusClass()}`}
               />
             ) : (

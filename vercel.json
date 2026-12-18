@@ -1,7 +1,17 @@
 {
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/widget.js", "destination": "/api/index" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/sitemap.xml", "destination": "/api/index" },
+    { "source": "/robots.txt", "destination": "/api/index" },
+    {
+      "source": "/((?!assets/|icons/|favicon\\.svg|favicon-32x32\\.png|apple-touch-icon\\.png|manifest\\.webmanifest|og-banner\\.png|.*\\.(?:js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2?|ttf|map|json|webmanifest)).*)",
+      "destination": "/api/index"
+    }
   ]
 }

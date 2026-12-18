@@ -54,6 +54,8 @@ export const VendorGallerySection: React.FC = () => {
                 <img 
                   src={item.image} 
                   alt={item.title} 
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = '/storelly.jpg.jpeg';

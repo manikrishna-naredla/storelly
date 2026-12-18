@@ -4222,8 +4222,316 @@ app.post("/api/public/business-cache", verifyAuth, async (req: any, res) => {
 });
 
 // =========================================================================
-// Dynamic Open Graph / WhatsApp Preview Meta Tags Helper
+// Server-Side SEO, AEO, GEO, Sitemap, Robots & Dynamic Open Graph Engine
 // =========================================================================
+interface ServerSeoConfig {
+  googleVerification: string;
+  defaultTitle: string;
+  defaultDescription: string;
+  defaultOgImage: string;
+  canonicalBaseUrl: string;
+  keywords: string;
+  allowIndexing: boolean;
+  lastSitemapPingAt?: number;
+  lastSitemapUrlCount?: number;
+}
+
+const DEFAULT_SERVER_SEO: ServerSeoConfig = {
+  googleVerification: "",
+  defaultTitle: "PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS",
+  defaultDescription:
+    "Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.",
+  defaultOgImage: "https://pagebee.in/og-banner.png",
+  canonicalBaseUrl: "https://pagebee.in",
+  keywords:
+    "pagebee, pagebee.in, digital store, whatsapp store, online storefront, creator bio link, appointment booking",
+  allowIndexing: true,
+};
+
+let cachedServerSeo: { data: ServerSeoConfig; cachedAt: number } | null = null;
+let cachedSitemapXml: { xml: string; urlCount: number; cachedAt: number } | null = null;
+const SERVER_SEO_TTL_MS = 60 * 1000;
+const SERVER_SITEMAP_TTL_MS = 5 * 60 * 1000;
+
+function sanitizeServerGscToken(raw?: string | null): string {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  const match = val.match(/content=["']([^"']+)["']/i);
+  if (match?.[1]) return match[1].trim();
+  if (val.toLowerCase().startsWith("google-site-verification=")) {
+    return val.slice("google-site-verification=".length).trim();
+  }
+  return val;
+}
+
+function stripHtmlAndTruncateServer(raw: string, maxLen = 155): string {
+  const clean = String(raw || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 3).trim()}...`;
+}
+
+function resolveAbsoluteHttpsUrl(rawUrl: string | undefined | null, baseUrl: string, fallback: string): string {
+  const candidate = String(rawUrl || "").trim();
+  if (!candidate) return fallback;
+  if (candidate.startsWith("https://")) return candidate;
+  if (candidate.startsWith("http://")) return `https://${candidate.slice(7)}`;
+  if (candidate.startsWith("/")) {
+    return `${baseUrl.replace(/\/+$/, "")}${candidate.replace(/ /g, "%20")}`;
+  }
+  return fallback;
+}
+
+async function getServerSeoConfig(forceFresh = false): Promise<ServerSeoConfig> {
+  if (!forceFresh && cachedServerSeo && Date.now() - cachedServerSeo.cachedAt < SERVER_SEO_TTL_MS) {
+    return cachedServerSeo.data;
+  }
+  try {
+    const primary = await readPublicDoc(["system_settings"], "seo_config");
+    const legacy = primary ? null : await readPublicDoc(["platform_settings"], "seo");
+    const raw = primary || legacy;
+    if (raw) {
+      const normalized: ServerSeoConfig = {
+        googleVerification: sanitizeServerGscToken(raw.googleVerification),
+        defaultTitle: String(raw.defaultTitle || raw.metaTitle || DEFAULT_SERVER_SEO.defaultTitle).trim(),
+        defaultDescription: String(raw.defaultDescription || raw.metaDescription || DEFAULT_SERVER_SEO.defaultDescription).trim(),
+        defaultOgImage: String(raw.defaultOgImage || DEFAULT_SERVER_SEO.defaultOgImage).trim(),
+        canonicalBaseUrl: String(raw.canonicalBaseUrl || DEFAULT_SERVER_SEO.canonicalBaseUrl).trim().replace(/\/+$/, "") || "https://pagebee.in",
+        keywords: String(raw.keywords || DEFAULT_SERVER_SEO.keywords).trim(),
+        allowIndexing: raw.allowIndexing !== false,
+        lastSitemapPingAt: raw.lastSitemapPingAt,
+        lastSitemapUrlCount: raw.lastSitemapUrlCount,
+      };
+      cachedServerSeo = { data: normalized, cachedAt: Date.now() };
+      return normalized;
+    }
+  } catch (err) {
+    console.warn("[SEO Config] Fallback to default server SEO config:", err);
+  }
+  cachedServerSeo = { data: { ...DEFAULT_SERVER_SEO }, cachedAt: Date.now() };
+  return cachedServerSeo.data;
+}
+
+async function fetchAllActivePublicBusinesses(): Promise<any[]> {
+  const results: any[] = [];
+  const seenSlugs = new Set<string>();
+
+  const pushBiz = (data: any, id: string) => {
+    if (!data) return;
+    const status = String(data.status || "active").toLowerCase();
+    if (status === "deleted" || status === "suspended" || status === "blocked") return;
+    const slug = String(data.slug || data.username || "").trim().replace(/^@/, "");
+    if (!slug) return;
+    const key = slug.toLowerCase();
+    if (seenSlugs.has(key)) return;
+    seenSlugs.add(key);
+    results.push({ ...data, id, slug });
+  };
+
+  try {
+    const snap = await adminDb.collection("businesses").limit(1000).get();
+    snap.docs.forEach((d) => pushBiz(d.data(), d.id));
+  } catch {
+    try {
+      const snap = await getDocs(query(collection(serverDb, "businesses"), limit(1000)));
+      snap.docs.forEach((d) => pushBiz(d.data(), d.id));
+    } catch {
+      for (const entry of serverBusinessCache.values()) {
+        if (entry?.data) {
+          pushBiz(entry.data, entry.data.id || entry.data.slug || "");
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+async function fetchStoreExtrasForSchema(businessId: string): Promise<{
+  ratingValue: number;
+  reviewCount: number;
+  offers: Array<{ name: string; price?: number }>;
+}> {
+  let ratingValue = 0;
+  let reviewCount = 0;
+  const offers: Array<{ name: string; price?: number }> = [];
+
+  try {
+    let revDocs: any[] = [];
+    try {
+      const revSnap = await adminDb.collection("businesses").doc(businessId).collection("reviews").limit(30).get();
+      revDocs = revSnap.docs.map((d) => d.data());
+    } catch {
+      const revSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "reviews"), limit(30)));
+      revDocs = revSnap.docs.map((d) => d.data());
+    }
+    const approved = revDocs.filter((r) => r && r.isApproved !== false && r.status !== "rejected" && Number(r.rating) > 0);
+    if (approved.length > 0) {
+      const sum = approved.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+      ratingValue = sum / approved.length;
+      reviewCount = approved.length;
+    }
+  } catch {}
+
+  try {
+    let catDocs: any[] = [];
+    try {
+      const catSnap = await adminDb.collection("businesses").doc(businessId).collection("catalog").limit(5).get();
+      catDocs = catSnap.docs.map((d) => d.data());
+    } catch {
+      const catSnap = await getDocs(query(collection(serverDb, "businesses", businessId, "catalog"), limit(5)));
+      catDocs = catSnap.docs.map((d) => d.data());
+    }
+    for (const item of catDocs) {
+      if (item && item.name && item.isAvailable !== false) {
+        offers.push({ name: String(item.name), price: Number(item.price || 0) });
+      }
+    }
+  } catch {}
+
+  return { ratingValue, reviewCount, offers };
+}
+
+function escapeXml(str: string): string {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function generateSitemapXml(baseUrl: string, forceFresh = false): Promise<{ xml: string; urlCount: number }> {
+  if (!forceFresh && cachedSitemapXml && Date.now() - cachedSitemapXml.cachedAt < SERVER_SITEMAP_TTL_MS) {
+    return { xml: cachedSitemapXml.xml, urlCount: cachedSitemapXml.urlCount };
+  }
+
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const todayIso = new Date().toISOString().split("T")[0];
+  const businesses = await fetchAllActivePublicBusinesses();
+
+  const urlEntries: string[] = [
+    `  <url>\n    <loc>${escapeXml(`${cleanBase}/`)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`,
+  ];
+
+  for (const biz of businesses) {
+    const rawTs = Number(biz.updatedAt || biz.createdAt || Date.now());
+    const lastmod = Number.isFinite(rawTs) && rawTs > 0 ? new Date(rawTs).toISOString().split("T")[0] : todayIso;
+    const loc = `${cleanBase}/${encodeURIComponent(String(biz.slug).trim())}`;
+    urlEntries.push(
+      `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`
+    );
+  }
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries.join("\n")}\n</urlset>`;
+  cachedSitemapXml = { xml, urlCount: urlEntries.length, cachedAt: Date.now() };
+  return { xml, urlCount: urlEntries.length };
+}
+
+app.get("/robots.txt", async (req, res) => {
+  try {
+    const seo = await getServerSeoConfig();
+    const host = req.get("host") || "pagebee.in";
+    const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : "https";
+    const baseUrl = seo.canonicalBaseUrl || `${protocol}://${host}`;
+    const lines = seo.allowIndexing
+      ? [
+          "User-agent: *",
+          "Allow: /",
+          "Disallow: /api/",
+          "Disallow: /admin",
+          "Disallow: /dashboard",
+          "Disallow: /onboarding",
+          "Disallow: /settings",
+          "",
+          `Sitemap: ${baseUrl}/sitemap.xml`,
+        ]
+      : ["User-agent: *", "Disallow: /", "", `Sitemap: ${baseUrl}/sitemap.xml`];
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.status(200).send(lines.join("\n"));
+  } catch {
+    return res.status(200).type("text/plain").send("User-agent: *\nAllow: /\nSitemap: https://pagebee.in/sitemap.xml");
+  }
+});
+
+app.get("/sitemap.xml", async (req, res) => {
+  try {
+    const seo = await getServerSeoConfig();
+    const host = req.get("host") || "pagebee.in";
+    const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : "https";
+    const baseUrl = seo.canonicalBaseUrl || `${protocol}://${host}`;
+    const { xml } = await generateSitemapXml(baseUrl);
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.status(200).send(xml);
+  } catch (err: any) {
+    console.error("[Sitemap] Error generating sitemap:", err);
+    return res
+      .status(200)
+      .type("application/xml")
+      .send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://pagebee.in/</loc></url></urlset>');
+  }
+});
+
+app.post("/api/admin/sitemap/ping", verifyAdminAuth, async (req, res) => {
+  try {
+    cachedServerSeo = null;
+    cachedSitemapXml = null;
+    const seo = await getServerSeoConfig(true);
+    const host = req.get("host") || "pagebee.in";
+    const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : "https";
+    const baseUrl = seo.canonicalBaseUrl || `${protocol}://${host}`;
+    const sitemapUrl = `${baseUrl}/sitemap.xml`;
+    const { urlCount } = await generateSitemapXml(baseUrl, true);
+    const generatedAt = Date.now();
+
+    const targets = [
+      { engine: "Google", url: `https://www.google.com/ping?sitemap=${encodeURIComponent(sitemapUrl)}` },
+      { engine: "Bing", url: `https://www.bing.com/ping?sitemap=${encodeURIComponent(sitemapUrl)}` },
+    ];
+
+    const pingResults = await Promise.all(
+      targets.map(async (t) => {
+        try {
+          const resp = await fetch(t.url, { method: "GET", signal: AbortSignal.timeout(4000) });
+          return { engine: t.engine, ok: resp.ok, status: resp.status };
+        } catch {
+          return { engine: t.engine, ok: false, status: 0 };
+        }
+      })
+    );
+
+    try {
+      await adminDb.collection("system_settings").doc("seo_config").set(
+        { lastSitemapPingAt: generatedAt, lastSitemapUrlCount: urlCount, updatedAt: generatedAt },
+        { merge: true }
+      );
+    } catch {
+      try {
+        await setDoc(
+          doc(serverDb, "system_settings", "seo_config"),
+          { lastSitemapPingAt: generatedAt, lastSitemapUrlCount: urlCount, updatedAt: generatedAt },
+          { merge: true }
+        );
+      } catch {}
+    }
+
+    return res.json({
+      success: true,
+      urlCount,
+      sitemapUrl,
+      generatedAt,
+      pingResults,
+    });
+  } catch (err: any) {
+    console.error("[Sitemap Ping] Failed:", err);
+    return res.status(500).json({ error: err?.message || "Failed to regenerate sitemap" });
+  }
+});
+
 function escapeHtmlMeta(str: string): string {
   if (!str) return "";
   return String(str)
@@ -4234,25 +4542,117 @@ function escapeHtmlMeta(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
-async function getStoreMetaForPath(reqPath: string, host: string, protocol: string): Promise<{
+interface ResolvedPageMeta {
   title: string;
   description: string;
   image: string;
   url: string;
-  name: string;
-} | null> {
+  keywords: string;
+  robots: string;
+  googleVerification: string;
+  ogType: "website" | "profile";
+  siteName: string;
+  jsonLd: Record<string, any>;
+}
+
+function buildLandingMeta(baseUrl: string, seo: ServerSeoConfig): ResolvedPageMeta {
+  const cleanBase = (seo.canonicalBaseUrl || baseUrl || "https://pagebee.in").replace(/\/+$/, "");
+  const fallbackImg = `${cleanBase}/og-banner.png`;
+  const ogImage = resolveAbsoluteHttpsUrl(seo.defaultOgImage, cleanBase, fallbackImg);
+  return {
+    title: seo.defaultTitle,
+    description: stripHtmlAndTruncateServer(seo.defaultDescription, 160),
+    image: ogImage,
+    url: cleanBase,
+    keywords: seo.keywords,
+    robots: seo.allowIndexing ? "index, follow" : "noindex, nofollow",
+    googleVerification: seo.googleVerification,
+    ogType: "website",
+    siteName: "PageBee.in",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": `${cleanBase}/#organization`,
+          name: "PageBee.in",
+          url: cleanBase,
+          logo: `${cleanBase}/icons/icon-512.png`,
+          sameAs: ["https://twitter.com/pagebeein", "https://instagram.com/pagebeein"],
+        },
+        {
+          "@type": "WebSite",
+          "@id": `${cleanBase}/#website`,
+          url: cleanBase,
+          name: "PageBee.in",
+          description: seo.defaultDescription,
+          publisher: { "@id": `${cleanBase}/#organization` },
+          potentialAction: {
+            "@type": "SearchAction",
+            target: `${cleanBase}/?q={search_term_string}`,
+            "query-input": "required name=search_term_string",
+          },
+        },
+        {
+          "@type": "SoftwareApplication",
+          name: seo.defaultTitle || "PageBee.in Commerce & Bio OS",
+          operatingSystem: "All",
+          applicationCategory: "BusinessApplication",
+          areaServed: "IN",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+        },
+        {
+          "@type": "FAQPage",
+          mainEntity: [
+            {
+              "@type": "Question",
+              name: "What is PageBee.in?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "PageBee.in is a unified storefront, link-in-bio hub, digital product checkout, appointment booking, and loyalty stamp card platform for Indian creators and local businesses.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Can customers order directly on WhatsApp from a PageBee.in link?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. Every PageBee.in storefront and bio profile supports direct WhatsApp cart checkout, UPI/Razorpay payments, and instant lead notifications.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Does PageBee.in give each creator or shop their own custom URL?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. Every business receives a shareable PageBee.in URL, subdomain support, and rich social preview metadata for WhatsApp, Instagram, X, and LinkedIn.",
+              },
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+async function getStoreMetaForPath(reqPath: string, host: string, protocol: string): Promise<ResolvedPageMeta | null> {
   const cleanHost = (host || "").toLowerCase().trim().split(":")[0].replace(/\.$/, "");
   const cleanPath = reqPath.split("?")[0].replace(/^\/+|\/+$/g, "");
   if (cleanPath.startsWith("api") || cleanPath.includes(".")) {
     return null;
   }
 
+  const seo = await getServerSeoConfig();
+  const baseUrl = seo.canonicalBaseUrl || `${protocol || "https"}://${cleanHost || "pagebee.in"}`;
+
   let slug = "";
+  let isSubdomainRoute = false;
   const reservedSubdomains = new Set(["www", "app", "admin", "api", "mail", "cdn", "staging", "dev", "static", "assets"]);
   if (cleanHost.endsWith(".pagebee.in")) {
     const subPrefix = cleanHost.slice(0, -".pagebee.in".length);
     if (subPrefix && !subPrefix.includes(".") && !reservedSubdomains.has(subPrefix)) {
       slug = subPrefix;
+      isSubdomainRoute = true;
     }
   }
 
@@ -4262,52 +4662,159 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
     } else {
       const parts = cleanPath.split("/");
       const prefix = parts[0].toLowerCase();
-      if (["store", "digital", "p", "portfolio", "creator", "card", "quote", "quotes", "reviews", "testimonials", "events", "event", "consult", "consultations", "book", "recommendations", "affiliate", "offers", "reels", "vip", "stamp", "hub"].includes(prefix) && parts[1]) {
+      if (
+        [
+          "store",
+          "digital",
+          "p",
+          "portfolio",
+          "creator",
+          "card",
+          "quote",
+          "quotes",
+          "reviews",
+          "testimonials",
+          "events",
+          "event",
+          "consult",
+          "consultations",
+          "book",
+          "recommendations",
+          "affiliate",
+          "offers",
+          "reels",
+          "vip",
+          "stamp",
+          "hub",
+        ].includes(prefix) &&
+        parts[1]
+      ) {
         slug = decodeURIComponent(parts[1]).replace(/^@/, "");
       } else if (parts.length === 3 && parts[1].toLowerCase() === "collection" && parts[2]) {
         slug = decodeURIComponent(parts[0]).replace(/^@/, "");
-      } else if (parts.length === 2 && ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(parts[1].toLowerCase())) {
+      } else if (
+        parts.length === 2 &&
+        ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(
+          parts[1].toLowerCase()
+        )
+      ) {
         slug = decodeURIComponent(parts[0]).replace(/^@/, "");
-      } else if (parts.length === 1 && !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms", "collection", "collections"].includes(prefix)) {
+      } else if (
+        parts.length === 1 &&
+        !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms", "collection", "collections"].includes(prefix)
+      ) {
         slug = decodeURIComponent(parts[0]).replace(/^@/, "");
       }
     }
   }
 
-  if (!slug) return null;
+  if (!slug) {
+    return buildLandingMeta(baseUrl, seo);
+  }
 
   try {
     const { business: bizData } = await resolveBusinessOnServer(slug);
-    if (!bizData || bizData.status === "deleted") return null;
+    if (!bizData || bizData.status === "deleted" || bizData.status === "suspended") {
+      return buildLandingMeta(baseUrl, seo);
+    }
 
     const name = bizData.name || "Store";
     const isCreator = bizData.profileType === "creator" || bizData.storeType === "creator";
-    const tagline = bizData.tagline || (isCreator ? "Creator Studio & Portfolio" : "Live & Verified Digital Storefront");
-    const description = bizData.description || (isCreator ? `${tagline} • Connect, explore digital works, and book consultations.` : `${tagline} • Browse catalog, check offers, and order directly on WhatsApp.`);
-    const title = `${name} • ${isCreator ? "Creator Studio" : "Live Online Store"} | PageBee.in`;
+    const subtitle = bizData.tagline || bizData.category || (isCreator ? "Creator Hub" : "Official Storefront");
+    const title = `${name} — ${subtitle} | PageBee.in`;
 
-    let rawImage = bizData.logo || bizData.profileImage || bizData.banner || bizData.coverImage || "/icons/icon.svg";
-    let fullImage = rawImage;
-    if (rawImage.startsWith("/")) {
-      fullImage = `${protocol}://${host}${rawImage.replace(/ /g, "%20")}`;
+    const rawBio =
+      bizData.bio ||
+      bizData.description ||
+      bizData.tagline ||
+      (isCreator
+        ? `${name} — Explore bio links, digital products, and bookings on PageBee.in.`
+        : `${name} — Browse catalog, offers, and order directly on WhatsApp.`);
+    const description = stripHtmlAndTruncateServer(rawBio, 155);
+
+    const fallbackOg = resolveAbsoluteHttpsUrl(seo.defaultOgImage, baseUrl, `${baseUrl}/og-banner.png`);
+    const rawImage =
+      bizData.coverImage ||
+      bizData.banner ||
+      bizData.logoUrl ||
+      bizData.logo ||
+      bizData.avatarUrl ||
+      bizData.profileImage ||
+      "";
+    const fullImage = resolveAbsoluteHttpsUrl(rawImage, baseUrl, fallbackOg);
+
+    const cleanSlug = encodeURIComponent(String(bizData.slug || slug).replace(/^@/, "").trim());
+    const canonicalUrl = isSubdomainRoute ? `https://${cleanHost}` : `${baseUrl}/${cleanSlug}`;
+
+    const extras = bizData.id ? await fetchStoreExtrasForSchema(bizData.id) : { ratingValue: 0, reviewCount: 0, offers: [] };
+    const ratingValue = extras.ratingValue || Number(bizData.averageRating || bizData.rating || 0);
+    const reviewCount = extras.reviewCount || Number(bizData.reviewCount || bizData.ratingCount || 0);
+
+    const isService = ["service", "salon", "booking", "consulting"].includes(String(bizData.businessType || "").toLowerCase());
+    const schemaType = isCreator ? "Person" : isService ? "ProfessionalService" : bizData.city ? "LocalBusiness" : "Store";
+
+    const jsonLd: Record<string, any> = {
+      "@context": "https://schema.org",
+      "@type": schemaType,
+      name,
+      description,
+      url: canonicalUrl,
+      image: fullImage,
+      telephone: bizData.whatsapp || bizData.phone || undefined,
+    };
+
+    if (isCreator) {
+      jsonLd.jobTitle = bizData.portfolioSettings?.profession || bizData.category || "Creator";
     }
 
-    const fullUrl = cleanPath ? `${protocol}://${host}/${cleanPath}` : `${protocol}://${host}/`;
+    if (bizData.city || bizData.state || bizData.address) {
+      jsonLd.address = {
+        "@type": "PostalAddress",
+        streetAddress: bizData.address || undefined,
+        addressLocality: bizData.city || undefined,
+        addressRegion: bizData.state || undefined,
+        addressCountry: "IN",
+      };
+      jsonLd.areaServed = [bizData.city, bizData.state, "India"].filter(Boolean);
+    }
+
+    if (ratingValue > 0 && reviewCount > 0) {
+      jsonLd.aggregateRating = {
+        "@type": "AggregateRating",
+        ratingValue: ratingValue.toFixed(1),
+        reviewCount,
+      };
+    }
+
+    if (extras.offers.length > 0) {
+      jsonLd.makesOffer = extras.offers.map((o) => ({
+        "@type": "Offer",
+        name: o.name,
+        ...(o.price && o.price > 0 ? { price: String(o.price), priceCurrency: "INR" } : {}),
+      }));
+    }
+
+    const keywords = [name, bizData.category, bizData.city, bizData.state, seo.keywords].filter(Boolean).join(", ");
 
     return {
       title,
       description,
       image: fullImage,
-      url: fullUrl,
-      name,
+      url: canonicalUrl,
+      keywords,
+      robots: seo.allowIndexing ? "index, follow" : "noindex, nofollow",
+      googleVerification: seo.googleVerification,
+      ogType: isCreator ? "profile" : "website",
+      siteName: "PageBee.in",
+      jsonLd,
     };
   } catch (err) {
     console.warn("[Meta Injection] Error resolving store metadata:", err);
-    return null;
+    return buildLandingMeta(baseUrl, seo);
   }
 }
 
-function injectOpenGraphMeta(html: string, meta: { title: string; description: string; image: string; url: string; name: string } | null): string {
+function injectOpenGraphMeta(html: string, meta: ResolvedPageMeta | null): string {
   if (!meta) return html;
 
   let result = html;
@@ -4317,21 +4824,131 @@ function injectOpenGraphMeta(html: string, meta: { title: string; description: s
   const url = meta.url;
 
   result = result.replace(/<title>.*?<\/title>/i, `<title>${escapeHtmlMeta(title)}</title>`);
-  result = result.replace(/<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta name="description" content="${escapeHtmlMeta(description)}" />`);
-  result = result.replace(/<meta\s+property=["']og:title["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:title" content="${escapeHtmlMeta(title)}" />`);
-  result = result.replace(/<meta\s+property=["']og:description["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:description" content="${escapeHtmlMeta(description)}" />`);
-  result = result.replace(/<meta\s+property=["']og:image["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:image" content="${escapeHtmlMeta(image)}" />\n    <meta property="og:image:secure_url" content="${escapeHtmlMeta(image)}" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />\n    <meta property="og:image:alt" content="${escapeHtmlMeta(title)}" />`);
-  result = result.replace(/<meta\s+property=["']og:url["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta property="og:url" content="${escapeHtmlMeta(url)}" />`);
-  result = result.replace(/<meta\s+name=["']twitter:title["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta name="twitter:title" content="${escapeHtmlMeta(title)}" />`);
-  result = result.replace(/<meta\s+name=["']twitter:description["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta name="twitter:description" content="${escapeHtmlMeta(description)}" />`);
-  result = result.replace(/<meta\s+name=["']twitter:image["']\s+content=["'][^"']*["']\s*\/?>/i, `<meta name="twitter:image" content="${escapeHtmlMeta(image)}" />`);
+  result = result.replace(
+    /<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta name="description" content="${escapeHtmlMeta(description)}" />`
+  );
+  if (meta.keywords) {
+    result = result.replace(
+      /<meta\s+name=["']keywords["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta name="keywords" content="${escapeHtmlMeta(meta.keywords)}" />`
+    );
+  }
+  result = result.replace(
+    /<meta\s+name=["']robots["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta name="robots" content="${escapeHtmlMeta(meta.robots)}" />`
+  );
+  result = result.replace(
+    /<link\s+rel=["']canonical["']\s+href=["'][^"']*["']\s*\/?>/i,
+    `<link rel="canonical" href="${escapeHtmlMeta(url)}" />`
+  );
+
+  if (meta.googleVerification) {
+    result = result.replace(
+      /<!--\s*GSC_VERIFICATION_META\s*-->/i,
+      `<meta name="google-site-verification" content="${escapeHtmlMeta(meta.googleVerification)}" />`
+    );
+  }
+
+  result = result.replace(
+    /<meta\s+property=["']og:type["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:type" content="${escapeHtmlMeta(meta.ogType)}" />`
+  );
+  result = result.replace(
+    /<meta\s+property=["']og:title["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:title" content="${escapeHtmlMeta(title)}" />`
+  );
+  result = result.replace(
+    /<meta\s+property=["']og:description["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:description" content="${escapeHtmlMeta(description)}" />`
+  );
+  result = result.replace(
+    /<meta\s+property=["']og:image["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:image" content="${escapeHtmlMeta(image)}" />`
+  );
+  result = result.replace(
+    /<meta\s+property=["']og:image:secure_url["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:image:secure_url" content="${escapeHtmlMeta(image)}" />`
+  );
+  result = result.replace(
+    /<meta\s+property=["']og:image:alt["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:image:alt" content="${escapeHtmlMeta(title)}" />`
+  );
+  result = result.replace(
+    /<meta\s+property=["']og:url["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta property="og:url" content="${escapeHtmlMeta(url)}" />`
+  );
+  result = result.replace(
+    /<meta\s+name=["']twitter:title["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta name="twitter:title" content="${escapeHtmlMeta(title)}" />`
+  );
+  result = result.replace(
+    /<meta\s+name=["']twitter:description["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta name="twitter:description" content="${escapeHtmlMeta(description)}" />`
+  );
+  result = result.replace(
+    /<meta\s+name=["']twitter:image["']\s+content=["'][^"']*["']\s*\/?>/i,
+    `<meta name="twitter:image" content="${escapeHtmlMeta(image)}" />`
+  );
+
+  if (meta.jsonLd) {
+    const serialized = JSON.stringify(meta.jsonLd).replace(/<\/script>/gi, "<\\/script>");
+    result = result.replace(
+      /<script\s+type=["']application\/ld\+json["']\s+id=["']pagebee-seo-schema["']>[\s\S]*?<\/script>/i,
+      `<script type="application/ld+json" id="pagebee-seo-schema">${serialized}</script>`
+    );
+  }
 
   return result;
 }
 
+function findProductionHtmlPath(): string | null {
+  const distHtml = path.join(process.cwd(), "dist", "index.html");
+  if (fs.existsSync(distHtml)) return distHtml;
+  const rootHtml = path.join(process.cwd(), "index.html");
+  if (fs.existsSync(rootHtml)) return rootHtml;
+  return null;
+}
+
+// Production / Vercel HTML route handler (runs outside startServer so Vercel serverless exports include it)
+if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
+  const distPath = path.join(process.cwd(), "dist");
+  if (fs.existsSync(distPath)) {
+    app.use(express.static(distPath, { index: false }));
+  }
+
+  app.use(async (req, res, next) => {
+    if (
+      req.method === "GET" &&
+      !req.path.startsWith("/api") &&
+      req.path !== "/robots.txt" &&
+      req.path !== "/sitemap.xml" &&
+      !req.path.includes(".")
+    ) {
+      try {
+        const indexHtmlPath = findProductionHtmlPath();
+        if (indexHtmlPath) {
+          let template = fs.readFileSync(indexHtmlPath, "utf-8");
+          try {
+            const host = req.get("host") || "pagebee.in";
+            const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : "https";
+            const meta = await getStoreMetaForPath(req.path, host, protocol);
+            if (meta) {
+              template = injectOpenGraphMeta(template, meta);
+            }
+          } catch {}
+          res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+          return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(template);
+        }
+      } catch {}
+    }
+    next();
+  });
+}
+
 const startServer = async () => {
   // Vite middleware for development
-  if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: "spa",
@@ -4345,7 +4962,9 @@ const startServer = async () => {
         req.path.startsWith("/@id") ||
         req.path.startsWith("/node_modules") ||
         req.path.startsWith("/src") ||
-        req.path.startsWith("/api");
+        req.path.startsWith("/api") ||
+        req.path === "/robots.txt" ||
+        req.path === "/sitemap.xml";
 
       if (req.method === "GET" && !isViteInternal && !req.path.includes(".")) {
         try {
@@ -4360,17 +4979,17 @@ const startServer = async () => {
                 template = injectOpenGraphMeta(template, meta);
               }
             } catch (metaErr) {
-              console.warn('[Meta Resolution Warning]:', metaErr);
+              console.warn("[Meta Resolution Warning]:", metaErr);
             }
             try {
               template = await vite.transformIndexHtml(req.originalUrl, template);
             } catch (viteErr) {
-              console.warn('[Vite Transform Warning]:', viteErr);
+              console.warn("[Vite Transform Warning]:", viteErr);
             }
             return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(template);
           }
         } catch (e) {
-          console.error('[SPA Route Fallback Error]:', e);
+          console.error("[SPA Route Fallback Error]:", e);
           return next();
         }
       }
@@ -4378,45 +4997,20 @@ const startServer = async () => {
     });
 
     app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.use(async (req, res, next) => {
-      if (req.method === "GET" && !req.path.startsWith("/api")) {
-        try {
-          const indexHtmlPath = path.join(distPath, "index.html");
-          if (fs.existsSync(indexHtmlPath)) {
-            let template = fs.readFileSync(indexHtmlPath, "utf-8");
-            try {
-              const host = req.get("host") || "pagebee.in";
-              const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : req.protocol;
-              const meta = await getStoreMetaForPath(req.path, host, protocol);
-              if (meta) {
-                template = injectOpenGraphMeta(template, meta);
-              }
-            } catch (e) {}
-            return res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(template);
-          }
-        } catch (e) {
-          return res.sendFile(path.join(distPath, "index.html"));
-        }
-      }
-      next();
-    });
   }
 
   // Global Express Error Handler
   app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    console.error('[Express Global Internal Error]:', err);
+    console.error("[Express Global Internal Error]:", err);
     if (!res.headersSent) {
-      res.status(500).json({ error: 'Internal Server Error', message: err?.message || 'Unexpected server error' });
+      res.status(500).json({ error: "Internal Server Error", message: err?.message || "Unexpected server error" });
     }
   });
 
   const server = app.listen(Number(PORT), "0.0.0.0", () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
   });
-  
+
   // Set generous keep-alive timeouts to prevent connection drops behind Cloud Run reverse proxies
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;

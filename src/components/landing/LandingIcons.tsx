@@ -1,13 +1,10 @@
 import React from 'react';
 
+import { UpiBrandIcon } from '../common/UpiBrandIcons';
+
 // Official UPI (Unified Payments Interface) Logo Badge
 export const UpiLogo: React.FC<{ className?: string; size?: number }> = ({ className = '', size = 24 }) => (
-  <img
-    src="/images-1.png"
-    alt="UPI"
-    className={`inline-block shrink-0 object-contain rounded-xs ${className}`}
-    style={{ width: size, height: size }}
-  />
+  <UpiBrandIcon className={className} size={size} showText={false} />
 );
 
 // Official Google Pay Badge

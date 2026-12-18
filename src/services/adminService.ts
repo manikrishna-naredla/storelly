@@ -831,9 +831,14 @@ export async function adminSaveGlobalSettings(settings: PlatformGlobalSettings):
 
 export const DEFAULT_SEO_CONFIG: PlatformSeoConfig = {
   googleVerification: '',
-  metaTitle: 'Storelly — Digital Business OS & Instant Public Storefront',
-  metaDescription: 'Turn your local business into a digital storefront in minutes with WhatsApp checkout and instant catalog.',
-  keywords: 'digital store, whatsapp store, business os, storelly, local business online',
+  metaTitle: 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
+  metaDescription: 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.',
+  defaultTitle: 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
+  defaultDescription: 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.',
+  defaultOgImage: 'https://pagebee.in/og-banner.png',
+  canonicalBaseUrl: 'https://pagebee.in',
+  keywords: 'pagebee, pagebee.in, digital store, whatsapp store, online storefront, creator bio link, appointment booking',
+  allowIndexing: true,
 };
 
 export const DEFAULT_LANDING_HERO: PlatformLandingHeroConfig = {
@@ -927,6 +932,40 @@ export function applyPlatformBranding(branding: PlatformBrandingConfig) {
   }
 }
 
+export function sanitizeGoogleVerificationToken(raw?: string | null): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  const metaMatch = val.match(/content=["']([^"']+)["']/i);
+  if (metaMatch?.[1]) return metaMatch[1].trim();
+  if (val.toLowerCase().startsWith('google-site-verification=')) {
+    return val.slice('google-site-verification='.length).trim();
+  }
+  return val;
+}
+
+function normalizeSeoConfig(raw?: Partial<PlatformSeoConfig> | null): PlatformSeoConfig {
+  const title = (raw?.defaultTitle || raw?.metaTitle || DEFAULT_SEO_CONFIG.metaTitle).trim();
+  const desc = (raw?.defaultDescription || raw?.metaDescription || DEFAULT_SEO_CONFIG.metaDescription).trim();
+  const canonical = (raw?.canonicalBaseUrl || DEFAULT_SEO_CONFIG.canonicalBaseUrl || 'https://pagebee.in')
+    .trim()
+    .replace(/\/+$/, '');
+  const ogImage = (raw?.defaultOgImage || DEFAULT_SEO_CONFIG.defaultOgImage || 'https://pagebee.in/og-banner.png').trim();
+  return {
+    googleVerification: sanitizeGoogleVerificationToken(raw?.googleVerification),
+    metaTitle: title,
+    metaDescription: desc,
+    defaultTitle: title,
+    defaultDescription: desc,
+    defaultOgImage: ogImage,
+    canonicalBaseUrl: canonical || 'https://pagebee.in',
+    keywords: (raw?.keywords || DEFAULT_SEO_CONFIG.keywords).trim(),
+    allowIndexing: raw?.allowIndexing !== false,
+    lastSitemapPingAt: raw?.lastSitemapPingAt,
+    lastSitemapUrlCount: raw?.lastSitemapUrlCount,
+    updatedAt: raw?.updatedAt,
+  };
+}
+
 let inMemorySeoConfig: PlatformSeoConfig = (() => {
   if (typeof window !== 'undefined') {
     try {
@@ -934,12 +973,18 @@ let inMemorySeoConfig: PlatformSeoConfig = (() => {
       const title = localStorage.getItem('storelly_seo_title');
       const desc = localStorage.getItem('storelly_seo_desc');
       const keywords = localStorage.getItem('storelly_seo_keywords');
-      return {
+      const ogImg = localStorage.getItem('pagebee_seo_og_image');
+      const canonical = localStorage.getItem('pagebee_seo_canonical');
+      const allowIdx = localStorage.getItem('pagebee_seo_allow_indexing');
+      return normalizeSeoConfig({
         googleVerification: gsc || DEFAULT_SEO_CONFIG.googleVerification,
         metaTitle: title || DEFAULT_SEO_CONFIG.metaTitle,
         metaDescription: desc || DEFAULT_SEO_CONFIG.metaDescription,
+        defaultOgImage: ogImg || DEFAULT_SEO_CONFIG.defaultOgImage,
+        canonicalBaseUrl: canonical || DEFAULT_SEO_CONFIG.canonicalBaseUrl,
         keywords: keywords || DEFAULT_SEO_CONFIG.keywords,
-      };
+        allowIndexing: allowIdx === null ? true : allowIdx !== 'false',
+      });
     } catch {}
   }
   return { ...DEFAULT_SEO_CONFIG };
@@ -950,135 +995,243 @@ export function getCachedSeoConfig(): PlatformSeoConfig {
 }
 
 export function setCachedSeoConfig(seo: Partial<PlatformSeoConfig>) {
-  inMemorySeoConfig = { ...inMemorySeoConfig, ...seo };
+  inMemorySeoConfig = normalizeSeoConfig({ ...inMemorySeoConfig, ...seo });
+}
+
+function persistSeoToLocalStorage(data: PlatformSeoConfig) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('storelly_seo_gsc', data.googleVerification || '');
+    localStorage.setItem('storelly_seo_title', data.defaultTitle || data.metaTitle || '');
+    localStorage.setItem('storelly_seo_desc', data.defaultDescription || data.metaDescription || '');
+    localStorage.setItem('storelly_seo_keywords', data.keywords || '');
+    localStorage.setItem('pagebee_seo_og_image', data.defaultOgImage || '');
+    localStorage.setItem('pagebee_seo_canonical', data.canonicalBaseUrl || 'https://pagebee.in');
+    localStorage.setItem('pagebee_seo_allow_indexing', String(data.allowIndexing !== false));
+  } catch {}
 }
 
 /**
- * 2. SEO Config (platform_settings/seo)
+ * 2. SEO Config (system_settings/seo_config with platform_settings/seo compatibility fallback)
  */
 export async function adminGetSeoConfig(): Promise<PlatformSeoConfig> {
   try {
-    const snap = await getDoc(doc(db, 'platform_settings', 'seo'));
-    if (snap.exists()) {
-      const data = snap.data() as PlatformSeoConfig;
-      setCachedSeoConfig(data);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('storelly_seo_gsc', data.googleVerification || '');
-        localStorage.setItem('storelly_seo_title', data.metaTitle || '');
-        localStorage.setItem('storelly_seo_desc', data.metaDescription || '');
-        localStorage.setItem('storelly_seo_keywords', data.keywords || '');
-      }
-      applyPlatformSeo(data);
-      return data;
+    const primarySnap = await getDoc(doc(db, 'system_settings', 'seo_config'));
+    if (primarySnap.exists()) {
+      const normalized = normalizeSeoConfig(primarySnap.data() as PlatformSeoConfig);
+      setCachedSeoConfig(normalized);
+      persistSeoToLocalStorage(normalized);
+      applyPlatformSeo(normalized);
+      return normalized;
+    }
+
+    const legacySnap = await getDoc(doc(db, 'platform_settings', 'seo'));
+    if (legacySnap.exists()) {
+      const normalized = normalizeSeoConfig(legacySnap.data() as PlatformSeoConfig);
+      setCachedSeoConfig(normalized);
+      persistSeoToLocalStorage(normalized);
+      applyPlatformSeo(normalized);
+      return normalized;
     }
   } catch (err) {
     console.warn('Error fetching SEO config from Firestore:', err);
   }
 
-  // Fallback to localStorage or default
-  const fallback = { ...DEFAULT_SEO_CONFIG };
-  if (typeof window !== 'undefined') {
-    try {
-      const gsc = localStorage.getItem('storelly_seo_gsc');
-      const title = localStorage.getItem('storelly_seo_title');
-      const desc = localStorage.getItem('storelly_seo_desc');
-      const keywords = localStorage.getItem('storelly_seo_keywords');
-      if (gsc !== null) fallback.googleVerification = gsc;
-      if (title) fallback.metaTitle = title;
-      if (desc) fallback.metaDescription = desc;
-      if (keywords) fallback.keywords = keywords;
-    } catch {}
-  }
+  const fallback = normalizeSeoConfig(inMemorySeoConfig);
   setCachedSeoConfig(fallback);
   applyPlatformSeo(fallback);
   return fallback;
 }
 
-export async function adminSaveSeoConfig(seo: PlatformSeoConfig): Promise<void> {
-  const payload: PlatformSeoConfig = {
+export async function adminSaveSeoConfig(seo: PlatformSeoConfig): Promise<PlatformSeoConfig> {
+  const payload = normalizeSeoConfig({
     ...seo,
     updatedAt: Date.now(),
-  };
+  });
 
-  await setDoc(doc(db, 'platform_settings', 'seo'), payload);
+  await setDoc(doc(db, 'system_settings', 'seo_config'), payload, { merge: true });
+  setDoc(doc(db, 'platform_settings', 'seo'), payload, { merge: true }).catch(() => {});
+
   setCachedSeoConfig(payload);
+  persistSeoToLocalStorage(payload);
 
   if (typeof window !== 'undefined') {
-    localStorage.setItem('storelly_seo_gsc', payload.googleVerification || '');
-    localStorage.setItem('storelly_seo_title', payload.metaTitle || '');
-    localStorage.setItem('storelly_seo_desc', payload.metaDescription || '');
-    localStorage.setItem('storelly_seo_keywords', payload.keywords || '');
     window.dispatchEvent(new CustomEvent('storelly_seo_changed', { detail: payload }));
   }
 
   applyPlatformSeo(payload);
+  return payload;
+}
+
+export async function adminPingSitemap(): Promise<{
+  success: boolean;
+  urlCount: number;
+  sitemapUrl: string;
+  generatedAt: number;
+  pingResults?: Array<{ engine: string; ok: boolean; status?: number }>;
+}> {
+  const token = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+  const res = await fetch('/api/admin/sitemap/ping', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'Failed to regenerate and ping sitemap');
+  }
+  return data;
 }
 
 export function applyPlatformSeo(seo: PlatformSeoConfig) {
   if (typeof document === 'undefined') return;
+  const normalized = normalizeSeoConfig(seo);
 
-  // Always apply Google verification tag regardless of route
-  if (seo.googleVerification) {
-    let gsc = document.querySelector('meta[name="google-site-verification"]');
-    if (!gsc) {
-      gsc = document.createElement('meta');
-      gsc.setAttribute('name', 'google-site-verification');
-      document.head.appendChild(gsc);
+  const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+    let el = document.querySelector(`meta[${attr}="${key}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute(attr, key);
+      document.head.appendChild(el);
     }
-    gsc.setAttribute('content', seo.googleVerification);
-  }
+    el.setAttribute('content', content);
+  };
 
-  // Do not overwrite active public vendor storefront titles if on a public storefront route
+  // Always apply Google verification & robots indexing policy
+  if (normalized.googleVerification) {
+    upsertMeta('name', 'google-site-verification', normalized.googleVerification);
+  }
+  upsertMeta('name', 'robots', normalized.allowIndexing === false ? 'noindex, nofollow' : 'index, follow');
+
+  // Do not overwrite active public vendor/creator page metadata
   const pathname = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '';
-  const isSpecificPublicStore = 
-    pathname.startsWith('/store/') || 
-    pathname.startsWith('/@') || 
-    pathname.startsWith('/portfolio/') || 
-    pathname.startsWith('/p/') || 
-    pathname.startsWith('/card/');
+  const cleanRootCheck = pathname.replace(/^\/+|\/+$/g, '');
+  const nonStorePaths = new Set(['', 'login', 'signup', 'register', 'admin', 'dashboard', 'settings', 'onboarding', 'privacy', 'terms']);
+  const isSpecificPublicStore =
+    pathname.startsWith('/store/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/portfolio/') ||
+    pathname.startsWith('/p/') ||
+    pathname.startsWith('/card/') ||
+    (cleanRootCheck.length > 0 && !nonStorePaths.has(cleanRootCheck.split('/')[0]));
 
   if (isSpecificPublicStore) {
     return;
   }
 
-  if (seo.metaTitle) {
-    document.title = seo.metaTitle;
-    let ogTitle = document.querySelector('meta[property="og:title"]');
-    if (!ogTitle) {
-      ogTitle = document.createElement('meta');
-      ogTitle.setAttribute('property', 'og:title');
-      document.head.appendChild(ogTitle);
-    }
-    ogTitle.setAttribute('content', seo.metaTitle);
+  const title = normalized.defaultTitle || normalized.metaTitle;
+  const desc = normalized.defaultDescription || normalized.metaDescription;
+  const baseUrl = normalized.canonicalBaseUrl || 'https://pagebee.in';
+  const rawOgImage = normalized.defaultOgImage || `${baseUrl}/og-banner.png`;
+  const ogImage = rawOgImage.startsWith('/') ? `${baseUrl}${rawOgImage}` : rawOgImage;
+
+  if (title) {
+    document.title = title;
+    upsertMeta('property', 'og:title', title);
+    upsertMeta('name', 'twitter:title', title);
   }
 
-  if (seo.metaDescription) {
-    let metaDesc = document.querySelector('meta[name="description"]');
-    if (!metaDesc) {
-      metaDesc = document.createElement('meta');
-      metaDesc.setAttribute('name', 'description');
-      document.head.appendChild(metaDesc);
-    }
-    metaDesc.setAttribute('content', seo.metaDescription);
-
-    let ogDesc = document.querySelector('meta[property="og:description"]');
-    if (!ogDesc) {
-      ogDesc = document.createElement('meta');
-      ogDesc.setAttribute('property', 'og:description');
-      document.head.appendChild(ogDesc);
-    }
-    ogDesc.setAttribute('content', seo.metaDescription);
+  if (desc) {
+    upsertMeta('name', 'description', desc);
+    upsertMeta('property', 'og:description', desc);
+    upsertMeta('name', 'twitter:description', desc);
   }
 
-  if (seo.keywords) {
-    let metaKw = document.querySelector('meta[name="keywords"]');
-    if (!metaKw) {
-      metaKw = document.createElement('meta');
-      metaKw.setAttribute('name', 'keywords');
-      document.head.appendChild(metaKw);
-    }
-    metaKw.setAttribute('content', seo.keywords);
+  if (normalized.keywords) {
+    upsertMeta('name', 'keywords', normalized.keywords);
   }
+
+  if (ogImage) {
+    upsertMeta('property', 'og:image', ogImage);
+    if (ogImage.startsWith('https://')) {
+      upsertMeta('property', 'og:image:secure_url', ogImage);
+    }
+    upsertMeta('name', 'twitter:image', ogImage);
+  }
+
+  upsertMeta('property', 'og:url', baseUrl);
+  let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!canonicalEl) {
+    canonicalEl = document.createElement('link');
+    canonicalEl.rel = 'canonical';
+    document.head.appendChild(canonicalEl);
+  }
+  canonicalEl.href = baseUrl;
+
+  try {
+    let schemaTag = document.querySelector('script[type="application/ld+json"]#pagebee-seo-schema');
+    if (!schemaTag) {
+      schemaTag = document.createElement('script');
+      schemaTag.setAttribute('type', 'application/ld+json');
+      schemaTag.setAttribute('id', 'pagebee-seo-schema');
+      document.head.appendChild(schemaTag);
+    }
+    schemaTag.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Organization',
+          '@id': `${baseUrl}/#organization`,
+          name: 'PageBee.in',
+          url: baseUrl,
+          logo: `${baseUrl}/icons/icon-512.png`,
+          sameAs: ['https://twitter.com/pagebeein', 'https://instagram.com/pagebeein'],
+        },
+        {
+          '@type': 'WebSite',
+          '@id': `${baseUrl}/#website`,
+          url: baseUrl,
+          name: 'PageBee.in',
+          description: desc,
+          publisher: { '@id': `${baseUrl}/#organization` },
+          potentialAction: {
+            '@type': 'SearchAction',
+            target: `${baseUrl}/?q={search_term_string}`,
+            'query-input': 'required name=search_term_string',
+          },
+        },
+        {
+          '@type': 'SoftwareApplication',
+          name: title || 'PageBee.in Commerce & Bio OS',
+          operatingSystem: 'All',
+          applicationCategory: 'BusinessApplication',
+          areaServed: 'IN',
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
+        },
+        {
+          '@type': 'FAQPage',
+          mainEntity: [
+            {
+              '@type': 'Question',
+              name: 'What is PageBee.in?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'PageBee.in is a unified storefront, link-in-bio hub, digital product checkout, appointment booking, and loyalty stamp card platform for Indian creators and local businesses.',
+              },
+            },
+            {
+              '@type': 'Question',
+              name: 'Can customers order directly on WhatsApp from a PageBee.in link?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'Yes. Every PageBee.in storefront and bio profile supports direct WhatsApp cart checkout, UPI/Razorpay payments, and instant lead notifications.',
+              },
+            },
+            {
+              '@type': 'Question',
+              name: 'Does PageBee.in give each creator or shop their own custom URL?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'Yes. Every business receives a shareable PageBee.in URL, subdomain support, and rich social preview metadata for WhatsApp, Instagram, X, and LinkedIn.',
+              },
+            },
+          ],
+        },
+      ],
+    });
+  } catch {}
 }
 
 /**

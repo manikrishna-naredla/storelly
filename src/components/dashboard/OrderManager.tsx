@@ -37,6 +37,7 @@ import { SwipeToDelete } from '../common/SwipeToDelete';
 import { exportToCSV } from '../../utils/export';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { ShippingLabelModal } from './ShippingLabelModal';
+import { SmartImage } from '../common/SmartImage';
 
 interface OrderManagerProps {
   business: BusinessProfile;
@@ -687,9 +688,11 @@ export const OrderManager: React.FC<any> = ({ business }) => {
                     <div key={idx} className="p-3 flex items-center justify-between text-xs bg-[var(--card)] gap-3">
                       <div className="flex items-center gap-3">
                         {item.image && (
-                          <img
+                          <SmartImage
                             src={item.image}
                             alt={item.name}
+                            thumbnail
+                            fallbackType="product"
                             className="w-10 h-10 rounded-[var(--r8)] object-cover border border-[var(--border)] shrink-0"
                           />
                         )}

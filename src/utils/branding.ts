@@ -4,7 +4,7 @@ import { PlatformBrandingConfig } from '../types/admin';
 export const DEFAULT_BRANDING_CONFIG: PlatformBrandingConfig = {
   siteName: 'PageBee.in',
   logoUrl: '',
-  faviconUrl: '/icons/icon.svg',
+  faviconUrl: '/favicon.svg',
 };
 
 const isLegacyBrandingName = (name?: string | null): boolean => {

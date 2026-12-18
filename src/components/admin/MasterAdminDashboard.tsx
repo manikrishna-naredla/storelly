@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { SmartImage } from '../common/SmartImage';
 import {
   LayoutDashboard,
   Store,
@@ -53,6 +54,7 @@ import {
   PlatformGlobalSettings,
   PlatformSupportTicket,
   PlatformAnnouncement,
+  PlatformSeoConfig,
 } from '../../types/admin';
 import { BusinessProfile } from '../../types';
 import {
@@ -80,6 +82,8 @@ import {
   adminSaveBranding,
   adminGetSeoConfig,
   adminSaveSeoConfig,
+  adminPingSitemap,
+  sanitizeGoogleVerificationToken,
   adminGetLandingHero,
   adminSaveLandingHero,
   adminGetBrands,
@@ -89,6 +93,7 @@ import {
   adminGetPlatformConfig,
   adminSavePlatformConfig,
 } from '../../services/adminService';
+import { uploadToCloudinary } from '../../services/cloudinary';
 import { getStorefrontUrl } from '../../services/firebaseService';
 import { AdminPricingManager } from './AdminPricingManager';
 import { AdminClientsManager } from './AdminClientsManager';
@@ -205,16 +210,29 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     };
   });
   const [newBrandName, setNewBrandName] = useState('');
-  const [seoConfig, setSeoConfig] = useState(() => ({
+  const [seoConfig, setSeoConfig] = useState<PlatformSeoConfig>(() => ({
     googleVerification: localStorage.getItem('storelly_seo_gsc') || '',
-    metaTitle: localStorage.getItem('storelly_seo_title') || 'PageBee.in — Link in Bio, Storefront & WhatsApp Commerce',
-    metaDescription: localStorage.getItem('storelly_seo_desc') || 'Turn your local business or creator brand into a live digital storefront in minutes.',
-    keywords: localStorage.getItem('storelly_seo_keywords') || 'digital store, whatsapp store, link in bio, pagebee, pagebee.in',
+    metaTitle: localStorage.getItem('storelly_seo_title') || 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
+    metaDescription: localStorage.getItem('storelly_seo_desc') || 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes.',
+    defaultTitle: localStorage.getItem('storelly_seo_title') || 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
+    defaultDescription: localStorage.getItem('storelly_seo_desc') || 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes.',
+    defaultOgImage: localStorage.getItem('pagebee_seo_og_image') || 'https://pagebee.in/og-banner.png',
+    canonicalBaseUrl: localStorage.getItem('pagebee_seo_canonical') || 'https://pagebee.in',
+    keywords: localStorage.getItem('storelly_seo_keywords') || 'pagebee, pagebee.in, digital store, whatsapp store, link in bio',
+    allowIndexing: localStorage.getItem('pagebee_seo_allow_indexing') !== 'false',
   }));
+  const [isPingingSitemap, setIsPingingSitemap] = useState(false);
+  const [isUploadingOgImage, setIsUploadingOgImage] = useState(false);
+  const [sitemapPingResult, setSitemapPingResult] = useState<{
+    urlCount: number;
+    sitemapUrl: string;
+    generatedAt: number;
+    pingResults?: Array<{ engine: string; ok: boolean; status?: number }>;
+  } | null>(null);
   const [brandingConfig, setBrandingConfig] = useState(() => ({
     siteName: localStorage.getItem('pagebee_branding_name') || 'PageBee.in',
     logoUrl: localStorage.getItem('pagebee_branding_logo') || '',
-    faviconUrl: localStorage.getItem('pagebee_branding_favicon') || '/icons/icon.svg',
+    faviconUrl: localStorage.getItem('pagebee_branding_favicon') || '/favicon.svg',
   }));
 
   // Custom Domains State
@@ -619,7 +637,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     { id: 'reviews', label: 'Reviews Moderation', icon: Star, badge: totalReviewsCount.toString() },
     { id: 'landing_cms', label: 'Landing Page CMS', icon: FileText },
     { id: 'branding', label: 'Global Branding', icon: Palette },
-    { id: 'seo', label: 'SEO & Search', icon: Search },
+    { id: 'seo', label: 'SEO, AEO & Indexing', icon: Search },
     { id: 'faqs', label: 'FAQ Management', icon: HelpCircle },
     { id: 'features', label: 'Feature Flags', icon: Sliders },
     { id: 'business_types', label: 'Business Types', icon: Layers },
@@ -732,18 +750,20 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
       <div className="flex-1 lg:pl-72 flex flex-col min-h-screen min-w-0 w-full overflow-x-hidden">
         {/* Top Control Bar */}
         <header className="h-16 bg-white border-b border-slate-200 px-3 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs w-full max-w-full">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
+              type="button"
+              aria-label="Open admin navigation"
               onClick={() => setIsSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100"
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <h1 className="text-base sm:text-lg font-black text-slate-900 font-heading capitalize">
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-black text-slate-900 font-heading capitalize truncate">
                 {activeTab.replace('_', ' ')}
               </h1>
-              <p className="text-xs text-slate-500 hidden sm:block">
+              <p className="text-xs text-slate-500 hidden sm:block truncate">
                 Master Admin Control Center — PageBee.in Platform
               </p>
             </div>
@@ -789,15 +809,16 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
             <div className="relative">
               <button
                 type="button"
+                aria-label="Admin notifications"
                 onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
-                className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition relative cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition relative cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
-                <span className="absolute top-1 right-1 w-2 h-2 bg-emerald-600 rounded-full animate-pulse" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-600 rounded-full animate-pulse" />
               </button>
 
               {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 space-y-3 animate-in fade-in duration-150">
+                <div className="fixed sm:absolute right-2 sm:right-0 top-16 sm:top-full mt-2 w-[calc(100vw-1rem)] sm:w-80 max-w-sm bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 space-y-3 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="text-xs font-black uppercase text-slate-900">Admin Alerts & Events</span>
                     <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">3 New</span>
@@ -820,7 +841,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
         </header>
 
         {/* Dynamic Tab Content */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6 min-w-0 overflow-x-hidden">
           {isLoading ? (
             <div className="space-y-6 animate-pulse">
               <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1344,28 +1365,30 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                 <div className="space-y-6 animate-in fade-in duration-200">
                   <h3 className="text-base font-bold text-slate-900">Master Admin Security & Action Audit Trail</h3>
                   <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                        <tr>
-                          <th className="p-4">Timestamp</th>
-                          <th className="p-4">Admin Email</th>
-                          <th className="p-4">Action</th>
-                          <th className="p-4">Target</th>
-                          <th className="p-4">Details</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {auditLogs.map((log) => (
-                          <tr key={log.id} className="hover:bg-slate-50">
-                            <td className="p-4 text-slate-500 font-mono text-[11px]">{new Date(log.timestamp).toLocaleString()}</td>
-                            <td className="p-4 font-bold text-slate-900">{log.adminEmail}</td>
-                            <td className="p-4 font-mono text-emerald-700 font-bold">{log.action}</td>
-                            <td className="p-4 text-slate-800 font-medium">{log.target}</td>
-                            <td className="p-4 text-slate-600">{log.details}</td>
+                    <div className="overflow-x-auto w-full">
+                      <table className="w-full text-left text-xs min-w-[640px]">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                          <tr>
+                            <th className="p-4">Timestamp</th>
+                            <th className="p-4">Admin Email</th>
+                            <th className="p-4">Action</th>
+                            <th className="p-4">Target</th>
+                            <th className="p-4">Details</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {auditLogs.map((log) => (
+                            <tr key={log.id} className="hover:bg-slate-50">
+                              <td className="p-4 text-slate-500 font-mono text-[11px] whitespace-nowrap">{new Date(log.timestamp).toLocaleString()}</td>
+                              <td className="p-4 font-bold text-slate-900">{log.adminEmail}</td>
+                              <td className="p-4 font-mono text-emerald-700 font-bold">{log.action}</td>
+                              <td className="p-4 text-slate-800 font-medium">{log.target}</td>
+                              <td className="p-4 text-slate-600">{log.details}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1627,77 +1650,382 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                 </div>
               )}
 
-              {/* SEO & SEARCH CONSOLE TAB */}
-              {activeTab === 'seo' && (
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-6">
-                  <div>
-                    <h3 className="text-xl font-black text-slate-900">SEO & Google Search Console Integration</h3>
-                    <p className="text-xs text-slate-500 mt-1">Manage search engine optimization meta tags, titles, descriptions, and verification tokens.</p>
+              {/* SEO, AEO, GEO & GOOGLE SEARCH CONSOLE TAB */}
+              {activeTab === 'seo' && (() => {
+                const effectiveTitle = seoConfig.defaultTitle || seoConfig.metaTitle || '';
+                const effectiveDesc = seoConfig.defaultDescription || seoConfig.metaDescription || '';
+                const effectiveCanonical = (seoConfig.canonicalBaseUrl || 'https://pagebee.in').replace(/\/+$/, '');
+                const effectiveOgImage = seoConfig.defaultOgImage || `${effectiveCanonical}/og-banner.png`;
+                const sanitizedGsc = sanitizeGoogleVerificationToken(seoConfig.googleVerification);
+                const liveSitemapUrl = `${effectiveCanonical}/sitemap.xml`;
+                const liveRobotsUrl = `${effectiveCanonical}/robots.txt`;
+                const isIndexable = seoConfig.allowIndexing !== false;
+
+                return (
+                  <div className="space-y-6">
+                    <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="text-xl font-black text-slate-900">SEO, AEO, GEO &amp; Search Console</h3>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Master-Admin controls for Google Search Console verification, platform Open Graph cards, AI Engine JSON-LD schemas, and live sitemap indexing.
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border self-start sm:self-auto ${
+                          isIndexable
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        {isIndexable ? 'Indexing Enabled (index, follow)' : 'Indexing Paused (noindex)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                      {/* Left Column: Config Form */}
+                      <div className="xl:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-5">
+                        {/* Google Search Console */}
+                        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                              Google Search Console Verification
+                            </label>
+                            {sanitizedGsc && (
+                              <span className="text-[11px] font-bold text-emerald-700">Token Ready</span>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Paste verification token or full <meta name='google-site-verification' ...>"
+                            value={seoConfig.googleVerification}
+                            onChange={(e) => setSeoConfig({ ...seoConfig, googleVerification: e.target.value })}
+                            className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                          {sanitizedGsc ? (
+                            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200">
+                              <code className="text-[11px] text-slate-600 font-mono truncate">
+                                &lt;meta name=&quot;google-site-verification&quot; content=&quot;{sanitizedGsc}&quot; /&gt;
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(`<meta name="google-site-verification" content="${sanitizedGsc}" />`);
+                                  showToast('Verification meta tag copied!');
+                                }}
+                                className="p-1.5 text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
+                                title="Copy Meta Tag"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-slate-500">
+                              In Google Search Console, choose HTML tag verification, paste the token above, and save. Server &amp; client responses inject it automatically on every page.
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Global Title & Description */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-slate-700">Platform Default Meta &amp; OG Title</label>
+                            <span className="text-[11px] font-mono tabular-nums text-slate-400">{effectiveTitle.length} chars</span>
+                          </div>
+                          <input
+                            type="text"
+                            value={effectiveTitle}
+                            onChange={(e) =>
+                              setSeoConfig({
+                                ...seoConfig,
+                                metaTitle: e.target.value,
+                                defaultTitle: e.target.value,
+                              })
+                            }
+                            className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-slate-700">Platform Default Meta &amp; OG Description</label>
+                            <span className="text-[11px] font-mono tabular-nums text-slate-400">{effectiveDesc.length} / 160</span>
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={effectiveDesc}
+                            onChange={(e) =>
+                              setSeoConfig({
+                                ...seoConfig,
+                                metaDescription: e.target.value,
+                                defaultDescription: e.target.value,
+                              })
+                            }
+                            className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 resize-none"
+                          />
+                        </div>
+
+                        {/* Default OG Image + Cloudinary Upload */}
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-slate-700">Default Branded OG Banner URL (1200×630)</label>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={seoConfig.defaultOgImage || ''}
+                              placeholder="https://pagebee.in/og-banner.png"
+                              onChange={(e) => setSeoConfig({ ...seoConfig, defaultOgImage: e.target.value })}
+                              className="flex-1 px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                            />
+                            <label className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer transition shrink-0">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                disabled={isUploadingOgImage}
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  setIsUploadingOgImage(true);
+                                  try {
+                                    const uploadedUrl = await uploadToCloudinary(file, undefined, 'platform/seo');
+                                    setSeoConfig((prev) => ({ ...prev, defaultOgImage: uploadedUrl }));
+                                    showToast('OG Banner uploaded to Cloudinary! Click Save to publish.');
+                                  } catch (err: any) {
+                                    showToast('Upload failed: ' + (err?.message || 'Unknown error'), 'error');
+                                  } finally {
+                                    setIsUploadingOgImage(false);
+                                    e.target.value = '';
+                                  }
+                                }}
+                              />
+                              <RefreshCw className={`w-3.5 h-3.5 ${isUploadingOgImage ? 'animate-spin' : ''}`} />
+                              {isUploadingOgImage ? 'Uploading...' : 'Upload Cloudinary'}
+                            </label>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-slate-700">Canonical Base URL</label>
+                            <input
+                              type="text"
+                              value={seoConfig.canonicalBaseUrl || 'https://pagebee.in'}
+                              onChange={(e) => setSeoConfig({ ...seoConfig, canonicalBaseUrl: e.target.value })}
+                              className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                            />
+                          </div>
+
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-slate-700">Search Engine Indexing</label>
+                            <button
+                              type="button"
+                              onClick={() => setSeoConfig({ ...seoConfig, allowIndexing: !isIndexable })}
+                              className={`w-full px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                                isIndexable
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                  : 'bg-slate-100 border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <span>{isIndexable ? 'Allow Search & AI Crawlers' : 'Disallow Crawling (Staging)'}</span>
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${isIndexable ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white'}`}>
+                                {isIndexable ? 'ON' : 'OFF'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-slate-700">Global SEO &amp; GEO Keywords</label>
+                          <input
+                            type="text"
+                            value={seoConfig.keywords}
+                            onChange={(e) => setSeoConfig({ ...seoConfig, keywords: e.target.value })}
+                            className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isSavingSeo}
+                          onClick={async () => {
+                            setIsSavingSeo(true);
+                            try {
+                              const saved = await adminSaveSeoConfig(seoConfig);
+                              setSeoConfig(saved);
+                              showToast('SEO, AEO & Indexing settings saved to system_settings/seo_config!');
+                            } catch (err: any) {
+                              showToast('Error saving SEO settings: ' + (err?.message || 'Unknown error'), 'error');
+                            } finally {
+                              setIsSavingSeo(false);
+                            }
+                          }}
+                          className="w-full sm:w-auto px-6 py-3.5 bg-[#14532D] hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
+                        >
+                          {isSavingSeo ? 'Saving to Firestore...' : 'Save SEO, AEO & Indexing Settings'}
+                        </button>
+                      </div>
+
+                      {/* Right Column: Share Preview, Sitemap Ping & AEO Schema Status */}
+                      <div className="xl:col-span-5 space-y-6">
+                        {/* Social Card Preview */}
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-sm font-black text-slate-900">WhatsApp &amp; Social Share Preview</h4>
+                            <span className="text-[11px] font-bold text-slate-400">1200×630</span>
+                          </div>
+                          <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
+                            <div className="aspect-[1200/630] bg-[#14532D] overflow-hidden">
+                              <SmartImage
+                                src={effectiveOgImage.startsWith('/') ? `${effectiveCanonical}${effectiveOgImage}` : effectiveOgImage}
+                                alt="OG Share Banner Preview"
+                                fallbackType="banner"
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div className="p-4 space-y-1 bg-white">
+                              <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide truncate">
+                                {effectiveCanonical.replace(/^https?:\/\//, '')}
+                              </div>
+                              <div className="text-sm font-bold text-slate-900 line-clamp-2">{effectiveTitle}</div>
+                              <div className="text-xs text-slate-500 line-clamp-2">{effectiveDesc}</div>
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            Individual creator and vendor pages dynamically override this card server-side with their own business name, bio, and cover or logo image.
+                          </p>
+                        </div>
+
+                        {/* Sitemap & Robots Indexing Controls */}
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <h4 className="text-sm font-black text-slate-900">Dynamic Sitemap &amp; Robots.txt</h4>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                Lists all active public storefronts &amp; creator bio hubs from Firestore.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="text-xs font-mono text-slate-700 truncate">{liveSitemapUrl}</span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(liveSitemapUrl);
+                                    showToast('Sitemap URL copied!');
+                                  }}
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700 cursor-pointer"
+                                  title="Copy Sitemap URL"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <a
+                                  href="/sitemap.xml"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700"
+                                  title="Open Sitemap XML"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="text-xs font-mono text-slate-700 truncate">{liveRobotsUrl}</span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(liveRobotsUrl);
+                                    showToast('Robots.txt URL copied!');
+                                  }}
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700 cursor-pointer"
+                                  title="Copy Robots URL"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <a
+                                  href="/robots.txt"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700"
+                                  title="Open Robots.txt"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isPingingSitemap}
+                            onClick={async () => {
+                              setIsPingingSitemap(true);
+                              try {
+                                const result = await adminPingSitemap();
+                                setSitemapPingResult(result);
+                                setSeoConfig((prev) => ({
+                                  ...prev,
+                                  lastSitemapPingAt: result.generatedAt,
+                                  lastSitemapUrlCount: result.urlCount,
+                                }));
+                                showToast(`Sitemap regenerated with ${result.urlCount} URLs!`);
+                              } catch (err: any) {
+                                showToast('Sitemap ping error: ' + (err?.message || 'Unknown error'), 'error');
+                              } finally {
+                                setIsPingingSitemap(false);
+                              }
+                            }}
+                            className="w-full px-5 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-sm transition cursor-pointer flex items-center justify-center gap-2"
+                          >
+                            <RefreshCw className={`w-4 h-4 ${isPingingSitemap ? 'animate-spin' : ''}`} />
+                            {isPingingSitemap ? 'Regenerating Sitemap...' : 'Regenerate & Ping Sitemap'}
+                          </button>
+
+                          {(sitemapPingResult || seoConfig.lastSitemapPingAt) && (
+                            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                              <div className="flex items-center justify-between font-bold">
+                                <span>Indexed URLs</span>
+                                <span className="font-mono tabular-nums">
+                                  {sitemapPingResult?.urlCount ?? seoConfig.lastSitemapUrlCount ?? 0}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-emerald-700">
+                                <span>Last Generated</span>
+                                <span className="tabular-nums">
+                                  {new Date(sitemapPingResult?.generatedAt ?? seoConfig.lastSitemapPingAt ?? Date.now()).toLocaleString()}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* AEO & GEO Schema Coverage */}
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3">
+                          <h4 className="text-sm font-black text-slate-900">AEO &amp; GEO Schema.org Coverage</h4>
+                          <p className="text-[11px] text-slate-500">
+                            Server-injected JSON-LD structured data for Google Rich Results and AI search crawlers (ChatGPT, Perplexity, Gemini).
+                          </p>
+                          <div className="space-y-2 text-xs">
+                            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="font-semibold text-slate-700">Landing Page</span>
+                              <span className="font-mono text-[11px] text-emerald-700">Organization • WebSite • SoftwareApplication • FAQPage</span>
+                            </div>
+                            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="font-semibold text-slate-700">Creator &amp; Store Pages</span>
+                              <span className="font-mono text-[11px] text-emerald-700">LocalBusiness / Store / Person • GEO • AggregateRating</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="space-y-4 max-w-xl">
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-700">Google Search Console Verification Tag</label>
-                      <input 
-                        type="text" 
-                        placeholder="e.g. google-site-verification=abc123xyz"
-                        value={seoConfig.googleVerification}
-                        onChange={(e) => setSeoConfig({ ...seoConfig, googleVerification: e.target.value })}
-                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-700">Meta Title</label>
-                      <input 
-                        type="text" 
-                        value={seoConfig.metaTitle}
-                        onChange={(e) => setSeoConfig({ ...seoConfig, metaTitle: e.target.value })}
-                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-700">Meta Description</label>
-                      <textarea 
-                        rows={3}
-                        value={seoConfig.metaDescription}
-                        onChange={(e) => setSeoConfig({ ...seoConfig, metaDescription: e.target.value })}
-                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 resize-none"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-700">Meta Keywords</label>
-                      <input 
-                        type="text" 
-                        value={seoConfig.keywords}
-                        onChange={(e) => setSeoConfig({ ...seoConfig, keywords: e.target.value })}
-                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isSavingSeo}
-                      onClick={async () => {
-                        setIsSavingSeo(true);
-                        try {
-                          await adminSaveSeoConfig(seoConfig);
-                          showToast('SEO & Search Console settings saved and synchronized to Firestore successfully!');
-                        } catch (err: any) {
-                          showToast('Error saving SEO settings: ' + (err?.message || 'Unknown error'), 'error');
-                        } finally {
-                          setIsSavingSeo(false);
-                        }
-                      }}
-                      className="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
-                    >
-                      {isSavingSeo ? 'Saving to Firestore...' : 'Save SEO & Search Settings'}
-                    </button>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* URLS & DOMAINS TAB */}
               {activeTab === 'urls' && (
@@ -1757,46 +2085,48 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                   </div>
 
                   <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                        <tr>
-                          <th className="p-4">Custom Domain</th>
-                          <th className="p-4">Mapped Storefront Slug</th>
-                          <th className="p-4">DNS Status</th>
-                          <th className="p-4 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {customDomains.map((cd: any, idx: number) => (
-                          <tr key={idx} className="hover:bg-slate-50">
-                            <td className="p-4 font-bold text-slate-900 font-mono">{cd.domain}</td>
-                            <td className="p-4 font-mono text-emerald-700">/store/{cd.slug}</td>
-                            <td className="p-4">
-                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
-                                {cd.status}
-                              </span>
-                            </td>
-                            <td className="p-4 text-right">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const updated = customDomains.filter((_: any, i: number) => i !== idx);
-                                  setCustomDomains(updated);
-                                  try {
-                                    await adminSaveCustomDomains(updated);
-                                  } catch (err: any) {
-                                    showToast('Error removing custom domain: ' + (err?.message || 'Unknown error'), 'error');
-                                  }
-                                }}
-                                className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-lg transition cursor-pointer"
-                              >
-                                Remove
-                              </button>
-                            </td>
+                    <div className="overflow-x-auto w-full">
+                      <table className="w-full text-left text-xs min-w-[580px]">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                          <tr>
+                            <th className="p-4">Custom Domain</th>
+                            <th className="p-4">Mapped Storefront Slug</th>
+                            <th className="p-4">DNS Status</th>
+                            <th className="p-4 text-right">Actions</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {customDomains.map((cd: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="p-4 font-bold text-slate-900 font-mono">{cd.domain}</td>
+                              <td className="p-4 font-mono text-emerald-700">/store/{cd.slug}</td>
+                              <td className="p-4">
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
+                                  {cd.status}
+                                </span>
+                              </td>
+                              <td className="p-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const updated = customDomains.filter((_: any, i: number) => i !== idx);
+                                    setCustomDomains(updated);
+                                    try {
+                                      await adminSaveCustomDomains(updated);
+                                    } catch (err: any) {
+                                      showToast('Error removing custom domain: ' + (err?.message || 'Unknown error'), 'error');
+                                    }
+                                  }}
+                                  className="px-3 py-2 min-h-[36px] bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-lg transition cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1934,24 +2264,26 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                   </div>
 
                   <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                        <tr>
-                          <th className="p-4">Customer Name</th>
-                          <th className="p-4">Phone / Email</th>
-                          <th className="p-4">Store / Merchant</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {customers.map((c: any, idx: number) => (
-                          <tr key={idx} className="hover:bg-slate-50">
-                            <td className="p-4 font-bold text-slate-900">{c.customer?.name || 'Customer'}</td>
-                            <td className="p-4 text-slate-600 font-mono">{c.customer?.phone || c.customer?.email || 'N/A'}</td>
-                            <td className="p-4 font-semibold text-emerald-700">{c.businessName}</td>
+                    <div className="overflow-x-auto w-full">
+                      <table className="w-full text-left text-xs min-w-[520px]">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                          <tr>
+                            <th className="p-4">Customer Name</th>
+                            <th className="p-4">Phone / Email</th>
+                            <th className="p-4">Store / Merchant</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {customers.map((c: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="p-4 font-bold text-slate-900">{c.customer?.name || 'Customer'}</td>
+                              <td className="p-4 text-slate-600 font-mono">{c.customer?.phone || c.customer?.email || 'N/A'}</td>
+                              <td className="p-4 font-semibold text-emerald-700">{c.businessName}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2340,26 +2672,28 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                     <p className="text-xs text-slate-500 mt-1">Review feedback and testimonials submitted across merchant stores.</p>
                   </div>
                   <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                        <tr>
-                          <th className="p-3">Customer</th>
-                          <th className="p-3">Rating</th>
-                          <th className="p-3">Comment</th>
-                          <th className="p-3">Store</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {reviews.map((r, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50">
-                            <td className="p-3 font-bold text-slate-900">{r.review?.customerName || 'Anonymous'}</td>
-                            <td className="p-3 text-amber-600 font-bold">★ {r.review?.rating || 5}</td>
-                            <td className="p-3 text-slate-600">{r.review?.comment || 'Great experience'}</td>
-                            <td className="p-3 font-semibold text-emerald-700">{r.businessName}</td>
+                    <div className="overflow-x-auto w-full">
+                      <table className="w-full text-left text-xs min-w-[560px]">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                          <tr>
+                            <th className="p-3">Customer</th>
+                            <th className="p-3">Rating</th>
+                            <th className="p-3">Comment</th>
+                            <th className="p-3">Store</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {reviews.map((r, idx) => (
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="p-3 font-bold text-slate-900">{r.review?.customerName || 'Anonymous'}</td>
+                              <td className="p-3 text-amber-600 font-bold whitespace-nowrap">★ {r.review?.rating || 5}</td>
+                              <td className="p-3 text-slate-600">{r.review?.comment || 'Great experience'}</td>
+                              <td className="p-3 font-semibold text-emerald-700">{r.businessName}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2483,10 +2817,10 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
       {/* Custom Confirmation Modal */}
       {confirmModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 my-auto">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-700">
+              <div className="w-10 h-10 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-700 shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
@@ -2501,7 +2835,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} })}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
               >
                 Cancel
               </button>
@@ -2511,7 +2845,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                   await confirmModal.onConfirm();
                   setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
                 }}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
               >
                 Confirm Action
               </button>
@@ -2522,7 +2856,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
       {/* Custom In-App Input Modal */}
       {promptModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2533,7 +2867,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
               await promptModal.onSubmit(values);
               setPromptModal({ isOpen: false, title: '', fields: [], onSubmit: () => {} });
             }}
-            className="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150"
+            className="bg-white rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 my-auto"
           >
             <div>
               <h3 className="text-base font-bold text-slate-900">{promptModal.title}</h3>
@@ -2566,13 +2900,13 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPromptModal({ isOpen: false, title: '', fields: [], onSubmit: () => {} })}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
               >
                 {promptModal.confirmLabel || 'Save'}
               </button>
@@ -2583,34 +2917,35 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
       {/* Plan Edit & Create Modal */}
       {isPlanModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 overflow-hidden my-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 overflow-hidden my-auto">
             {/* Header */}
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-700">
+            <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50 gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
                   <Tag className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900">
+                <div className="min-w-0">
+                  <h3 className="text-base font-black text-slate-900 truncate">
                     {editingPlanId ? `Edit Plan: ${planForm.name}` : 'Create New Pricing Tier'}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 line-clamp-2">
                     Set prices, custom limits, features, and call-to-action controls for this tier.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Close plan modal"
                 onClick={() => setIsPlanModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Body with Form & Live Preview */}
-            <div className="p-6 overflow-y-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Form Controls (8 cols) */}
               <form id="plan-form" onSubmit={handleSavePlanSubmit} className="lg:col-span-7 space-y-5">
                 {/* Basic Details */}
@@ -2658,7 +2993,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                 <div className="space-y-3 pt-2 border-t border-slate-100">
                   <h5 className="text-xs font-black uppercase tracking-wider text-slate-400">Pricing & Billing</h5>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">Monthly Price</label>
                       <div className="relative">
@@ -2858,7 +3193,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                 <div className="space-y-3 pt-2 border-t border-slate-100">
                   <h5 className="text-xs font-black uppercase tracking-wider text-slate-400">Account Limits</h5>
                   
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Max Products</label>
                       <input
@@ -2902,7 +3237,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                     <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
                       <input
                         type="checkbox"

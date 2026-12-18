@@ -3488,8 +3488,8 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ business }) => {
 
               {/* Parsed Items Preview Table */}
               <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                <div className="max-h-64 overflow-y-auto">
-                  <table className="w-full text-left text-xs">
+                <div className="max-h-64 overflow-y-auto overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                       <tr>
                         <th className="py-2.5 px-3">Status</th>

@@ -18,6 +18,8 @@ import {
 import { BusinessProfile, CustomQuoteRequest } from '../../types';
 import { getCustomQuoteRequest, acceptQuotePayment } from '../../services/firebaseService';
 import { loadRazorpayScript } from '../../services/razorpayService';
+import { SmartImage } from '../common/SmartImage';
+import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
 
 interface QuotePaymentViewProps {
   business: BusinessProfile;
@@ -248,10 +250,13 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
         {/* Brand Header */}
         <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm flex items-center gap-4">
           {business.logo ? (
-            <img
+            <SmartImage
               src={business.logo}
               alt={business.name}
-              referrerPolicy="no-referrer"
+              thumbnail
+              priority
+              fallbackType="avatar"
+              fallbackText={business.name}
               className="w-16 h-16 rounded-2xl object-cover border border-slate-100 shadow-xs shrink-0"
             />
           ) : (
@@ -323,7 +328,7 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
                 <div className="flex items-center gap-2 pt-2 overflow-x-auto">
                   {request.referenceImages.map((img, i) => (
                     <div key={i} className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0">
-                      <img src={img} alt="Ref" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      <SmartImage src={img} alt="Ref" thumbnail fallbackType="product" className="w-full h-full object-cover" />
                     </div>
                   ))}
                 </div>
@@ -374,8 +379,8 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
                   </button>
 
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                    <span className="font-bold text-slate-700 text-[11px] uppercase tracking-wider block">Or Pay via UPI / Manual Transfer</span>
-                    <div className="flex gap-2">
+                    <UpiPaymentsStrip compact label="Or Pay via Direct 0% Fee UPI" />
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="text"
                         value={upiRefInput}

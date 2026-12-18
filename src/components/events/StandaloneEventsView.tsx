@@ -25,6 +25,7 @@ import {
 import { BusinessProfile, EventItem } from '../../types';
 import { getEvents, cleanupStaleEventHolds, recordAnalyticsEvent } from '../../services/firebaseService';
 import { SafeImage } from '../common/SafeImage';
+import { SmartImage } from '../common/SmartImage';
 import { EventCheckoutModal } from '../storefront/EventCheckoutModal';
 
 interface StandaloneEventsViewProps {
@@ -182,10 +183,11 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
         {/* Cover Banner */}
         <div className="relative h-44 sm:h-64 w-full bg-gradient-to-r from-emerald-900 via-slate-900 to-indigo-950 overflow-hidden">
           {bannerImage ? (
-            <img
+            <SmartImage
               src={bannerImage}
               alt={business.name}
-              referrerPolicy="no-referrer"
+              fallbackType="banner"
+              priority
               className="w-full h-full object-cover opacity-75"
             />
           ) : (
@@ -363,10 +365,10 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
                 >
                   {/* Event Cover Image */}
                   <div className="relative aspect-video w-full overflow-hidden bg-slate-100">
-                    <img
-                      src={event.coverImage || bannerImage || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&auto=format&fit=crop&q=80'}
+                    <SmartImage
+                      src={event.coverImage || bannerImage || ''}
                       alt={event.title}
-                      referrerPolicy="no-referrer"
+                      fallbackType="banner"
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
 

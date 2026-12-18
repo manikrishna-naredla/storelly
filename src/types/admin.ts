@@ -162,7 +162,14 @@ export interface PlatformSeoConfig {
   googleVerification: string;
   metaTitle: string;
   metaDescription: string;
+  defaultTitle?: string;
+  defaultDescription?: string;
+  defaultOgImage?: string;
+  canonicalBaseUrl?: string;
   keywords: string;
+  allowIndexing?: boolean;
+  lastSitemapPingAt?: number;
+  lastSitemapUrlCount?: number;
   updatedAt?: number;
 }
 

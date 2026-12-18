@@ -3,6 +3,9 @@ import type { DashboardTab } from '../components/dashboard/Sidebar';
 const prefetched = new Set<string>();
 
 const TAB_IMPORTERS: Partial<Record<DashboardTab, () => Promise<unknown>>> = {
+  overview: () => import('../components/dashboard/DashboardOverview'),
+  catalog: () => import('../components/dashboard/CatalogManager'),
+  orders: () => import('../components/dashboard/OrderManager'),
   biolink: () => import('../components/biolink/BioProfileManager'),
   analytics: () => import('../components/dashboard/AnalyticsView'),
   portfolio: () => import('../components/dashboard/PortfolioManager'),

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SafeImage } from '../common/SafeImage';
+import { SmartImage } from '../common/SmartImage';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { getBusinessLogo } from '../../utils/branding';
 import { isCreatorProfile } from '../../utils/profileHelper';
@@ -179,13 +180,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           {business.maintenanceImage && (
             <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm max-h-48">
-              <img
+              <SmartImage
                 src={business.maintenanceImage}
                 alt="Maintenance"
+                fallbackType="none"
+                priority
                 className="w-full h-48 object-cover"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
               />
             </div>
           )}
@@ -720,7 +720,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 select-none">
         {bizLogo ? (
           <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-sm border border-slate-200 mb-4 bg-white flex items-center justify-center p-1">
-            <img src={bizLogo} alt={business.name} className="w-full h-full object-contain" />
+            <SmartImage src={bizLogo} alt={business.name} thumbnail priority fallbackType="avatar" fallbackText={business.name} className="w-full h-full object-contain" />
           </div>
         ) : (
           <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-emerald-600 animate-spin" />
@@ -2232,7 +2232,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     </div>
                     {getBusinessLogo(business) && (
                       <div className="w-20 h-20 rounded-xl border border-emerald-500/40 shadow-lg z-10 hidden sm:flex items-center justify-center bg-white/10 p-2 backdrop-blur-xs overflow-hidden shrink-0">
-                        <img src={getBusinessLogo(business)!} alt={business.name} className="w-full h-full object-contain object-center" />
+                        <SmartImage src={getBusinessLogo(business)!} alt={business.name} thumbnail fallbackType="avatar" fallbackText={business.name} className="w-full h-full object-contain object-center" />
                       </div>
                     )}
                   </div>

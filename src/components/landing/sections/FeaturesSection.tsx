@@ -56,6 +56,8 @@ export const FeaturesSection: React.FC = () => {
                <img 
                  src="/storelly2.jpg.jpeg" 
                  alt="Digital Storefront Showcase" 
+                 loading="lazy"
+                 decoding="async"
                  className="w-full h-80 object-cover rounded-2xl shadow-xl border border-slate-200" 
                  onError={(e) => {
                    (e.currentTarget as HTMLImageElement).src = '/storelly.jpg.jpeg';
@@ -144,7 +146,9 @@ export const FeaturesSection: React.FC = () => {
             <div className="order-2 lg:order-1 flex justify-center">
               <div className="w-72 bg-white rounded-3xl shadow-2xl p-6 transform -rotate-3 hover:rotate-0 transition-transform duration-500 border-4 border-slate-100">
                 <div className="text-center space-y-4">
-                  <img src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=200&q=80" className="w-20 h-20 mx-auto rounded-full object-cover border-2 border-emerald-100" />
+                  <div className="w-20 h-20 mx-auto rounded-full bg-emerald-50 border-2 border-emerald-100 flex items-center justify-center text-emerald-700 font-black text-2xl shadow-inner">
+                    FB
+                  </div>
                   <div>
                     <h3 className="text-xl font-black text-slate-900">Fresh Basket Groceries</h3>
                     <p className="text-xs text-slate-500">Premium quality daily essentials</p>

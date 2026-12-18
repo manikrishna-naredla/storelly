@@ -31,7 +31,11 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
 
   const appLogo = getAppLogo();
   const appName = getAppName();
-  const hasCustomName = Boolean(appName && appName.trim() !== 'PageBee.in');
+  const cleanBrandLabel =
+    !appName || appName.trim() === 'PageBee.in' || appName.trim() === 'PageBee'
+      ? 'PageBee'
+      : appName.trim();
+  const isDefaultPageBee = cleanBrandLabel === 'PageBee';
 
   return (
     <header className="fixed top-0 left-0 right-0 h-[72px] z-50 bg-white/95 backdrop-blur border-b border-slate-200/80">
@@ -42,15 +46,16 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
           className="flex items-center gap-2.5 cursor-pointer text-left shrink-0 whitespace-nowrap"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          {hasCustomName ? (
-            <>
-              <StorellyLogo size="md" variant="mark-only" logoUrl={appLogo} />
-              <span className="text-lg font-['Plus_Jakarta_Sans',sans-serif] font-extrabold tracking-[-0.03em] text-[#0F172A] whitespace-nowrap">
-                {appName}
-              </span>
-            </>
+          <StorellyLogo size="md" variant="mark-only" logoUrl={appLogo} />
+          {isDefaultPageBee ? (
+            <span className="text-xl font-['Outfit',sans-serif] font-black tracking-[-0.03em] whitespace-nowrap">
+              <span className="text-[#14532D]">Page</span>
+              <span className="text-[#0F172A]">Bee</span>
+            </span>
           ) : (
-            <StorellyLogo size="md" logoUrl={appLogo} />
+            <span className="text-lg font-['Plus_Jakarta_Sans',sans-serif] font-extrabold tracking-[-0.03em] text-[#0F172A] whitespace-nowrap">
+              {cleanBrandLabel}
+            </span>
           )}
         </button>
 

@@ -537,7 +537,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   setActiveTab(item.id);
                                   onClose();
                                 }}
-                                className={`w-full touch-target-accessible min-h-[42px] flex items-center justify-between px-2.5 py-1.5 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
+                                className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-between px-2.5 py-1.5 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
                                   isActive
                                     ? "bg-[var(--g100)] text-[var(--g700)] font-bold shadow-[var(--shadow-xs)] border border-[var(--g200)]"
                                     : item.prominent

@@ -25,6 +25,8 @@ import {
   listMembershipPlans,
 } from '../../services/standaloneModulesService';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { SmartImage } from '../common/SmartImage';
+import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
 
 interface StandalonePassesViewProps {
   business: BusinessProfile;
@@ -605,20 +607,23 @@ export const StandalonePassesView: React.FC<StandalonePassesViewProps> = ({
                 </div>
 
                 {paymentMethod === 'upi' && (business.upiId || business.upiQrImage) && (
-                  <div className="p-3 rounded-xl bg-[#F6FAF7] border border-[#14532D]/20 text-xs space-y-1.5">
+                  <div className="p-3.5 rounded-xl bg-[#F6FAF7] border border-[#14532D]/20 text-xs space-y-2.5">
                     <div className="font-bold text-[#14532D] flex items-center gap-1.5">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Pay {currency}{selectedPlan.price} via UPI</span>
                     </div>
+                    <UpiPaymentsStrip compact label="Supported UPI Apps" />
                     {business.upiId && (
-                      <div className="font-mono font-bold text-[#0F172A]">
+                      <div className="font-mono font-bold text-[#0F172A] select-all">
                         UPI ID: {business.upiId}
                       </div>
                     )}
                     {business.upiQrImage && (
-                      <img
+                      <SmartImage
                         src={business.upiQrImage}
                         alt="UPI QR"
+                        fallbackType="qr"
+                        priority
                         className="w-28 h-28 object-contain rounded-lg border border-slate-200 bg-white"
                       />
                     )}

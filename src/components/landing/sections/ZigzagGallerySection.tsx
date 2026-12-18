@@ -1,4 +1,5 @@
 import React from 'react';
+import { UpiBrandIcon } from '../../common/UpiBrandIcons';
 import { Sparkles, CheckCircle2, ArrowRight, Zap, MessageCircle, Send, Youtube, Instagram, Calendar, FileSpreadsheet, BarChart3, TrendingUp, Store, ShoppingBag, BookOpen, Coffee, Scissors } from 'lucide-react';
 
 interface Props {
@@ -148,7 +149,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
                               <div className="font-bold text-white">Organic Honey & Tea Set</div>
                               <div className="text-[11px] text-slate-400 flex items-center gap-1">
                                 <span>Paid via WhatsApp UPI</span>
-                                <img src="/images-1.png" alt="UPI" className="w-3.5 h-3.5 object-contain inline" />
+                                <UpiBrandIcon size={14} showText={false} />
                               </div>
                             </div>
                           </div>
@@ -325,6 +326,8 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
                       <img 
                         src={item.image} 
                         alt={item.title} 
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-auto max-h-[420px] object-contain rounded-2xl shadow-md transition-transform duration-500 group-hover:scale-[1.02]"
                         onError={(e) => {

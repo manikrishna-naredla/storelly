@@ -15,6 +15,7 @@ import { BusinessProfile } from '../../types';
 import { updateBusinessProfile, getStorefrontUrl, getBioLinkUrl } from '../../services/firebaseService';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { ImageUploadInput } from '../common/ImageUploadInput';
+import { SmartImage } from '../common/SmartImage';
 
 interface SeoManagerProps {
   business: BusinessProfile;
@@ -189,7 +190,7 @@ export const SeoManager: React.FC<SeoManagerProps> = ({ business }) => {
             <div className="max-w-[400px] border border-slate-100 rounded-2xl overflow-hidden bg-slate-50/50">
               <div className="aspect-video bg-slate-100 relative">
                 {socialImage ? (
-                  <img src={socialImage} alt="Social Preview" className="w-full h-full object-cover" />
+                  <SmartImage src={socialImage} alt="Social Preview" fallbackType="banner" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center text-slate-300">
                     <ImageIcon className="w-10 h-10 mb-2" />

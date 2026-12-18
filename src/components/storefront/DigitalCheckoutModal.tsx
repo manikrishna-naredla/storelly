@@ -25,6 +25,7 @@ import { resolveItemAction } from '../../utils/itemActionResolver';
 import { SafeImage } from '../common/SafeImage';
 import { createOrder } from '../../services/firebaseService';
 import { sanitizePhoneNumberInput, getWhatsAppCleanNumber } from '../../utils/phoneHelper';
+import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
 
 interface DigitalCheckoutModalProps {
   item: CatalogItem | null;
@@ -649,7 +650,13 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
                 </div>
               </div>
 
-              <div className="pt-3">
+              {!isFree && (
+                <div className="p-3 rounded-2xl bg-[#F6FAF7] border border-[#E2ECE5]">
+                  <UpiPaymentsStrip compact centered label="Direct 0% Fee UPI & Cards" />
+                </div>
+              )}
+
+              <div className="pt-2">
                 <button
                   type="submit"
                   disabled={isLoading}

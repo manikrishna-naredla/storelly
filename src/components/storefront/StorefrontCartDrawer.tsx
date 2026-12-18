@@ -30,6 +30,8 @@ import { initiateRazorpayCheckout } from '../../services/razorpayService';
 import { sanitizePhoneNumberInput, getWhatsAppCleanNumber } from '../../utils/phoneHelper';
 import { resolveProductPricing } from '../../utils/pricingHelper';
 import { upsertPageLead } from '../../services/growthModulesService';
+import { SmartImage } from '../common/SmartImage';
+import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
 
 interface StorefrontCartDrawerProps {
   business: BusinessProfile;
@@ -679,9 +681,11 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
                           >
                             <div className="w-16 h-16 rounded-2xl bg-white border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center shadow-xs">
                               {item.catalogItem.images?.[0] ? (
-                                <img
+                                <SmartImage
                                   src={item.catalogItem.images[0]}
                                   alt={item.catalogItem.name}
+                                  thumbnail
+                                  fallbackType="product"
                                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                                 />
                               ) : (
@@ -1068,12 +1072,18 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
                             </span>
                           </div>
 
+                          <div className="bg-white/95 rounded-2xl p-3">
+                            <UpiPaymentsStrip compact centered label="Direct 0% Fee Payments" />
+                          </div>
+
                           <div className="flex flex-col items-center space-y-4">
                             <div className="bg-white p-4 rounded-[1.5rem] shadow-xl">
                               {business.upiQrImage ? (
-                                <img
+                                <SmartImage
                                   src={business.upiQrImage}
                                   alt="UPI QR"
+                                  fallbackType="qr"
+                                  priority
                                   className="w-32 h-32 object-contain"
                                 />
                               ) : business.upiId ? (
@@ -1082,6 +1092,8 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
                                     `upi://pay?pa=${business.upiId}&pn=${encodeURIComponent(business.name)}&am=${total}&cu=INR&tn=OrderPayment`
                                   )}`}
                                   alt="UPI QR"
+                                  loading="eager"
+                                  referrerPolicy="no-referrer"
                                   className="w-32 h-32"
                                 />
                               ) : null}

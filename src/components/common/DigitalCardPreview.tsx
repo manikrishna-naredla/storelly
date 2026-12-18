@@ -36,6 +36,7 @@ import {
   ListOrdered
 } from 'lucide-react';
 import { BusinessProfile, CatalogItem } from '../../types';
+import { SmartImage } from './SmartImage';
 import {
   getStorefrontUrl,
   getBioLinkUrl,
@@ -817,13 +818,11 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
               {/* Rich Link Card Snippet */}
               <div className="bg-white rounded-xl overflow-hidden border border-slate-200/80 shadow-2xs hover:shadow-xs transition">
                 <div className="h-32 bg-slate-100 overflow-hidden relative">
-                  <img
+                  <SmartImage
                     src={previewImage || '/main logo.jpg'}
                     alt={business.name}
+                    fallbackType="banner"
                     className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/main logo.jpg';
-                    }}
                   />
                   <div className="absolute top-2 right-2 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
                     STORE
@@ -877,9 +876,10 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
             {/* Twitter Large Summary Card */}
             <div className="bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 hover:border-slate-700 transition">
               <div className="h-40 bg-slate-800 overflow-hidden">
-                <img
+                <SmartImage
                   src={previewImage}
                   alt={business.name}
+                  fallbackType="banner"
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -919,9 +919,10 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
             {/* Facebook Rich Post Card */}
             <div className="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-2xs">
               <div className="h-44 bg-slate-100 overflow-hidden">
-                <img
+                <SmartImage
                   src={previewImage}
                   alt={business.name}
+                  fallbackType="banner"
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -947,9 +948,10 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
             <div className="bg-[#007AFF] text-white rounded-3xl rounded-br-md p-3 max-w-sm ml-auto space-y-2 shadow-sm">
               <div className="bg-white text-slate-900 rounded-2xl overflow-hidden shadow-xs">
                 <div className="h-32 bg-slate-100 overflow-hidden">
-                  <img
+                  <SmartImage
                     src={previewImage}
                     alt={business.name}
+                    fallbackType="banner"
                     className="w-full h-full object-cover"
                   />
                 </div>
