@@ -263,20 +263,88 @@ async function resolvePlatformRazorpayConfig(): Promise<{
   };
 }
 
-async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId: string; keySecret: string; client: any } | null> {
-  // 1. Business-level custom payment gateway (if configured by merchant/creator)
+interface ResolvedRazorpayCreds {
+  keyId: string;
+  keySecret: string;
+  client: any;
+  source: "custom" | "route" | "platform";
+  linkedAccountId?: string;
+  businessData?: any;
+}
+
+const RAZORPAY_STANDARD_FEE_RATE = 0.0236; // ~2% gateway fee + 18% GST = 2.36% (0% PageBee commission)
+
+function buildZeroCommissionRouteTransfer(
+  grossAmountPaise: number,
+  currency: string,
+  linkedAccountId?: string
+): Array<{ account: string; amount: number; currency: string; on_hold: boolean }> | undefined {
+  if (!linkedAccountId || !linkedAccountId.startsWith("acc_")) return undefined;
+  if (String(currency || "INR").toUpperCase() !== "INR") return undefined;
+  if (!Number.isFinite(grossAmountPaise) || grossAmountPaise <= 100) return undefined;
+
+  const gatewayFeePaise = Math.round(grossAmountPaise * RAZORPAY_STANDARD_FEE_RATE);
+  const netSettlementAmount = Math.max(100, grossAmountPaise - gatewayFeePaise);
+  if (netSettlementAmount > grossAmountPaise) return undefined;
+
+  return [
+    {
+      account: linkedAccountId,
+      amount: netSettlementAmount,
+      currency: "INR",
+      on_hold: false,
+    },
+  ];
+}
+
+function buildUpiPayFallback(bData: any, amountInr: number, note = "PageBeeOrder"): {
+  fallback: "upi";
+  upiId: string;
+  upiUrl: string;
+} | null {
+  const upiId = String(bData?.upiId || "").trim();
+  if (!upiId) return null;
+  const pn = encodeURIComponent(String(bData?.name || "PageBee Merchant").slice(0, 60));
+  const am = Number(amountInr) > 0 ? Number(amountInr).toFixed(2) : "";
+  const tn = encodeURIComponent(String(note || "Payment").slice(0, 60));
+  const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${pn}${am ? `&am=${am}` : ""}&cu=INR&tn=${tn}`;
+  return { fallback: "upi", upiId, upiUrl };
+}
+
+async function resolveRazorpayCredentials(businessId?: string): Promise<ResolvedRazorpayCreds | null> {
+  let bData: any = null;
+  let linkedAccountId: string | undefined;
+
+  // Priority 1: Business-level custom payment gateway (own rzp_live_/rzp_test_ keys)
   if (businessId) {
     try {
-      const bData = await readPublicDoc(["businesses"], businessId);
+      bData = await readPublicDoc(["businesses"], businessId);
       if (bData) {
         const customKeyId = bData.paymentConfig?.razorpayKeyId || bData.paymentSettings?.razorpayKeyId || bData.razorpayKeyId;
         const customKeySecret = bData.paymentConfig?.razorpayKeySecret || bData.paymentSettings?.razorpayKeySecret || bData.razorpayKeySecret;
         if (customKeyId && customKeySecret) {
+          const kId = String(customKeyId).trim();
+          const kSec = String(customKeySecret).trim();
           return {
-            keyId: String(customKeyId).trim(),
-            keySecret: String(customKeySecret).trim(),
-            client: new Razorpay({ key_id: String(customKeyId).trim(), key_secret: String(customKeySecret).trim() })
+            keyId: kId,
+            keySecret: kSec,
+            client: new Razorpay({ key_id: kId, key_secret: kSec }),
+            source: "custom",
+            businessData: bData,
           };
+        }
+
+        const candidateAccId = String(
+          bData.razorpayLinkedAccountId ||
+            bData.routeAccountId ||
+            bData.routeBankSettlement?.routeAccountId ||
+            ""
+        ).trim();
+        if (
+          candidateAccId.startsWith("acc_") &&
+          bData.routeBankSettlement?.routeStatus !== "disconnected"
+        ) {
+          linkedAccountId = candidateAccId;
         }
       }
     } catch {
@@ -284,7 +352,7 @@ async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId:
     }
   }
 
-  // 2. Dynamic platform settings (Firestore payment_config + admin-only payment_secrets) or environment variables
+  // Priority 2 (Route Linked Account) / Platform default credentials
   try {
     const plat = await resolvePlatformRazorpayConfig();
     if (plat.isEnabled && plat.keyId && plat.keySecret) {
@@ -292,16 +360,22 @@ async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId:
         keyId: plat.keyId,
         keySecret: plat.keySecret,
         client: new Razorpay({ key_id: plat.keyId, key_secret: plat.keySecret }),
+        source: linkedAccountId ? "route" : "platform",
+        linkedAccountId,
+        businessData: bData,
       };
     }
   } catch {}
 
-  // 3. Default instance (strictly env-backed)
+  // Priority 3: Default env-backed instance
   if (razorpay && RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET) {
     return {
       keyId: RAZORPAY_KEY_ID,
       keySecret: RAZORPAY_KEY_SECRET,
-      client: razorpay
+      client: razorpay,
+      source: linkedAccountId ? "route" : "platform",
+      linkedAccountId,
+      businessData: bData,
     };
   }
 
@@ -1895,14 +1969,31 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
 
     const creds = await resolveRazorpayCredentials(businessId);
     if (!creds || !creds.client) {
-      return res.status(503).json({ 
-        success: false, 
-        error: "Razorpay is not configured on the server. Online payments are currently unavailable." 
+      const bData = businessId ? await readPublicDoc(["businesses"], businessId) : null;
+      const upiFallback = buildUpiPayFallback(bData, orderAmountInr, `DigitalOrder_${itemId}`);
+      if (upiFallback) {
+        return res.json({
+          success: true,
+          ...upiFallback,
+          amount: Math.round(orderAmountInr * 100),
+          currency: "INR",
+          settlementMode: "upi_fallback",
+        });
+      }
+      return res.status(503).json({
+        success: false,
+        error: "Razorpay is not configured on the server. Online payments are currently unavailable.",
       });
     }
 
-    const rzpOrder = await creds.client.orders.create({
-      amount: Math.round(convertedOrderAmount * 100),
+    const grossAmountPaise = Math.round(convertedOrderAmount * 100);
+    const routeTransfers =
+      creds.source === "route"
+        ? buildZeroCommissionRouteTransfer(grossAmountPaise, safeCurrency, creds.linkedAccountId)
+        : undefined;
+
+    const rzpOrderPayload: any = {
+      amount: grossAmountPaise,
       currency: safeCurrency,
       receipt: `digi_${Date.now()}`,
       notes: {
@@ -1912,8 +2003,14 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
         localOrderId: orderId ? String(orderId) : "",
         type: "digital_product",
         baseAmountInr: String(orderAmountInr),
+        settlementMode: routeTransfers ? "route_zero_commission" : creds.source,
       },
-    });
+    };
+    if (routeTransfers) {
+      rzpOrderPayload.transfers = routeTransfers;
+    }
+
+    const rzpOrder = await creds.client.orders.create(rzpOrderPayload);
 
     res.json({
       success: true,
@@ -1922,6 +2019,8 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
       amount: rzpOrder.amount,
       currency: rzpOrder.currency,
       keyId: creds.keyId,
+      settlementMode: routeTransfers ? "route" : creds.source,
+      platformCommissionPercent: 0,
     });
   } catch (err: any) {
     const rzpDesc = err?.error?.description || err?.message || "";
@@ -2452,20 +2551,44 @@ app.post("/api/orders/create-rzp", async (req, res) => {
 
     const creds = await resolveRazorpayCredentials(businessId);
     if (!creds || !creds.client) {
+      const bData = businessId ? await readPublicDoc(["businesses"], businessId) : null;
+      const upiFallback = buildUpiPayFallback(bData, orderAmount, `Order_${orderId}`);
+      if (upiFallback) {
+        return res.json({
+          success: true,
+          ...upiFallback,
+          amount: Math.round(orderAmount * 100),
+          currency: "INR",
+          settlementMode: "upi_fallback",
+        });
+      }
       return res.status(503).json({ error: "Razorpay not configured on server." });
     }
 
-    const rzpOrder = await creds.client.orders.create({
-      amount: Math.round(orderAmount * 100),
-      currency: currency || "INR",
+    const orderCurrency = String(currency || "INR").trim().toUpperCase() || "INR";
+    const grossAmountPaise = Math.round(orderAmount * 100);
+    const routeTransfers =
+      creds.source === "route"
+        ? buildZeroCommissionRouteTransfer(grossAmountPaise, orderCurrency, creds.linkedAccountId)
+        : undefined;
+
+    const rzpOrderPayload: any = {
+      amount: grossAmountPaise,
+      currency: orderCurrency,
       receipt: orderId,
       notes: {
         businessId: businessId || "",
         customerName: canonicalOrder.customerName || "",
         type: "physical_order",
-        localOrderId: orderId
-      }
-    });
+        localOrderId: orderId,
+        settlementMode: routeTransfers ? "route_zero_commission" : creds.source,
+      },
+    };
+    if (routeTransfers) {
+      rzpOrderPayload.transfers = routeTransfers;
+    }
+
+    const rzpOrder = await creds.client.orders.create(rzpOrderPayload);
 
     res.json({
       success: true,
@@ -2473,6 +2596,8 @@ app.post("/api/orders/create-rzp", async (req, res) => {
       amount: rzpOrder.amount,
       currency: rzpOrder.currency,
       keyId: creds.keyId,
+      settlementMode: routeTransfers ? "route" : creds.source,
+      platformCommissionPercent: 0,
     });
   } catch (err: any) {
     const rzpDesc = err?.error?.description || err?.message || "";
@@ -2539,6 +2664,408 @@ app.post("/api/orders/verify-payment", paymentLimiter, async (req, res) => {
     }
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// 3e. Razorpay Route — Connect Creator/Vendor Bank Account (0% PageBee Commission)
+app.post("/api/razorpay/route/connect-bank", paymentLimiter, verifyAuth, async (req: any, res: express.Response) => {
+  try {
+    const uid = String(req.user?.uid || "").trim();
+    const {
+      businessId,
+      accountHolderName,
+      accountNumber,
+      confirmAccountNumber,
+      ifscCode,
+      panNumber,
+      accountType,
+    } = req.body || {};
+
+    const cleanBizId = String(businessId || "").trim();
+    if (!cleanBizId) {
+      return res.status(400).json({ success: false, error: "Business ID is required." });
+    }
+
+    const bData = await readPublicDoc(["businesses"], cleanBizId);
+    if (!bData) {
+      return res.status(404).json({ success: false, error: "Business profile not found." });
+    }
+
+    const isAdmin = await isDecodedAdminUser(req.user);
+    if (!isAdmin && (!bData.ownerId || String(bData.ownerId) !== uid)) {
+      return res.status(403).json({
+        success: false,
+        error: "Forbidden: You do not have permission to update bank settlement details for this business.",
+      });
+    }
+
+    const cleanHolder = String(accountHolderName || "").trim().replace(/\s+/g, " ");
+    const cleanAccNo = String(accountNumber || "").replace(/\s+/g, "").trim();
+    const cleanConfirmAccNo = String(confirmAccountNumber || "").replace(/\s+/g, "").trim();
+    const cleanIfsc = String(ifscCode || "").replace(/\s+/g, "").toUpperCase().trim();
+    const cleanPan = String(panNumber || "").replace(/\s+/g, "").toUpperCase().trim();
+    const cleanAccType: "savings" | "current" =
+      String(accountType || "savings").toLowerCase() === "current" ? "current" : "savings";
+
+    if (cleanHolder.length < 2 || cleanHolder.length > 100) {
+      return res.status(400).json({ success: false, error: "Please enter a valid Account Holder Name (as per bank passbook)." });
+    }
+    if (!/^\d{9,18}$/.test(cleanAccNo)) {
+      return res.status(400).json({ success: false, error: "Bank Account Number must be 9 to 18 digits." });
+    }
+    if (cleanAccNo !== cleanConfirmAccNo) {
+      return res.status(400).json({ success: false, error: "Bank Account Number and Confirm Account Number do not match." });
+    }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+      return res.status(400).json({ success: false, error: "Invalid IFSC Code. Must be 11 characters (e.g., HDFC0001234)." });
+    }
+    if (cleanPan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan)) {
+      return res.status(400).json({ success: false, error: "Invalid PAN Number format. Must be 10 characters (e.g., ABCDE1234F)." });
+    }
+
+    const maskedAccountNumber = `••••${cleanAccNo.slice(-4)}`;
+    const panMasked = cleanPan ? `•••••${cleanPan.slice(-4)}` : undefined;
+
+    // Resolve platform Razorpay credentials (NEVER use business's custom keys for Route linked account creation)
+    const plat = await resolvePlatformRazorpayConfig();
+    const platKeyId = plat.keyId || RAZORPAY_KEY_ID;
+    const platKeySecret = plat.keySecret || RAZORPAY_KEY_SECRET;
+
+    if (!platKeyId || !platKeySecret) {
+      return res.status(400).json({
+        success: false,
+        code: "PLATFORM_KEYS_MISSING",
+        error: "Platform Razorpay Live keys are not configured yet. Please configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in server environment or Master Admin -> Payments.",
+      });
+    }
+
+    const contactEmail = String(bData.email || req.user?.email || "").trim() || `merchant-${cleanBizId.slice(0, 8)}@pagebee.in`;
+    const rawPhone = String(bData.phone || bData.whatsapp || "").replace(/\D/g, "");
+    const contactPhone = rawPhone.length >= 10 ? rawPhone.slice(-10) : "9999999999";
+    const legalBusinessName = String(bData.name || cleanHolder).trim().slice(0, 100);
+    const businessTypeLabel = bData.profileType === "creator" ? "individual" : "proprietorship";
+
+    const routePayload: Record<string, any> = {
+      email: contactEmail,
+      phone: contactPhone,
+      type: "route",
+      reference_id: `pb_${cleanBizId}`.slice(0, 40),
+      legal_business_name: legalBusinessName,
+      business_type: businessTypeLabel,
+      contact_name: cleanHolder,
+      profile: {
+        category: "ecommerce",
+        subcategory: bData.profileType === "creator" ? "digital_goods" : "retail",
+        addresses: {
+          registered: {
+            street1: String(bData.address || bData.city || "India").slice(0, 100),
+            street2: String(bData.city || "India").slice(0, 100),
+            city: String(bData.city || "Hyderabad").slice(0, 50),
+            state: "Telangana",
+            postal_code: "500001",
+            country: "IN",
+          },
+        },
+      },
+      legal_info: cleanPan ? { pan: cleanPan } : undefined,
+      bank_account: {
+        name: cleanHolder,
+        account_number: cleanAccNo,
+        ifsc: cleanIfsc,
+        account_type: cleanAccType,
+      },
+    };
+
+    const basicAuth = Buffer.from(`${platKeyId}:${platKeySecret}`).toString("base64");
+    const rzpResp = await fetch("https://api.razorpay.com/v2/accounts", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(routePayload),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    const rzpBody: any = await rzpResp.json().catch(() => ({}));
+
+    if (!rzpResp.ok || !rzpBody?.id) {
+      const desc = String(
+        rzpBody?.error?.description ||
+          rzpBody?.error?.reason ||
+          rzpBody?.message ||
+          `Razorpay Route returned status ${rzpResp.status}`
+      );
+      const lower = desc.toLowerCase();
+      const isRouteDisabled =
+        rzpResp.status === 403 ||
+        lower.includes("not enabled") ||
+        lower.includes("route") ||
+        lower.includes("access denied") ||
+        lower.includes("feature") ||
+        lower.includes("unauthorized") ||
+        lower.includes("permission");
+
+      console.warn(`[Razorpay Route] connect-bank rejected for ${cleanBizId} (HTTP ${rzpResp.status}): ${desc}`);
+
+      return res.status(isRouteDisabled ? 400 : 502).json({
+        success: false,
+        code: isRouteDisabled ? "ROUTE_NOT_ENABLED" : "RAZORPAY_ROUTE_ERROR",
+        error: isRouteDisabled
+          ? `Razorpay Route is not enabled on the platform Razorpay account yet (${desc}). Enable "Route" in your Razorpay Dashboard under Account & Settings -> Features, or continue using your UPI Instant Payment Details / Custom Razorpay Keys in the meantime.`
+          : desc,
+      });
+    }
+
+    const linkedAccountId = String(rzpBody.id).trim();
+    const now = Date.now();
+    const routeBankSettlement = {
+      routeAccountId: linkedAccountId,
+      accountHolderName: cleanHolder,
+      maskedAccountNumber,
+      ifscCode: cleanIfsc,
+      accountType: cleanAccType,
+      ...(panMasked ? { panMasked } : {}),
+      routeStatus: "connected" as const,
+      routeMessage: "Connected via Razorpay Route (0% PageBee commission).",
+      updatedAt: now,
+    };
+
+    if (!adminDb) {
+      return res.status(503).json({
+        success: false,
+        code: "ADMIN_DB_UNAVAILABLE",
+        error: "Server database write is currently unavailable. Linked account was created but could not be saved automatically. Please contact support with reference ID.",
+        routeAccountId: linkedAccountId,
+      });
+    }
+
+    // Store ONLY non-sensitive display metadata & acc_... ID (never raw full bank account or full PAN)
+    await adminDb
+      .collection("businesses")
+      .doc(cleanBizId)
+      .set(
+        {
+          razorpayLinkedAccountId: linkedAccountId,
+          routeAccountId: linkedAccountId,
+          routeBankSettlement,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+
+    return res.json({
+      success: true,
+      routeAccountId: linkedAccountId,
+      razorpayLinkedAccountId: linkedAccountId,
+      routeBankSettlement,
+      message: "Bank account connected for 0% commission direct settlement!",
+    });
+  } catch (err: any) {
+    console.error("[Razorpay Route] connect-bank error:", err?.message || "Unexpected error");
+    return res.status(500).json({
+      success: false,
+      error: "Failed to connect bank account for direct settlement. Please verify your details and try again.",
+    });
+  }
+});
+
+// 3f. Razorpay Route — Disconnect Bank Account (clears acc_... link cleanly)
+app.post("/api/razorpay/route/disconnect-bank", paymentLimiter, verifyAuth, async (req: any, res: express.Response) => {
+  try {
+    const uid = String(req.user?.uid || "").trim();
+    const cleanBizId = String(req.body?.businessId || "").trim();
+    if (!cleanBizId) {
+      return res.status(400).json({ success: false, error: "Business ID is required." });
+    }
+
+    const bData = await readPublicDoc(["businesses"], cleanBizId);
+    if (!bData) {
+      return res.status(404).json({ success: false, error: "Business profile not found." });
+    }
+
+    const isAdmin = await isDecodedAdminUser(req.user);
+    if (!isAdmin && (!bData.ownerId || String(bData.ownerId) !== uid)) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
+
+    if (!adminDb) {
+      return res.status(503).json({
+        success: false,
+        error: "Server database write is currently unavailable. Please try again later.",
+      });
+    }
+
+    const now = Date.now();
+    const nextSettlement = {
+      routeStatus: "disconnected" as const,
+      updatedAt: now,
+    };
+
+    await adminDb
+      .collection("businesses")
+      .doc(cleanBizId)
+      .set(
+        {
+          razorpayLinkedAccountId: "",
+          routeAccountId: "",
+          routeBankSettlement: nextSettlement,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+
+    return res.json({
+      success: true,
+      routeBankSettlement: nextSettlement,
+      message: "Direct bank settlement disconnected.",
+    });
+  } catch (err: any) {
+    console.error("[Razorpay Route] disconnect-bank error:", err?.message || "Unexpected error");
+    return res.status(500).json({ success: false, error: "Failed to disconnect bank settlement." });
+  }
+});
+
+// 3g. Unified Customer Checkout Order Creation (Priority 1: Custom Keys -> Priority 2: Route 0% Fee -> Priority 3: UPI Fallback)
+app.post("/api/razorpay/create-order", paymentLimiter, async (req, res) => {
+  try {
+    const {
+      businessId,
+      orderId,
+      itemId,
+      eventId,
+      bookingId,
+      passPlanId,
+      amountInr: rawAmountInr,
+      currency = "INR",
+      type = "order",
+      customerName = "",
+      receipt,
+    } = req.body || {};
+
+    const cleanBizId = String(businessId || "").trim();
+    if (!cleanBizId) {
+      return res.status(400).json({ success: false, error: "businessId is required." });
+    }
+
+    // Resolve authoritative amount from Firestore whenever a canonical entity ID is supplied
+    let orderAmountInr = 0;
+    if (orderId) {
+      const canonicalOrder = await resolveCanonicalOrder(cleanBizId, String(orderId));
+      if (canonicalOrder?.total && Number(canonicalOrder.total) > 0) {
+        orderAmountInr = Number(canonicalOrder.total);
+      }
+    }
+    if (orderAmountInr <= 0 && itemId) {
+      const canonicalProduct = await resolveCanonicalProduct(cleanBizId, String(itemId));
+      if (canonicalProduct) {
+        const sale =
+          typeof canonicalProduct.salePrice === "number" &&
+          canonicalProduct.salePrice >= 0 &&
+          canonicalProduct.salePrice < Number(canonicalProduct.price)
+            ? canonicalProduct.salePrice
+            : undefined;
+        orderAmountInr = Number(sale ?? canonicalProduct.price ?? 0);
+      }
+    }
+    if (orderAmountInr <= 0 && passPlanId) {
+      const planDoc = await readPublicDoc(["businesses", cleanBizId, "membershipPlans"], String(passPlanId));
+      if (planDoc?.price && Number(planDoc.price) > 0) {
+        orderAmountInr = Number(planDoc.price);
+      }
+    }
+    if (orderAmountInr <= 0 && eventId) {
+      const eventDoc = await readPublicDoc(["businesses", cleanBizId, "events"], String(eventId));
+      if (eventDoc?.ticketPrice && Number(eventDoc.ticketPrice) > 0) {
+        orderAmountInr = Number(eventDoc.ticketPrice);
+      } else if (eventDoc?.price && Number(eventDoc.price) > 0) {
+        orderAmountInr = Number(eventDoc.price);
+      }
+    }
+    if (orderAmountInr <= 0 && bookingId) {
+      const bookingDoc = await readPublicDoc(["businesses", cleanBizId, "bookings"], String(bookingId));
+      if (bookingDoc?.amount && Number(bookingDoc.amount) > 0) {
+        orderAmountInr = Number(bookingDoc.amount);
+      }
+    }
+    if (orderAmountInr <= 0) {
+      const fallbackAmt = Number(rawAmountInr);
+      if (Number.isFinite(fallbackAmt) && fallbackAmt > 0 && fallbackAmt <= 5000000) {
+        orderAmountInr = fallbackAmt;
+      }
+    }
+
+    if (!Number.isFinite(orderAmountInr) || orderAmountInr <= 0) {
+      return res.status(400).json({ success: false, error: "A valid positive payment amount is required." });
+    }
+
+    const safeCurrency = String(currency || "INR").trim().toUpperCase() === "INR" ? "INR" : String(currency).trim().toUpperCase();
+    const creds = await resolveRazorpayCredentials(cleanBizId);
+
+    // Priority 3: Clean UPI Instant Payment fallback
+    if (!creds || !creds.client) {
+      const bData = await readPublicDoc(["businesses"], cleanBizId);
+      const upiFallback = buildUpiPayFallback(bData, orderAmountInr, `${type}_${orderId || itemId || Date.now()}`);
+      if (upiFallback) {
+        return res.json({
+          success: true,
+          ...upiFallback,
+          amount: Math.round(orderAmountInr * 100),
+          currency: "INR",
+          settlementMode: "upi_fallback",
+          platformCommissionPercent: 0,
+        });
+      }
+      return res.status(503).json({
+        success: false,
+        error: "Online payment is not configured for this business yet.",
+      });
+    }
+
+    const grossAmountPaise = Math.round(orderAmountInr * 100);
+    // Priority 2: Platform Razorpay + Route transfer (0% PageBee commission, ~2.36% Razorpay gateway fee only)
+    const routeTransfers =
+      creds.source === "route"
+        ? buildZeroCommissionRouteTransfer(grossAmountPaise, safeCurrency, creds.linkedAccountId)
+        : undefined;
+
+    const rzpOrderPayload: any = {
+      amount: grossAmountPaise,
+      currency: safeCurrency,
+      receipt: String(receipt || orderId || `${type}_${Date.now()}`).slice(0, 40),
+      notes: {
+        businessId: cleanBizId,
+        type: String(type || "order").slice(0, 40),
+        localOrderId: orderId ? String(orderId).slice(0, 60) : "",
+        itemId: itemId ? String(itemId).slice(0, 60) : "",
+        customerName: String(customerName || "").slice(0, 60),
+        settlementMode: routeTransfers ? "route_zero_commission" : creds.source,
+      },
+    };
+    if (routeTransfers) {
+      rzpOrderPayload.transfers = routeTransfers;
+    }
+
+    const rzpOrder = await creds.client.orders.create(rzpOrderPayload);
+
+    return res.json({
+      success: true,
+      id: rzpOrder.id,
+      orderId: rzpOrder.id,
+      rzpOrderId: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      keyId: creds.keyId,
+      settlementMode: routeTransfers ? "route" : creds.source,
+      platformCommissionPercent: 0,
+    });
+  } catch (err: any) {
+    const rzpDesc = err?.error?.description || err?.message || "";
+    console.error("[Razorpay Unified] create-order failed:", rzpDesc || err);
+    return res.status(500).json({
+      success: false,
+      error: rzpDesc || "Failed to create payment order.",
+    });
   }
 });
 

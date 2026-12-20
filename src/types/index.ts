@@ -130,6 +130,18 @@ export interface EnabledSectionsConfig {
   showVipClub?: boolean;
 }
 
+export interface RouteBankSettlement {
+  routeAccountId?: string;
+  accountHolderName?: string;
+  maskedAccountNumber?: string;
+  ifscCode?: string;
+  accountType?: 'savings' | 'current';
+  panMasked?: string;
+  routeStatus: 'connected' | 'pending' | 'disconnected';
+  routeMessage?: string;
+  updatedAt?: number;
+}
+
 export interface BusinessProfile {
   id: string;
   ownerId: string;
@@ -186,6 +198,14 @@ export interface BusinessProfile {
     accountHolderName?: string;
     bankName?: string;
     branchName?: string;
+  };
+  razorpayLinkedAccountId?: string;
+  routeAccountId?: string;
+  routeBankSettlement?: RouteBankSettlement;
+  paymentConfig?: {
+    razorpayKeyId?: string;
+    razorpayKeySecret?: string;
+    [key: string]: any;
   };
   paymentInstructions?: string;
   checkoutMode?: 'cart' | 'direct_buy' | 'walkin_hold';
