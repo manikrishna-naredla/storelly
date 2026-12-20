@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc, getDocs, collection } from "firebase/firestore";
-import { db } from "../config/firebase";
+import { auth, db } from "../config/firebase";
 import {
   PlatformRazorpayConfig,
   PlatformPricingPlan,
@@ -16,13 +16,29 @@ declare global {
 export const DEFAULT_RAZORPAY_CONFIG: PlatformRazorpayConfig = {
   keyId: (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_RAZORPAY_KEY_ID) || '',
   keySecret: '',
+  hasSecretConfigured: false,
+  hasWebhookSecretConfigured: false,
   isEnabled: false,
   isTestMode: false,
   merchantName: 'PageBee.in Business OS',
-  merchantThemeColor: '#155330',
+  merchantThemeColor: '#14532D',
   autoUpgradePlan: true,
   currency: 'INR',
 };
+
+function stripSecrets(cfg: PlatformRazorpayConfig): PlatformRazorpayConfig {
+  const { keySecret: _ks, webhookSecret: _ws, ...safe } = cfg;
+  return safe;
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch {}
+  return headers;
+}
 
 // Dynamically load Razorpay SDK
 export async function loadRazorpayScript(): Promise<boolean> {
@@ -32,8 +48,12 @@ export async function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
     const existingScript = document.getElementById("razorpay-checkout-js");
     if (existingScript) {
-      existingScript.onload = () => resolve(true);
-      existingScript.onerror = () => resolve(false);
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      existingScript.addEventListener("load", () => resolve(true), { once: true });
+      existingScript.addEventListener("error", () => resolve(false), { once: true });
       return;
     }
 
@@ -41,9 +61,7 @@ export async function loadRazorpayScript(): Promise<boolean> {
     script.id = "razorpay-checkout-js";
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
-    script.onload = () => {
-      resolve(true);
-    };
+    script.onload = () => resolve(true);
     script.onerror = () => {
       console.warn("Could not load live Razorpay checkout script from CDN");
       resolve(false);
@@ -52,59 +70,158 @@ export async function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
-// Fetch Razorpay configuration from global system_settings in Firestore
+// Fetch public Razorpay configuration from global system_settings in Firestore (NO raw secrets exposed)
 export async function getRazorpayConfig(): Promise<PlatformRazorpayConfig> {
   try {
     const snap = await getDoc(doc(db, "system_settings", "payment_config"));
     if (snap.exists()) {
-      const data = snap.data() as PlatformRazorpayConfig;
-      localStorage.setItem("storelly_razorpay_config", JSON.stringify(data));
-      return data;
+      const safe = stripSecrets({
+        ...DEFAULT_RAZORPAY_CONFIG,
+        ...(snap.data() as PlatformRazorpayConfig),
+      });
+      localStorage.setItem("storelly_razorpay_config", JSON.stringify(safe));
+      return safe;
     }
   } catch (err) {
     console.warn("Error fetching Razorpay config from Firestore:", err);
   }
 
   try {
+    const legacySnap = await getDoc(doc(db, "platform_settings", "payment_config"));
+    if (legacySnap.exists()) {
+      const safe = stripSecrets({
+        ...DEFAULT_RAZORPAY_CONFIG,
+        ...(legacySnap.data() as PlatformRazorpayConfig),
+      });
+      localStorage.setItem("storelly_razorpay_config", JSON.stringify(safe));
+      return safe;
+    }
+  } catch {}
+
+  try {
     const cached = localStorage.getItem("storelly_razorpay_config");
     if (cached) {
-      const parsed = JSON.parse(cached) as PlatformRazorpayConfig;
+      const parsed = stripSecrets(JSON.parse(cached) as PlatformRazorpayConfig);
       if (parsed?.keyId) return parsed;
     }
   } catch {}
 
-  localStorage.setItem(
-    "storelly_razorpay_config",
-    JSON.stringify(DEFAULT_RAZORPAY_CONFIG),
-  );
   return DEFAULT_RAZORPAY_CONFIG;
 }
 
-// Save Razorpay configuration to global system_settings
+// Fetch Razorpay config status for Master Admin (includes masked secret status from server)
+export async function getAdminRazorpayConfig(): Promise<PlatformRazorpayConfig> {
+  try {
+    const headers = await getAuthHeaders();
+    if (headers.Authorization) {
+      const res = await fetch("/api/admin/payment-config", { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.config) {
+          const safe = stripSecrets({ ...DEFAULT_RAZORPAY_CONFIG, ...data.config });
+          localStorage.setItem("storelly_razorpay_config", JSON.stringify(safe));
+          return safe;
+        }
+      }
+    }
+  } catch {}
+  return getRazorpayConfig();
+}
+
+// Test live Razorpay API connectivity via Master Admin endpoint
+export async function testRazorpayConnection(): Promise<{ success: boolean; message: string; mode?: string }> {
+  const headers = await getAuthHeaders();
+  const res = await fetch("/api/admin/payment-config/test", {
+    method: "POST",
+    headers,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || "Razorpay connection test failed.");
+  }
+  return {
+    success: true,
+    mode: data.mode,
+    message: data.message || "Razorpay connection verified.",
+  };
+}
+
+// Save Razorpay configuration: public config in payment_config, private secrets in admin-only payment_secrets
 export async function saveRazorpayConfig(
   config: PlatformRazorpayConfig,
-): Promise<void> {
-  const payload: PlatformRazorpayConfig = {
-    ...config,
+): Promise<PlatformRazorpayConfig> {
+  const keyId = String(config.keyId || "").trim();
+  const keySecret = String(config.keySecret || "").trim();
+  const webhookSecret = String(config.webhookSecret || "").trim();
+
+  const publicPayload: PlatformRazorpayConfig = {
+    keyId,
+    isEnabled: Boolean(config.isEnabled),
+    isTestMode: Boolean(config.isTestMode),
+    merchantName: String(config.merchantName || "PageBee.in Business OS").trim(),
+    merchantThemeColor: String(config.merchantThemeColor || "#14532D").trim(),
+    autoUpgradePlan: config.autoUpgradePlan !== false,
+    currency: String(config.currency || "INR").trim().toUpperCase(),
+    hasSecretConfigured: Boolean(keySecret || config.hasSecretConfigured),
+    hasWebhookSecretConfigured: Boolean(webhookSecret || config.hasWebhookSecretConfigured),
     updatedAt: Date.now(),
   };
 
+  // Prefer server admin endpoint so secrets are stored strictly via Admin SDK
+  let savedViaServer = false;
+  let serverErrorMsg = "";
   try {
-    await setDoc(doc(db, "system_settings", "payment_config"), payload);
-    // Also mirror to platform_settings for backward compatibility
-    await setDoc(doc(db, "platform_settings", "payment_config"), payload);
-  } catch (err) {
-    console.warn("Error writing Razorpay config to Firestore:", err);
+    const headers = await getAuthHeaders();
+    if (headers.Authorization) {
+      const res = await fetch("/api/admin/payment-config", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...publicPayload,
+          ...(keySecret ? { keySecret } : {}),
+          ...(webhookSecret ? { webhookSecret } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        savedViaServer = true;
+        if (data.config) {
+          Object.assign(publicPayload, stripSecrets(data.config));
+        }
+      } else {
+        serverErrorMsg = data?.error || `Server rejected config (${res.status})`;
+      }
+    }
+  } catch (err: any) {
+    serverErrorMsg = err?.message || "";
   }
 
-  localStorage.setItem("storelly_razorpay_config", JSON.stringify(payload));
+  // Fallback directly to Firestore separating public payment_config & admin-only payment_secrets
+  if (!savedViaServer) {
+    await setDoc(doc(db, "system_settings", "payment_config"), publicPayload);
+    await setDoc(doc(db, "platform_settings", "payment_config"), publicPayload);
+
+    if (keySecret || webhookSecret) {
+      const secretPayload: Record<string, any> = { updatedAt: Date.now() };
+      if (keySecret) secretPayload.keySecret = keySecret;
+      if (webhookSecret) secretPayload.webhookSecret = webhookSecret;
+      await setDoc(doc(db, "system_settings", "payment_secrets"), secretPayload, { merge: true });
+      await setDoc(doc(db, "platform_settings", "payment_secrets"), secretPayload, { merge: true });
+    } else if (serverErrorMsg && serverErrorMsg.toLowerCase().includes("service_account")) {
+      throw new Error(serverErrorMsg);
+    }
+  }
+
+  localStorage.setItem("storelly_razorpay_config", JSON.stringify(publicPayload));
   window.dispatchEvent(
-    new CustomEvent("storelly_razorpay_config_changed", { detail: payload }),
+    new CustomEvent("storelly_razorpay_config_changed", { detail: publicPayload }),
   );
+  return publicPayload;
 }
 
 export interface RazorpayCheckoutOptions {
   plan: PlatformPricingPlan;
+  billingInterval?: "monthly" | "yearly";
   business?: Partial<BusinessProfile> | null;
   customer?: {
     name?: string;
@@ -115,35 +232,35 @@ export interface RazorpayCheckoutOptions {
   onFailure?: (error: any) => void;
 }
 
-// Production-ready checkout trigger
+// Production-ready subscription checkout trigger
 export async function initiateRazorpaySubscription(
   options: RazorpayCheckoutOptions,
 ): Promise<void> {
-  const { plan, business, customer, onSuccess, onFailure } = options;
+  const { plan, billingInterval = "monthly", business, customer, onSuccess, onFailure } = options;
   const config = await getRazorpayConfig();
 
-  if (!config.isEnabled) {
-    if (onFailure) onFailure(new Error("Razorpay payments are currently disabled by the Super Admin."));
+  const scriptLoaded = await loadRazorpayScript();
+  if (!scriptLoaded || !window.Razorpay) {
+    if (onFailure) {
+      onFailure(new Error("Razorpay checkout script failed to load. Please check your internet connection or disable ad-blockers."));
+    }
     return;
   }
 
-  const scriptLoaded = await loadRazorpayScript();
-
-  if (!scriptLoaded || !window.Razorpay) {
-    if (onFailure)
-      onFailure(new Error("Payment gateway unavailable, please try again"));
-    return; // Fast fail if script didn't load, no mock confirm allowed
-  }
-
-  // 1. Create order on the server
+  // 1. Create authoritative order on the server
   let orderId = "";
+  let serverKeyId = "";
+  let serverAmountPaise = 0;
+  let serverCurrency = config.currency || "INR";
+
   try {
+    const headers = await getAuthHeaders();
     const orderRes = await fetch("/api/subscription/create-order", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         planId: plan.id,
-        amount: plan.monthlyPrice,
+        billingInterval,
         currency: config.currency || "INR",
         businessId: business?.id,
         customerName: customer?.name || business?.name || "Merchant",
@@ -151,15 +268,27 @@ export async function initiateRazorpaySubscription(
       }),
     });
 
-    if (!orderRes.ok) {
-      throw new Error("Failed to create secure order");
+    const orderData = await orderRes.json().catch(() => ({}));
+    if (!orderRes.ok || !orderData?.id) {
+      throw new Error(orderData?.error || "Failed to initialize Razorpay checkout session.");
     }
 
-    const orderData = await orderRes.json();
     orderId = orderData.id;
-  } catch (err) {
-    if (onFailure)
-      onFailure(new Error("Failed to initialize secure checkout session."));
+    serverKeyId = String(orderData.keyId || "").trim();
+    serverAmountPaise = Number(orderData.amount || 0);
+    serverCurrency = String(orderData.currency || serverCurrency);
+  } catch (err: any) {
+    if (onFailure) {
+      onFailure(err instanceof Error ? err : new Error("Failed to initialize secure checkout session."));
+    }
+    return;
+  }
+
+  const activeKey = serverKeyId || config.keyId || (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+  if (!activeKey) {
+    if (onFailure) {
+      onFailure(new Error("Razorpay Key ID is not configured yet. Please set it in Master Admin -> Pricing -> Razorpay."));
+    }
     return;
   }
 
@@ -170,39 +299,33 @@ export async function initiateRazorpaySubscription(
     razorpay_signature?: string;
   }) => {
     try {
-      // 2. Verify signature on the server BEFORE writing to Firestore
+      const headers = await getAuthHeaders();
       const verifyRes = await fetch("/api/subscription/verify-payment", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           razorpay_payment_id: response.razorpay_payment_id,
           razorpay_order_id: response.razorpay_order_id,
           razorpay_signature: response.razorpay_signature,
-          amount: plan.monthlyPrice,
           businessId: business?.id,
           businessName: business?.name || customer?.name,
           planId: plan.id,
-          currency: plan.currency || "INR",
+          currency: serverCurrency,
         }),
       });
 
-      if (!verifyRes.ok) {
-        throw new Error("Payment signature verification failed.");
+      const verifyData = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok || !verifyData.success || !verifyData.verified) {
+        throw new Error(verifyData?.error || "Payment signature verification failed on server.");
       }
 
-      const verifyData = await verifyRes.json();
-      if (!verifyData.success || !verifyData.verified) {
-        throw new Error(verifyData.error || "Payment verification failed on server.");
-      }
-
-      // Authoritative transaction returned directly from server
       const transaction: PlatformPaymentTransaction = verifyData.transaction || {
         id: "tx_" + Date.now(),
         businessId: business?.id || "guest_vendor",
         businessName: business?.name || customer?.name || "PageBee.in Merchant",
         planId: plan.id,
-        amount: plan.monthlyPrice,
-        currency: plan.currency || "INR",
+        amount: serverAmountPaise / 100 || plan.monthlyPrice,
+        currency: serverCurrency,
         status: "success",
         gateway: "razorpay",
         createdAt: Date.now(),
@@ -210,17 +333,10 @@ export async function initiateRazorpaySubscription(
       };
 
       try {
-        const existingRaw = localStorage.getItem(
-          "storelly_payment_transactions",
-        );
-        const existing: PlatformPaymentTransaction[] = existingRaw
-          ? JSON.parse(existingRaw)
-          : [];
+        const existingRaw = localStorage.getItem("storelly_payment_transactions");
+        const existing: PlatformPaymentTransaction[] = existingRaw ? JSON.parse(existingRaw) : [];
         existing.unshift(transaction);
-        localStorage.setItem(
-          "storelly_payment_transactions",
-          JSON.stringify(existing),
-        );
+        localStorage.setItem("storelly_payment_transactions", JSON.stringify(existing));
       } catch {}
 
       window.dispatchEvent(
@@ -232,44 +348,29 @@ export async function initiateRazorpaySubscription(
         new CustomEvent("storelly_payment_completed", { detail: transaction }),
       );
 
-      if (onSuccess) {
-        onSuccess(transaction);
-      }
+      if (onSuccess) onSuccess(transaction);
     } catch (err: any) {
       console.error("Verification error:", err);
       if (onFailure) onFailure(err);
     }
   };
 
-  const amountInPaise = Math.max(1, Math.round(plan.monthlyPrice * 100));
-
-  const activeKey = config.keyId || (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
-  if (!activeKey) {
-    const errorMsg = "Razorpay Key ID is not configured on the server or in store settings. Please configure your payment credentials in Settings.";
-    console.error(`[Razorpay] ${errorMsg}`);
-    if (onFailure) onFailure(new Error(errorMsg));
-    return;
-  }
+  const amountInPaise = serverAmountPaise > 0 ? serverAmountPaise : Math.max(100, Math.round(plan.monthlyPrice * 100));
 
   const rzpOptions = {
     key: activeKey,
     amount: amountInPaise,
-    currency: config.currency || "INR",
-    order_id: orderId, // Critical for signature verification
+    currency: serverCurrency,
+    order_id: orderId,
     name: config.merchantName || "PageBee.in Business OS",
-    description: `${plan.name} Tier Upgrade (${plan.billingCycle || "Monthly"})`,
-    image: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
-    handler: function (response: any) {
+    description: `${plan.name} Tier Upgrade (${billingInterval === "yearly" ? "Yearly" : (plan.billingCycle || "Monthly")})`,
+    handler: (response: any) => {
       handlePaymentSuccess(response);
     },
     prefill: {
       name: customer?.name || business?.name || "Store Merchant",
       email: customer?.email || business?.email || "",
-      contact:
-        customer?.phone ||
-        business?.phone ||
-        business?.whatsapp ||
-        "",
+      contact: customer?.phone || business?.phone || business?.whatsapp || "",
     },
     notes: {
       plan_id: plan.id,
@@ -277,10 +378,10 @@ export async function initiateRazorpaySubscription(
       business_id: business?.id || "n/a",
     },
     theme: {
-      color: config.merchantThemeColor || "#155330",
+      color: config.merchantThemeColor || "#14532D",
     },
     modal: {
-      ondismiss: function () {
+      ondismiss: () => {
         if (onFailure) onFailure(new Error("Checkout dismissed by user"));
       },
     },
@@ -288,25 +389,26 @@ export async function initiateRazorpaySubscription(
 
   try {
     const rzpInstance = new window.Razorpay(rzpOptions);
+    rzpInstance.on("payment.failed", (failRes: any) => {
+      if (onFailure) {
+        onFailure(new Error(failRes?.error?.description || "Payment failed. Please try another payment method."));
+      }
+    });
     rzpInstance.open();
-  } catch (e) {
-    if (onFailure)
-      onFailure(new Error("Payment gateway unavailable, please try again"));
+  } catch (e: any) {
+    if (onFailure) {
+      onFailure(new Error(e?.message || "Payment gateway unavailable, please try again."));
+    }
   }
 }
 
-export async function getAllPaymentTransactions(): Promise<
-  PlatformPaymentTransaction[]
-> {
+export async function getAllPaymentTransactions(): Promise<PlatformPaymentTransaction[]> {
   try {
     const snap = await getDocs(collection(db, "payment_transactions"));
     const list = snap.docs.map((d) => d.data() as PlatformPaymentTransaction);
     if (list.length > 0) {
       list.sort((a, b) => b.createdAt - a.createdAt);
-      localStorage.setItem(
-        "storelly_payment_transactions",
-        JSON.stringify(list),
-      );
+      localStorage.setItem("storelly_payment_transactions", JSON.stringify(list));
       return list;
     }
   } catch (err) {
@@ -342,9 +444,9 @@ export async function initiateRazorpayCheckout(options: {
   }) => void;
   onFailure: (error: any) => void;
 }): Promise<void> {
-  const { 
-    amount, currency, businessName, customerName, customerEmail, customerPhone, 
-    businessId, localOrderId, notes, themeColor, onSuccess, onFailure 
+  const {
+    amount, currency, businessName, customerName, customerEmail, customerPhone,
+    businessId, localOrderId, notes, themeColor, onSuccess, onFailure,
   } = options;
 
   const scriptLoaded = await loadRazorpayScript();
@@ -356,7 +458,7 @@ export async function initiateRazorpayCheckout(options: {
   const config = await getRazorpayConfig();
 
   try {
-    // 1. Create Razorpay order on the server
+    // 1. Create authoritative Razorpay order on the server
     const orderRes = await fetch("/api/orders/create-rzp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -365,27 +467,28 @@ export async function initiateRazorpayCheckout(options: {
         currency,
         businessId,
         customerName,
-        orderId: localOrderId
+        orderId: localOrderId,
       }),
     });
 
-    if (!orderRes.ok) throw new Error("Failed to create secure payment order on server.");
-    const { rzpOrderId } = await orderRes.json();
-
-    const activeKey = config.keyId || (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
-    if (!activeKey) {
-      throw new Error("Razorpay Key ID is not configured on the server or in store settings. Please configure your payment credentials in Settings.");
+    const orderData = await orderRes.json().catch(() => ({}));
+    if (!orderRes.ok || !orderData?.rzpOrderId) {
+      throw new Error(orderData?.error || "Failed to create secure payment order on server.");
     }
 
-    // 2. Configure checkout
+    const activeKey = String(orderData.keyId || "").trim() || config.keyId || (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    if (!activeKey) {
+      throw new Error("Razorpay Key ID is not configured on the server or in store settings.");
+    }
+
+    // 2. Configure checkout using authoritative server order values
     const rzpOptions = {
       key: activeKey,
-      amount: Math.round(amount * 100),
-      currency: currency || "INR",
-      order_id: rzpOrderId,
+      amount: Number(orderData.amount || Math.round(amount * 100)),
+      currency: String(orderData.currency || currency || "INR"),
+      order_id: orderData.rzpOrderId,
       name: businessName,
       description: `Payment for Order ${localOrderId || ""}`,
-      image: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
       handler: (response: any) => onSuccess(response),
       prefill: {
         name: customerName || "",
@@ -398,7 +501,7 @@ export async function initiateRazorpayCheckout(options: {
         localOrderId: localOrderId || "",
       },
       theme: {
-        color: themeColor || "#155330",
+        color: themeColor || "#14532D",
       },
       modal: {
         ondismiss: () => onFailure(new Error("Payment window closed.")),
@@ -406,6 +509,9 @@ export async function initiateRazorpayCheckout(options: {
     };
 
     const rzp = new window.Razorpay(rzpOptions);
+    rzp.on("payment.failed", (failRes: any) => {
+      onFailure(new Error(failRes?.error?.description || "Payment failed. Please try again."));
+    });
     rzp.open();
   } catch (err) {
     onFailure(err);

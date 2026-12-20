@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/index.ts": {
-      "includeFiles": "{dist/index.html,firebase-applet-config.json}"
+      "includeFiles": "{dist/index.html,firebase-applet-config.json,public/llms.txt,public/llms-full.txt}"
     }
   },
   "rewrites": [
@@ -9,6 +9,8 @@
     { "source": "/widget.js", "destination": "/api/index" },
     { "source": "/sitemap.xml", "destination": "/api/index" },
     { "source": "/robots.txt", "destination": "/api/index" },
+    { "source": "/llms.txt", "destination": "/api/index" },
+    { "source": "/llms-full.txt", "destination": "/api/index" },
     {
       "source": "/((?!assets/|icons/|index\\.html$|favicon\\.svg$|favicon-32x32\\.png$|apple-touch-icon\\.png$|manifest\\.webmanifest$|og-banner\\.png$|.*\\.(?:js|mjs|css|png|jpg|jpeg|gif|svg|webp|ico|woff2?|ttf|otf|eot|map|json|webmanifest|html|txt|xml)$).*)",
       "destination": "/api/index"

@@ -498,83 +498,56 @@ export async function adminGetPricingPlans(): Promise<PlatformPricingPlan[]> {
 }
 
 export async function adminSavePricingPlan(plan: PlatformPricingPlan): Promise<void> {
-  // Save to platform_pricing_plans collection
-  try {
-    await setDoc(doc(db, 'platform_pricing_plans', plan.id), plan);
-  } catch (err) {
-    console.warn('Error writing pricing plan to Firestore:', err);
-  }
+  // Read current list FIRST to avoid stale-overwrite races
+  const current = await adminGetPricingPlans();
+  const idx = current.findIndex((p) => p.id === plan.id);
+  const updated: PlatformPricingPlan[] = idx >= 0
+    ? current.map((p, i) => (i === idx ? plan : p))
+    : [...current, plan];
+  updated.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.monthlyPrice - b.monthlyPrice);
 
-  try {
-    const current = await adminGetPricingPlans();
-    const idx = current.findIndex((p) => p.id === plan.id);
-    let updated: PlatformPricingPlan[];
-    if (idx >= 0) {
-      updated = [...current];
-      updated[idx] = plan;
-    } else {
-      updated = [...current, plan];
-    }
-    updated.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.monthlyPrice - b.monthlyPrice);
+  // Persist strictly to Firestore first (throw real errors to UI)
+  await Promise.all([
+    setDoc(doc(db, 'platform_pricing_plans', plan.id), plan),
+    setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
+      plans: updated,
+      updatedAt: Date.now(),
+    }),
+  ]);
 
-    // Persist to global system_settings collection in Firestore
-    try {
-      await setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
-        plans: updated,
-        updatedAt: Date.now(),
-      });
-    } catch (e) {
-      console.warn('Error saving pricing tiers to system_settings:', e);
-    }
-
-    localStorage.setItem('storelly_admin_plans', JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('storelly_pricing_changed', { detail: { plans: updated } }));
-  } catch {}
+  localStorage.setItem('storelly_admin_plans', JSON.stringify(updated));
+  window.dispatchEvent(new CustomEvent('storelly_pricing_changed', { detail: { plans: updated } }));
 }
 
 export async function adminDeletePricingPlan(planId: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'platform_pricing_plans', planId));
-  } catch (err) {
-    console.warn('Error deleting pricing plan from Firestore:', err);
-  }
+  const current = await adminGetPricingPlans();
+  const updated = current.filter((p) => p.id !== planId);
 
-  try {
-    const current = await adminGetPricingPlans();
-    const updated = current.filter((p) => p.id !== planId);
+  await Promise.all([
+    deleteDoc(doc(db, 'platform_pricing_plans', planId)),
+    setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
+      plans: updated,
+      updatedAt: Date.now(),
+    }),
+  ]);
 
-    // Persist updated list to system_settings
-    try {
-      await setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
-        plans: updated,
-        updatedAt: Date.now(),
-      });
-    } catch {}
-
-    localStorage.setItem('storelly_admin_plans', JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('storelly_pricing_changed', { detail: { plans: updated } }));
-  } catch {}
+  localStorage.setItem('storelly_admin_plans', JSON.stringify(updated));
+  window.dispatchEvent(new CustomEvent('storelly_pricing_changed', { detail: { plans: updated } }));
 }
 
 export async function adminReorderPricingPlans(orderedPlans: PlatformPricingPlan[]): Promise<void> {
   const updatedPlans = orderedPlans.map((p, idx) => ({ ...p, order: idx + 1 }));
+
+  await setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
+    plans: updatedPlans,
+    updatedAt: Date.now(),
+  });
+  await Promise.all(
+    updatedPlans.map((p) => setDoc(doc(db, 'platform_pricing_plans', p.id), p))
+  );
+
   localStorage.setItem('storelly_admin_plans', JSON.stringify(updatedPlans));
   window.dispatchEvent(new CustomEvent('storelly_pricing_changed', { detail: { plans: updatedPlans } }));
-
-  try {
-    // Save to system_settings
-    await setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
-      plans: updatedPlans,
-      updatedAt: Date.now(),
-    });
-
-    // Save to platform_pricing_plans
-    await Promise.all(
-      updatedPlans.map((p) => setDoc(doc(db, 'platform_pricing_plans', p.id), p))
-    );
-  } catch (err) {
-    console.warn('Error saving reordered pricing plans:', err);
-  }
 }
 
 export async function adminGetPricingCMS(): Promise<PlatformPricingCMS> {
@@ -618,44 +591,33 @@ export async function adminSavePricingCMS(cms: PlatformPricingCMS): Promise<void
     updatedAt: Date.now(),
   };
 
-  try {
-    // Persist to system_settings
-    await setDoc(doc(db, 'system_settings', 'pricing_cms'), payload);
-    // Persist to platform_settings
-    await setDoc(doc(db, 'platform_settings', 'pricing_cms'), payload);
-  } catch (err) {
-    console.warn('Error writing pricing CMS to Firestore:', err);
-  }
+  await Promise.all([
+    setDoc(doc(db, 'system_settings', 'pricing_cms'), payload),
+    setDoc(doc(db, 'platform_settings', 'pricing_cms'), payload),
+  ]);
 
   localStorage.setItem('storelly_pricing_cms', JSON.stringify(payload));
   window.dispatchEvent(new CustomEvent('storelly_pricing_cms_changed', { detail: payload }));
 }
 
 export async function adminResetPricingToDefaults(): Promise<{ plans: PlatformPricingPlan[]; cms: PlatformPricingCMS }> {
-  localStorage.setItem('storelly_admin_plans', JSON.stringify(DEFAULT_PRICING_PLANS));
-  localStorage.setItem('storelly_pricing_cms', JSON.stringify(DEFAULT_PRICING_CMS));
-
-  try {
-    // Delete existing plans in Firestore
-    const snap = await getDocs(collection(db, 'platform_pricing_plans'));
-    for (const d of snap.docs) {
-      await deleteDoc(d.ref);
-    }
-    // Set default plans
-    for (const p of DEFAULT_PRICING_PLANS) {
-      await setDoc(doc(db, 'platform_pricing_plans', p.id), p);
-    }
-    // Set system_settings
-    await setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
+  // Delete existing plans in Firestore
+  const snap = await getDocs(collection(db, 'platform_pricing_plans'));
+  for (const d of snap.docs) {
+    await deleteDoc(d.ref);
+  }
+  await Promise.all([
+    ...DEFAULT_PRICING_PLANS.map((p) => setDoc(doc(db, 'platform_pricing_plans', p.id), p)),
+    setDoc(doc(db, 'system_settings', 'pricing_tiers'), {
       plans: DEFAULT_PRICING_PLANS,
       updatedAt: Date.now(),
-    });
-    await setDoc(doc(db, 'system_settings', 'pricing_cms'), DEFAULT_PRICING_CMS);
-    await setDoc(doc(db, 'platform_settings', 'pricing_cms'), DEFAULT_PRICING_CMS);
-  } catch (err) {
-    console.warn('Error resetting pricing in Firestore:', err);
-  }
+    }),
+    setDoc(doc(db, 'system_settings', 'pricing_cms'), DEFAULT_PRICING_CMS),
+    setDoc(doc(db, 'platform_settings', 'pricing_cms'), DEFAULT_PRICING_CMS),
+  ]);
 
+  localStorage.setItem('storelly_admin_plans', JSON.stringify(DEFAULT_PRICING_PLANS));
+  localStorage.setItem('storelly_pricing_cms', JSON.stringify(DEFAULT_PRICING_CMS));
   window.dispatchEvent(new CustomEvent('storelly_pricing_changed', { detail: { plans: DEFAULT_PRICING_PLANS } }));
   window.dispatchEvent(new CustomEvent('storelly_pricing_cms_changed', { detail: DEFAULT_PRICING_CMS }));
 
@@ -708,97 +670,68 @@ export async function adminGetHappyClients(): Promise<PlatformClientBrand[]> {
 }
 
 export async function adminSaveHappyClient(client: PlatformClientBrand): Promise<void> {
-  try {
-    await setDoc(doc(db, 'platform_clients', client.id), client);
-  } catch (err) {
-    console.warn('Error saving client to Firestore:', err);
-  }
+  const current = await adminGetHappyClients();
+  const idx = current.findIndex((c) => c.id === client.id);
+  const updated: PlatformClientBrand[] = idx >= 0
+    ? current.map((c, i) => (i === idx ? client : c))
+    : [...current, client];
+  updated.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-  try {
-    const current = await adminGetHappyClients();
-    const idx = current.findIndex((c) => c.id === client.id);
-    let updated: PlatformClientBrand[];
-    if (idx >= 0) {
-      updated = [...current];
-      updated[idx] = client;
-    } else {
-      updated = [...current, client];
-    }
-    updated.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  await Promise.all([
+    setDoc(doc(db, 'platform_clients', client.id), client),
+    setDoc(doc(db, 'system_settings', 'clients_carousel'), {
+      clients: updated,
+      updatedAt: Date.now(),
+    }),
+  ]);
 
-    // Save to system_settings
-    try {
-      await setDoc(doc(db, 'system_settings', 'clients_carousel'), {
-        clients: updated,
-        updatedAt: Date.now(),
-      });
-    } catch (e) {
-      console.warn('Error saving clients to system_settings:', e);
-    }
-
-    localStorage.setItem('storelly_happy_clients', JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('storelly_clients_changed', { detail: { clients: updated } }));
-  } catch {}
+  localStorage.setItem('storelly_happy_clients', JSON.stringify(updated));
+  window.dispatchEvent(new CustomEvent('storelly_clients_changed', { detail: { clients: updated } }));
 }
 
 export async function adminDeleteHappyClient(clientId: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'platform_clients', clientId));
-  } catch (err) {
-    console.warn('Error deleting client from Firestore:', err);
-  }
+  const current = await adminGetHappyClients();
+  const updated = current.filter((c) => c.id !== clientId);
 
-  try {
-    const current = await adminGetHappyClients();
-    const updated = current.filter((c) => c.id !== clientId);
+  await Promise.all([
+    deleteDoc(doc(db, 'platform_clients', clientId)),
+    setDoc(doc(db, 'system_settings', 'clients_carousel'), {
+      clients: updated,
+      updatedAt: Date.now(),
+    }),
+  ]);
 
-    try {
-      await setDoc(doc(db, 'system_settings', 'clients_carousel'), {
-        clients: updated,
-        updatedAt: Date.now(),
-      });
-    } catch {}
-
-    localStorage.setItem('storelly_happy_clients', JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('storelly_clients_changed', { detail: { clients: updated } }));
-  } catch {}
+  localStorage.setItem('storelly_happy_clients', JSON.stringify(updated));
+  window.dispatchEvent(new CustomEvent('storelly_clients_changed', { detail: { clients: updated } }));
 }
 
 export async function adminReorderHappyClients(orderedClients: PlatformClientBrand[]): Promise<void> {
   const updated = orderedClients.map((c, idx) => ({ ...c, order: idx + 1 }));
+
+  await setDoc(doc(db, 'system_settings', 'clients_carousel'), {
+    clients: updated,
+    updatedAt: Date.now(),
+  });
+  await Promise.all(updated.map((c) => setDoc(doc(db, 'platform_clients', c.id), c)));
+
   localStorage.setItem('storelly_happy_clients', JSON.stringify(updated));
   window.dispatchEvent(new CustomEvent('storelly_clients_changed', { detail: { clients: updated } }));
-
-  try {
-    await setDoc(doc(db, 'system_settings', 'clients_carousel'), {
-      clients: updated,
-      updatedAt: Date.now(),
-    });
-    await Promise.all(updated.map((c) => setDoc(doc(db, 'platform_clients', c.id), c)));
-  } catch (err) {
-    console.warn('Error saving reordered clients:', err);
-  }
 }
 
 export async function adminResetHappyClientsToDefaults(): Promise<PlatformClientBrand[]> {
-  localStorage.setItem('storelly_happy_clients', JSON.stringify(DEFAULT_HAPPY_CLIENTS));
-
-  try {
-    const snap = await getDocs(collection(db, 'platform_clients'));
-    for (const d of snap.docs) {
-      await deleteDoc(d.ref);
-    }
-    for (const c of DEFAULT_HAPPY_CLIENTS) {
-      await setDoc(doc(db, 'platform_clients', c.id), c);
-    }
-    await setDoc(doc(db, 'system_settings', 'clients_carousel'), {
+  const snap = await getDocs(collection(db, 'platform_clients'));
+  for (const d of snap.docs) {
+    await deleteDoc(d.ref);
+  }
+  await Promise.all([
+    ...DEFAULT_HAPPY_CLIENTS.map((c) => setDoc(doc(db, 'platform_clients', c.id), c)),
+    setDoc(doc(db, 'system_settings', 'clients_carousel'), {
       clients: DEFAULT_HAPPY_CLIENTS,
       updatedAt: Date.now(),
-    });
-  } catch (err) {
-    console.warn('Error resetting clients in Firestore:', err);
-  }
+    }),
+  ]);
 
+  localStorage.setItem('storelly_happy_clients', JSON.stringify(DEFAULT_HAPPY_CLIENTS));
   window.dispatchEvent(new CustomEvent('storelly_clients_changed', { detail: { clients: DEFAULT_HAPPY_CLIENTS } }));
   return DEFAULT_HAPPY_CLIENTS;
 }
@@ -831,13 +764,13 @@ export async function adminSaveGlobalSettings(settings: PlatformGlobalSettings):
 
 export const DEFAULT_SEO_CONFIG: PlatformSeoConfig = {
   googleVerification: 'R4dAqtGa80Kf66QkWWSs27d0wMKPFBuZBRaXDso-98k',
-  metaTitle: 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
-  metaDescription: 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.',
-  defaultTitle: 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
-  defaultDescription: 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.',
+  metaTitle: 'PageBee.in — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
+  metaDescription: 'Create a free WhatsApp online store, link in bio page, digital catalog, PDF download store, loyalty stamp card, appointment booking page, event tickets & QR counter standee in India with 0% commission direct UPI payments.',
+  defaultTitle: 'PageBee.in — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
+  defaultDescription: 'Create a free WhatsApp online store, link in bio page, digital catalog, PDF download store, loyalty stamp card, appointment booking page, event tickets & QR counter standee in India with 0% commission direct UPI payments.',
   defaultOgImage: 'https://pagebee.in/og-banner.png',
   canonicalBaseUrl: 'https://pagebee.in',
-  keywords: 'pagebee, pagebee.in, digital store, whatsapp store, online storefront, creator bio link, appointment booking',
+  keywords: 'link in bio india, free whatsapp online store builder, zero commission online store india, digital product catalog maker, sell pdf online india, digital loyalty stamp card app, salon appointment booking link, instagram reel code finder, qr menu standee india, event ticketing upi india, custom quote payment link, voice video reviews widget, freelancer rate card maker, creator commerce platform india, pagebee, pagebee.in',
   allowIndexing: true,
 };
 
@@ -1194,37 +1127,99 @@ export function applyPlatformSeo(seo: PlatformSeoConfig) {
         },
         {
           '@type': 'SoftwareApplication',
-          name: title || 'PageBee.in Commerce & Bio OS',
-          operatingSystem: 'All',
+          '@id': `${baseUrl}/#software`,
+          name: title || 'PageBee.in — WhatsApp Store, Link in Bio & Creator Commerce OS',
+          alternateName: ['PageBee', 'PageBee.in'],
+          operatingSystem: 'Web, iOS, Android',
           applicationCategory: 'BusinessApplication',
-          areaServed: 'IN',
-          offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
+          applicationSubCategory: 'E-Commerce, Link in Bio, Booking & Loyalty Platform',
+          areaServed: { '@type': 'Country', name: 'India' },
+          inLanguage: ['en-IN', 'en'],
+          url: baseUrl,
+          description: desc,
+          featureList: [
+            'Zero-commission WhatsApp online store & product catalog',
+            'Creator link-in-bio page with Instagram Reel Code (#12) instant finder',
+            'Direct UPI payments (Google Pay, PhonePe, Paytm, BHIM) & Razorpay checkout',
+            'Digital product & PDF download store with signed delivery links',
+            'Digital loyalty stamp cards & counter QR offer passes',
+            '1:1 consultation & salon appointment booking calendar',
+            'Event ticketing with live seat holds & QR entry passes',
+            'Custom quote & commission payment links for freelancers',
+            'Voice, video & text customer review collection with embeddable widget',
+            'Affiliate recommendations hub & media kit rate card',
+          ],
+          offers: [
+            { '@type': 'Offer', name: 'Free Plan', price: '0', priceCurrency: 'INR' },
+            { '@type': 'Offer', name: 'Pro Plan', price: '199', priceCurrency: 'INR' },
+          ],
+        },
+        {
+          '@type': 'ItemList',
+          name: 'PageBee.in Core Modules & Business Tools',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'WhatsApp Online Store & Digital Catalog', url: `${baseUrl}/?intent=storefront` },
+            { '@type': 'ListItem', position: 2, name: 'Link in Bio & Reel Code (#12) Finder', url: `${baseUrl}/?intent=bio` },
+            { '@type': 'ListItem', position: 3, name: 'Sell PDFs, Ebooks & Digital Products', url: `${baseUrl}/?intent=digital_products` },
+            { '@type': 'ListItem', position: 4, name: 'Digital Loyalty Stamp Card App', url: `${baseUrl}/?intent=stamp_card` },
+            { '@type': 'ListItem', position: 5, name: 'Offers & Billing Counter QR Gift Passes', url: `${baseUrl}/?intent=offers` },
+            { '@type': 'ListItem', position: 6, name: '1:1 Appointment & Salon Booking Link', url: `${baseUrl}/?intent=bookings` },
+            { '@type': 'ListItem', position: 7, name: 'Event Ticketing & QR Entry Passes', url: `${baseUrl}/?intent=events` },
+            { '@type': 'ListItem', position: 8, name: 'Voice, Video & Text Customer Reviews Widget', url: `${baseUrl}/?intent=reviews` },
+            { '@type': 'ListItem', position: 9, name: 'Affiliate Gear & Recommendation Hub', url: `${baseUrl}/?intent=affiliate` },
+            { '@type': 'ListItem', position: 10, name: 'Creator Rate Card & Media Kit', url: `${baseUrl}/?intent=rate_card` },
+            { '@type': 'ListItem', position: 11, name: 'Custom Lead & Inquiry Forms', url: `${baseUrl}/?intent=forms` },
+          ],
         },
         {
           '@type': 'FAQPage',
           mainEntity: [
             {
               '@type': 'Question',
-              name: 'What is PageBee.in?',
+              name: 'What is the best free link in bio tool in India with direct UPI payments?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'PageBee.in is a unified storefront, link-in-bio hub, digital product checkout, appointment booking, and loyalty stamp card platform for Indian creators and local businesses.',
+                text: 'PageBee.in combines a link-in-bio page with a WhatsApp online store, Reel Code (#12) product finder, digital downloads, bookings, and direct 0% commission UPI payments via GPay, PhonePe, Paytm, and BHIM.',
               },
             },
             {
               '@type': 'Question',
-              name: 'Can customers order directly on WhatsApp from a PageBee.in link?',
+              name: 'How can I create a free WhatsApp online store without commission in India?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'Yes. Every PageBee.in storefront and bio profile supports direct WhatsApp cart checkout, UPI/Razorpay payments, and instant lead notifications.',
+                text: 'Sign up free on PageBee.in, add products or menu items with photos and prices, enter your WhatsApp number and UPI ID, and share your link or QR code. Customers pay you directly and send itemized orders straight to your WhatsApp with 0% commission.',
               },
             },
             {
               '@type': 'Question',
-              name: 'Does PageBee.in give each creator or shop their own custom URL?',
+              name: 'How do I sell PDFs, ebooks, presets, or Notion templates online in India?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'Yes. Every business receives a shareable PageBee.in URL, subdomain support, and rich social preview metadata for WhatsApp, Instagram, X, and LinkedIn.',
+                text: 'Enable Digital Products on PageBee.in, upload your file, set your INR price, and share the link. Buyers pay via Razorpay or UPI and receive secure expiring download links automatically.',
+              },
+            },
+            {
+              '@type': 'Question',
+              name: 'Is there a digital loyalty stamp card app for cafes, salons, and retail shops?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'Yes. Customers scan your printed A4 Counter QR without installing any app, earn loyalty stamps, and redeem single-use verified gift passes right at your billing counter.',
+              },
+            },
+            {
+              '@type': 'Question',
+              name: 'How does Instagram Reel Code (#12) product search work?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'Assign short codes like #12 or #07 to any product, affiliate link, PDF, or booking service. Followers type that code on your PageBee.in page to jump straight to the exact item.',
+              },
+            },
+            {
+              '@type': 'Question',
+              name: 'Can salons, coaches, tutors, and doctors accept appointment bookings online?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'Yes. Enable the Bookings module to display time slots, accept 1:1 consultation or salon appointments, and manage customer bookings and WhatsApp follow-ups in one dashboard.',
               },
             },
           ],
@@ -1390,8 +1385,12 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfigData = {
     { id: 'ann_1', title: 'Welcome to PageBee.in', message: 'Platform v2.0 is now live with custom *.pagebee.in subdomains, enhanced storefront performance, and instant UPI settlements.', type: 'info', active: true, createdAt: Date.now() },
   ],
   faqs: [
-    { id: 'faq_1', question: 'How do I publish my storefront?', answer: 'Complete onboarding, add your products or services, and share your unique PageBee.in link or QR code instantly.', category: 'Getting Started' },
-    { id: 'faq_2', question: 'Are there any transaction fees?', answer: 'PageBee.in charges 0% commission on your direct WhatsApp and UPI customer orders.', category: 'Payments' },
+    { id: 'faq_1', question: 'Does PageBee.in charge any commission on my sales or bookings?', answer: 'Never. PageBee.in charges 0% commission across every plan. Customers pay you directly via your own UPI ID (GPay, PhonePe, Paytm, BHIM) and send itemized orders straight to your WhatsApp.', category: 'Payments' },
+    { id: 'faq_2', question: 'How does Reel Code (#12) instant search work for Instagram creators?', answer: 'Assign short numeric codes like #12 or #07 to any product, affiliate outfit, PDF guide, or consultation link inside your dashboard. Followers type #12 on your PageBee.in page to jump straight to that item.', category: 'Creator Tools' },
+    { id: 'faq_3', question: 'How do I sell PDFs, ebooks, or templates online in India?', answer: 'Enable Digital Products in your dashboard, upload your file, set your INR price, and share your link. Buyers pay via Razorpay or UPI and receive secure expiring download links.', category: 'Digital Products' },
+    { id: 'faq_4', question: 'How do 2-Column Offers & Billing Counter QR Passes prevent misuse?', answer: 'Customers scan your printed A4 Counter QR standee, claim a single-use Digital Gift Pass (like MAHA-409) with their WhatsApp number, and your staff marks it Redeemed in Firestore so it cannot be reused.', category: 'Loyalty & Offers' },
+    { id: 'faq_5', question: 'Can customers leave voice or video reviews without creating an account?', answer: 'Yes! Share your review link or counter QR and customers can record a 15-second voice note, upload a short video, or write a text review directly in their browser and embed it on any website.', category: 'Reviews' },
+    { id: 'faq_6', question: 'Do my customers need to download an app, and can I connect my own domain?', answer: 'No app download is required — your PageBee.in storefront loads instantly in any mobile browser. Start free right away and connect your custom domain whenever you upgrade to Pro.', category: 'Getting Started' },
   ],
   businessTypes: [
     { id: 'bt_1', name: 'Retail Store', slug: 'retail', mode: 'vendor', active: true },
@@ -1417,14 +1416,18 @@ export async function adminGetPlatformConfig(): Promise<PlatformConfigData> {
     const snap = await getDoc(doc(db, 'platform_settings', 'config'));
     if (snap.exists()) {
       const data = snap.data() as PlatformConfigData;
-      return { ...DEFAULT_PLATFORM_CONFIG, ...data };
+      const merged = { ...DEFAULT_PLATFORM_CONFIG, ...data };
+      try {
+        localStorage.setItem('storelly_admin_platform_config', JSON.stringify(merged));
+      } catch {}
+      return merged;
     }
   } catch (err) {
     console.warn('Error fetching platform config from Firestore:', err);
   }
   try {
     const saved = localStorage.getItem('storelly_admin_platform_config');
-    if (saved) return JSON.parse(saved);
+    if (saved) return { ...DEFAULT_PLATFORM_CONFIG, ...JSON.parse(saved) };
   } catch {}
   return DEFAULT_PLATFORM_CONFIG;
 }
@@ -1440,6 +1443,9 @@ export async function adminSavePlatformConfig(config: Partial<PlatformConfigData
   try {
     localStorage.setItem('storelly_admin_platform_config', JSON.stringify(payload));
   } catch {}
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('storelly_platform_config_changed', { detail: payload }));
+  }
 }
 
 

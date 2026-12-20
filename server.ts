@@ -165,6 +165,98 @@ async function readPublicDoc(collectionPath: string[], docId: string): Promise<a
   }
 }
 
+async function readAdminSecretDoc(collectionName: string, docId: string): Promise<any | null> {
+  if (!adminDb) return null;
+  try {
+    const snap = await adminDb.collection(collectionName).doc(docId).get();
+    return snap.exists ? snap.data() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolvePlatformRazorpayConfig(): Promise<{
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string;
+  isEnabled: boolean;
+  isTestMode: boolean;
+  merchantName: string;
+  merchantThemeColor: string;
+  autoUpgradePlan: boolean;
+  currency: string;
+  source: "firestore" | "env" | "none";
+}> {
+  let publicCfg: any = null;
+  let secretCfg: any = null;
+
+  try {
+    publicCfg = await readPublicDoc(["system_settings"], "payment_config");
+    if (!publicCfg) {
+      publicCfg = await readPublicDoc(["platform_settings"], "payment_config");
+    }
+  } catch {}
+
+  try {
+    secretCfg = await readAdminSecretDoc("system_settings", "payment_secrets");
+    if (!secretCfg) {
+      secretCfg = await readAdminSecretDoc("platform_settings", "payment_secrets");
+    }
+  } catch {}
+
+  const firestoreKeyId = String(publicCfg?.keyId || "").trim();
+  const firestoreKeySecret = String(secretCfg?.keySecret || publicCfg?.keySecret || "").trim();
+  const firestoreWebhookSecret = String(secretCfg?.webhookSecret || publicCfg?.webhookSecret || "").trim();
+  const isEnabled = publicCfg?.isEnabled !== false;
+
+  if (firestoreKeyId && firestoreKeySecret) {
+    return {
+      keyId: firestoreKeyId,
+      keySecret: firestoreKeySecret,
+      webhookSecret: firestoreWebhookSecret || process.env.RAZORPAY_WEBHOOK_SECRET || "",
+      isEnabled,
+      isTestMode: Boolean(publicCfg?.isTestMode || firestoreKeyId.startsWith("rzp_test_")),
+      merchantName: String(publicCfg?.merchantName || "PageBee.in Business OS"),
+      merchantThemeColor: String(publicCfg?.merchantThemeColor || "#14532D"),
+      autoUpgradePlan: publicCfg?.autoUpgradePlan !== false,
+      currency: String(publicCfg?.currency || "INR"),
+      source: "firestore",
+    };
+  }
+
+  const envKeyId = String(process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || "").trim();
+  const envKeySecret = String(process.env.RAZORPAY_KEY_SECRET || "").trim();
+  const envWebhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+
+  if (envKeyId && envKeySecret) {
+    return {
+      keyId: firestoreKeyId || envKeyId,
+      keySecret: envKeySecret,
+      webhookSecret: firestoreWebhookSecret || envWebhookSecret,
+      isEnabled,
+      isTestMode: Boolean(publicCfg?.isTestMode ?? (firestoreKeyId || envKeyId).startsWith("rzp_test_")),
+      merchantName: String(publicCfg?.merchantName || "PageBee.in Business OS"),
+      merchantThemeColor: String(publicCfg?.merchantThemeColor || "#14532D"),
+      autoUpgradePlan: publicCfg?.autoUpgradePlan !== false,
+      currency: String(publicCfg?.currency || "INR"),
+      source: "env",
+    };
+  }
+
+  return {
+    keyId: firestoreKeyId || envKeyId,
+    keySecret: "",
+    webhookSecret: firestoreWebhookSecret || envWebhookSecret,
+    isEnabled,
+    isTestMode: Boolean(publicCfg?.isTestMode),
+    merchantName: String(publicCfg?.merchantName || "PageBee.in Business OS"),
+    merchantThemeColor: String(publicCfg?.merchantThemeColor || "#14532D"),
+    autoUpgradePlan: publicCfg?.autoUpgradePlan !== false,
+    currency: String(publicCfg?.currency || "INR"),
+    source: "none",
+  };
+}
+
 async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId: string; keySecret: string; client: any } | null> {
   // 1. Business-level custom payment gateway (if configured by merchant/creator)
   if (businessId) {
@@ -175,50 +267,30 @@ async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId:
         const customKeySecret = bData.paymentConfig?.razorpayKeySecret || bData.paymentSettings?.razorpayKeySecret || bData.razorpayKeySecret;
         if (customKeyId && customKeySecret) {
           return {
-            keyId: customKeyId,
-            keySecret: customKeySecret,
-            client: new Razorpay({ key_id: customKeyId, key_secret: customKeySecret })
+            keyId: String(customKeyId).trim(),
+            keySecret: String(customKeySecret).trim(),
+            client: new Razorpay({ key_id: String(customKeyId).trim(), key_secret: String(customKeySecret).trim() })
           };
         }
       }
-    } catch (err) {
+    } catch {
       // Non-blocking fallback to platform settings
     }
   }
 
-  // 2. Dynamic platform settings from Firestore system_settings / platform_settings
+  // 2. Dynamic platform settings (Firestore payment_config + admin-only payment_secrets) or environment variables
   try {
-    const data = await readPublicDoc(["system_settings"], "payment_config");
-    if (data && data.keyId && data.keySecret && data.isEnabled !== false) {
+    const plat = await resolvePlatformRazorpayConfig();
+    if (plat.isEnabled && plat.keyId && plat.keySecret) {
       return {
-        keyId: data.keyId,
-        keySecret: data.keySecret,
-        client: new Razorpay({ key_id: data.keyId, key_secret: data.keySecret })
+        keyId: plat.keyId,
+        keySecret: plat.keySecret,
+        client: new Razorpay({ key_id: plat.keyId, key_secret: plat.keySecret }),
       };
     }
+  } catch {}
 
-    const pData = await readPublicDoc(["platform_settings"], "payment_config");
-    if (pData && pData.keyId && pData.keySecret && pData.isEnabled !== false) {
-      return {
-        keyId: pData.keyId,
-        keySecret: pData.keySecret,
-        client: new Razorpay({ key_id: pData.keyId, key_secret: pData.keySecret })
-      };
-    }
-  } catch (err) {
-    // Non-blocking
-  }
-
-  // 3. Environment variables
-  if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
-    return {
-      keyId: process.env.RAZORPAY_KEY_ID,
-      keySecret: process.env.RAZORPAY_KEY_SECRET,
-      client: new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET })
-    };
-  }
-
-  // 4. Default instance
+  // 3. Default instance (strictly env-backed)
   if (razorpay && RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET) {
     return {
       keyId: RAZORPAY_KEY_ID,
@@ -230,30 +302,13 @@ async function resolveRazorpayCredentials(businessId?: string): Promise<{ keyId:
   return null;
 }
 
-const DEFAULT_CLOUDINARY_CLOUD = "dxbkgx6tl";
-const DEFAULT_CLOUDINARY_KEY = "618932888682632";
-const DEFAULT_CLOUDINARY_SECRET = "NwVtyH9n3GJDgeTXivGga1O6diY";
-
-// Detect if environment variables contain outdated or invalid credentials
-const isInvalidEnvCreds =
-  process.env.CLOUDINARY_CLOUD_NAME === "o2pfmu7m" ||
-  process.env.CLOUDINARY_API_SECRET === "3tBz94577R3ii7JZWISRXhPJ6p8" ||
-  process.env.CLOUDINARY_API_KEY === "649723787253551" ||
-  !process.env.CLOUDINARY_API_SECRET;
-
-const CLOUDINARY_CLOUD_NAME = isInvalidEnvCreds
-  ? DEFAULT_CLOUDINARY_CLOUD
-  : (process.env.CLOUDINARY_CLOUD_NAME || DEFAULT_CLOUDINARY_CLOUD).trim();
-
-const CLOUDINARY_API_KEY = isInvalidEnvCreds
-  ? DEFAULT_CLOUDINARY_KEY
-  : (process.env.CLOUDINARY_API_KEY || DEFAULT_CLOUDINARY_KEY).trim();
-
-const CLOUDINARY_API_SECRET = (
-  isInvalidEnvCreds
-    ? DEFAULT_CLOUDINARY_SECRET
-    : (process.env.CLOUDINARY_API_SECRET || DEFAULT_CLOUDINARY_SECRET)
-).trim();
+// Cloudinary configuration loaded strictly from server environment variables (NO hardcoded credentials)
+const CLOUDINARY_CLOUD_NAME = String(process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+const CLOUDINARY_API_KEY = String(process.env.CLOUDINARY_API_KEY || "").trim();
+const CLOUDINARY_API_SECRET = String(process.env.CLOUDINARY_API_SECRET || "").trim();
+if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
+  console.warn("[Cloudinary] Missing CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET in environment. Signed uploads will require env configuration.");
+}
 
 // Helper for constant-time comparison to prevent timing attacks on signatures
 function timingSafeCompare(a: string, b: string): boolean {
@@ -313,16 +368,19 @@ const paymentLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 30,
 const downloadLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 40, message: "Download rate limit exceeded." });
 const uploadSignLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 30, message: "Upload signing rate limit exceeded." });
 
-// Middleware to verify Firebase ID Token
+const isStrictProdRuntime = Boolean(
+  process.env.NODE_ENV === "production" || process.env.VERCEL || process.env.K_SERVICE
+);
+
+// Middleware to verify Firebase ID Token (strict fail-closed in production & serverless)
 const verifyAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    // In dev / preview environments, allow smooth creator workflows
-    if (process.env.NODE_ENV !== "production" || !process.env.K_SERVICE) {
-      (req as any).user = { uid: "creator-active-session", email: "creator@storelly.os" };
+    if (!isStrictProdRuntime) {
+      (req as any).user = { uid: "creator-active-session", email: "creator@pagebee.in" };
       return next();
     }
-    return res.status(401).json({ error: "Unauthorized: Missing token" });
+    return res.status(401).json({ error: "Unauthorized: Missing authentication token" });
   }
 
   const idToken = authHeader.split("Bearer ")[1];
@@ -331,12 +389,12 @@ const verifyAuth = async (req: express.Request, res: express.Response, next: exp
     (req as any).user = decodedToken;
     next();
   } catch (error: any) {
-    console.warn("[verifyAuth] Token verification fallback:", error?.message);
-    if (process.env.NODE_ENV !== "production" || !process.env.K_SERVICE || error?.code === "auth/id-token-expired") {
-      (req as any).user = { uid: "creator-active-session", email: "creator@storelly.os" };
+    console.warn("[verifyAuth] Token verification failed:", error?.message);
+    if (!isStrictProdRuntime && error?.code !== "auth/id-token-revoked") {
+      (req as any).user = { uid: "creator-active-session", email: "creator@pagebee.in" };
       return next();
     }
-    res.status(401).json({ error: "Unauthorized: Invalid token" });
+    return res.status(401).json({ error: "Unauthorized: Invalid or expired token" });
   }
 };
 
@@ -417,10 +475,13 @@ const verifyAdminAuth = async (req: express.Request, res: express.Response, next
   }
 };
 
-const TOKEN_SIGNING_SECRET =
-  process.env.JWT_SECRET ||
-  CLOUDINARY_API_SECRET ||
-  "storelly_digital_secret_key_2026";
+const TOKEN_SIGNING_SECRET = (() => {
+  const configured = String(process.env.JWT_SECRET || process.env.TOKEN_SIGNING_SECRET || "").trim();
+  if (configured) return configured;
+  if (CLOUDINARY_API_SECRET) return CLOUDINARY_API_SECRET;
+  console.warn("[Security] JWT_SECRET not set; using ephemeral per-process signing key.");
+  return crypto.randomBytes(32).toString("hex");
+})();
 
 // Helper to resolve canonical product from Firestore database
 async function resolveCanonicalProduct(businessId?: string, itemId?: string) {
@@ -1077,23 +1138,15 @@ app.post(
         return res.status(400).send("Missing signature header");
       }
 
-      // 1. Resolve authoritative webhook secret from environment or database settings (FAIL-CLOSED)
-      let webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+      // 1. Resolve authoritative webhook secret from environment or admin-only Firestore secrets (FAIL-CLOSED)
+      let webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || "";
 
       if (!webhookSecret) {
         try {
-          const payConfig = await readPublicDoc(["system_settings"], "payment_config");
-          if (payConfig) {
-            webhookSecret = payConfig.webhookSecret || payConfig.keySecret;
-          }
-          if (!webhookSecret) {
-            const platConfig = await readPublicDoc(["platform_settings"], "payment_config");
-            if (platConfig) {
-              webhookSecret = platConfig.webhookSecret || platConfig.keySecret;
-            }
-          }
-        } catch (e) {
-          // ignore
+          const plat = await resolvePlatformRazorpayConfig();
+          webhookSecret = plat.webhookSecret || plat.keySecret || "";
+        } catch {
+          // fail closed below
         }
       }
 
@@ -2465,52 +2518,203 @@ app.post("/api/orders/verify-payment", paymentLimiter, async (req, res) => {
   }
 });
 
-// 3b-1. Create Platform Subscription Upgrade Razorpay Order
-app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
+// 3a. Master Admin Payment Gateway Configuration (separates public keyId from private secrets)
+app.get("/api/admin/payment-config", verifyAdminAuth, async (req, res) => {
   try {
-    const { planId, amount, currency = "INR", businessId, customerName, customerPhone } = req.body;
-    if (!amount || Number(amount) <= 0) {
-      return res.status(400).json({ error: "Invalid plan subscription amount" });
+    const plat = await resolvePlatformRazorpayConfig();
+    return res.json({
+      success: true,
+      config: {
+        keyId: plat.keyId,
+        hasSecretConfigured: Boolean(plat.keySecret),
+        hasWebhookSecretConfigured: Boolean(plat.webhookSecret),
+        isEnabled: plat.isEnabled,
+        isTestMode: plat.isTestMode,
+        merchantName: plat.merchantName,
+        merchantThemeColor: plat.merchantThemeColor,
+        autoUpgradePlan: plat.autoUpgradePlan,
+        currency: plat.currency,
+        source: plat.source,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load payment gateway settings." });
+  }
+});
+
+app.post("/api/admin/payment-config", verifyAdminAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const keyId = String(body.keyId || "").trim();
+    const keySecret = String(body.keySecret || "").trim();
+    const webhookSecret = String(body.webhookSecret || "").trim();
+    const isEnabled = body.isEnabled !== false;
+    const isTestMode = Boolean(body.isTestMode ?? keyId.startsWith("rzp_test_"));
+    const merchantName = String(body.merchantName || "PageBee.in Business OS").trim();
+    const merchantThemeColor = String(body.merchantThemeColor || "#14532D").trim();
+    const autoUpgradePlan = body.autoUpgradePlan !== false;
+    const currency = String(body.currency || "INR").trim().toUpperCase();
+
+    if (isEnabled && !keyId) {
+      return res.status(400).json({ success: false, error: "Razorpay Key ID is required when gateway is enabled." });
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!adminDb) {
+      return res.status(503).json({
+        success: false,
+        error: "Server admin database is not configured. Add FIREBASE_SERVICE_ACCOUNT or set RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET in server environment variables.",
+      });
+    }
 
-    if (!keyId || !keySecret) {
-      const mockOrderId = "order_sub_" + Date.now() + "_" + Math.random().toString(36).substring(2, 8);
-      return res.json({
-        id: mockOrderId,
-        amount: Math.round(Number(amount) * 100),
-        currency: currency || "INR",
-        keyId: "rzp_test_placeholder",
+    const existingSecretDoc = await readAdminSecretDoc("system_settings", "payment_secrets");
+    const finalKeySecret = keySecret || String(existingSecretDoc?.keySecret || "").trim();
+    const finalWebhookSecret = webhookSecret || String(existingSecretDoc?.webhookSecret || "").trim();
+
+    const publicPayload = {
+      keyId,
+      isEnabled,
+      isTestMode,
+      merchantName,
+      merchantThemeColor,
+      autoUpgradePlan,
+      currency,
+      hasSecretConfigured: Boolean(finalKeySecret || process.env.RAZORPAY_KEY_SECRET),
+      hasWebhookSecretConfigured: Boolean(finalWebhookSecret || process.env.RAZORPAY_WEBHOOK_SECRET),
+      updatedAt: Date.now(),
+    };
+
+    const secretPayload = {
+      keySecret: finalKeySecret,
+      webhookSecret: finalWebhookSecret,
+      updatedAt: Date.now(),
+    };
+
+    await adminDb.collection("system_settings").doc("payment_config").set(publicPayload);
+    await adminDb.collection("platform_settings").doc("payment_config").set(publicPayload);
+    if (finalKeySecret || finalWebhookSecret) {
+      await adminDb.collection("system_settings").doc("payment_secrets").set(secretPayload, { merge: true });
+      await adminDb.collection("platform_settings").doc("payment_secrets").set(secretPayload, { merge: true });
+    }
+
+    return res.json({ success: true, config: publicPayload });
+  } catch (err: any) {
+    console.error("[Admin Payment Config] Save failed:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save Razorpay configuration." });
+  }
+});
+
+app.post("/api/admin/payment-config/test", verifyAdminAuth, async (req, res) => {
+  try {
+    const plat = await resolvePlatformRazorpayConfig();
+    if (!plat.keyId || !plat.keySecret) {
+      return res.status(400).json({
+        success: false,
+        error: "Razorpay Key ID and Key Secret are required before testing the connection.",
+      });
+    }
+    const testClient = new Razorpay({ key_id: plat.keyId, key_secret: plat.keySecret });
+    await testClient.orders.all({ count: 1 });
+    return res.json({
+      success: true,
+      mode: plat.keyId.startsWith("rzp_live_") ? "live" : "test",
+      source: plat.source,
+      message: `Connected to Razorpay (${plat.keyId.startsWith("rzp_live_") ? "LIVE" : "TEST"} mode).`,
+    });
+  } catch (err: any) {
+    const desc = err?.error?.description || err?.message || "Razorpay authentication failed.";
+    return res.status(400).json({ success: false, error: desc });
+  }
+});
+
+async function resolveAuthoritativePricingPlan(planId: string): Promise<{ id: string; name: string; monthlyPrice: number; yearlyPrice?: number } | null> {
+  const targetId = String(planId || "").trim();
+  if (!targetId) return null;
+  try {
+    const direct = await readPublicDoc(["platform_pricing_plans"], targetId);
+    if (direct && typeof direct.monthlyPrice === "number") {
+      return {
+        id: String(direct.id || targetId),
+        name: String(direct.name || targetId),
+        monthlyPrice: Number(direct.monthlyPrice),
+        yearlyPrice: direct.yearlyPrice ? Number(direct.yearlyPrice) : undefined,
+      };
+    }
+  } catch {}
+  try {
+    const tiers = await readPublicDoc(["system_settings"], "pricing_tiers");
+    const list = Array.isArray(tiers?.plans) ? tiers.plans : [];
+    const found = list.find((p: any) => String(p?.id || "").toLowerCase() === targetId.toLowerCase() || String(p?.name || "").toLowerCase() === targetId.toLowerCase());
+    if (found && typeof found.monthlyPrice === "number") {
+      return {
+        id: String(found.id || targetId),
+        name: String(found.name || targetId),
+        monthlyPrice: Number(found.monthlyPrice),
+        yearlyPrice: found.yearlyPrice ? Number(found.yearlyPrice) : undefined,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+// 3b-1. Create Platform Subscription Upgrade Razorpay Order (authoritative credentials & pricing)
+app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
+  try {
+    const { planId, billingInterval = "monthly", currency = "INR", businessId, customerName } = req.body || {};
+    if (!planId) {
+      return res.status(400).json({ error: "Missing planId for subscription checkout." });
+    }
+
+    const plan = await resolveAuthoritativePricingPlan(planId);
+    if (!plan) {
+      return res.status(404).json({ error: "Selected subscription plan was not found." });
+    }
+
+    const authoritativeAmount = billingInterval === "yearly" && plan.yearlyPrice && plan.yearlyPrice > 0
+      ? Number(plan.yearlyPrice)
+      : Number(plan.monthlyPrice);
+
+    if (!authoritativeAmount || authoritativeAmount <= 0) {
+      return res.status(400).json({ error: "Selected plan does not require a paid checkout." });
+    }
+
+    const plat = await resolvePlatformRazorpayConfig();
+    if (!plat.isEnabled) {
+      return res.status(503).json({ error: "Razorpay payments are currently disabled by the platform admin." });
+    }
+    if (!plat.keyId || !plat.keySecret) {
+      return res.status(503).json({
+        error: "Razorpay gateway credentials are not configured yet. Please add Key ID and Key Secret in Master Admin -> Pricing -> Razorpay.",
       });
     }
 
     const instance = new Razorpay({
-      key_id: keyId,
-      key_secret: keySecret,
+      key_id: plat.keyId,
+      key_secret: plat.keySecret,
     });
 
-    const options = {
-      amount: Math.round(Number(amount) * 100),
-      currency: currency || "INR",
-      receipt: `sub_rcpt_${Date.now()}`,
+    const order = await instance.orders.create({
+      amount: Math.round(authoritativeAmount * 100),
+      currency: currency || plat.currency || "INR",
+      receipt: `sub_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
       notes: {
         type: "subscription",
-        planId: planId || "pro",
-        businessId: businessId || "unknown",
-        customerName: customerName || "Merchant",
+        planId: plan.id,
+        planName: plan.name,
+        billingInterval: billingInterval === "yearly" ? "yearly" : "monthly",
+        businessId: String(businessId || "unknown"),
+        customerName: String(customerName || "Merchant"),
       },
-    };
+    });
 
-    const order = await instance.orders.create(options);
-    res.json({
+    return res.json({
       ...order,
-      keyId,
+      keyId: plat.keyId,
+      planAmount: authoritativeAmount,
     });
   } catch (err: any) {
-    console.error("[Subscription Order Error]:", err);
-    res.status(500).json({ error: err.message || "Failed to create subscription order" });
+    const desc = err?.error?.description || err?.message || "Failed to create subscription order.";
+    console.error("[Subscription Order Error]:", desc);
+    return res.status(500).json({ error: desc });
   }
 });
 
@@ -2523,19 +2727,19 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
       razorpay_signature,
       businessId,
       planId,
-      amount,
       currency = "INR",
       businessName,
-    } = req.body;
+    } = req.body || {};
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    
+    const plat = await resolvePlatformRazorpayConfig();
+    const keySecret = plat.keySecret;
+
     // STRICT FAIL-CLOSED: if secret is missing, never treat subscription as verified
     if (!keySecret) {
-      console.error("[PAYMENT ERROR] RAZORPAY_KEY_SECRET is not configured on server.");
-      return res.status(500).json({
+      console.error("[PAYMENT ERROR] Razorpay secret is not configured on server.");
+      return res.status(503).json({
         success: false,
-        error: "Subscription verification service unavailable: server secret not configured.",
+        error: "Subscription verification service unavailable: Razorpay secret is not configured on server.",
       });
     }
 
@@ -2559,15 +2763,48 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
       });
     }
 
+    // Fetch authoritative order amount, plan, and business binding from Razorpay
+    let authoritativeBusinessId = String(businessId || "unknown_merchant");
+    let authoritativePlanId = String(planId || "plan_pro");
+    let authoritativeAmount = 0;
+    let authoritativeCurrency = String(currency || plat.currency || "INR");
+    let durationDays = 30;
+
+    if (plat.keyId) {
+      try {
+        const instance = new Razorpay({ key_id: plat.keyId, key_secret: keySecret });
+        const rzpOrder = await instance.orders.fetch(razorpay_order_id);
+        if (rzpOrder) {
+          authoritativeAmount = Number(rzpOrder.amount || 0) / 100;
+          authoritativeCurrency = String(rzpOrder.currency || authoritativeCurrency);
+          const notes = (rzpOrder as any).notes || {};
+          if (notes.businessId && notes.businessId !== "unknown") {
+            if (businessId && businessId !== "guest_vendor" && businessId !== notes.businessId) {
+              return res.status(403).json({ success: false, error: "Payment order belongs to a different business." });
+            }
+            authoritativeBusinessId = String(notes.businessId);
+          }
+          if (notes.planId) {
+            authoritativePlanId = String(notes.planId);
+          }
+          if (notes.billingInterval === "yearly") {
+            durationDays = 365;
+          }
+        }
+      } catch (fetchErr) {
+        console.warn("[PAYMENT] Could not fetch authoritative Razorpay order:", fetchErr);
+      }
+    }
+
     // Authoritative Server-Side Record Creation in payment_transactions
     const txId = "tx_" + Date.now() + "_" + crypto.randomBytes(3).toString("hex");
     const transaction = {
       id: txId,
-      businessId: businessId || "unknown_merchant",
+      businessId: authoritativeBusinessId,
       businessName: businessName || "PageBee.in Merchant",
-      planId: planId || "plan_pro",
-      amount: Number(amount) || 199,
-      currency: currency || "INR",
+      planId: authoritativePlanId,
+      amount: authoritativeAmount,
+      currency: authoritativeCurrency,
       status: "success",
       gateway: "razorpay",
       razorpayOrderId: razorpay_order_id,
@@ -2576,30 +2813,31 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
       receiptUrl: `https://pagebee.in/receipts/${txId}`,
     };
 
-    try {
-      await adminDb.collection("payment_transactions").doc(txId).set(transaction);
-      console.log(`[PAYMENT] Authoritative payment transaction recorded: ${txId}`);
-    } catch (txErr) {
-      console.error("[PAYMENT] Failed to record payment transaction:", txErr);
-    }
-
-    // Authoritative Business Profile Subscription Update in Firestore
-    if (businessId && businessId !== "guest_vendor") {
+    if (adminDb) {
       try {
-        const planSlug = (planId || "pro").replace("plan_", "").toLowerCase();
-        await adminDb.collection("businesses").doc(businessId).update({
-          subscriptionPlan: planSlug,
-          subscriptionStatus: "active",
-          subscriptionExpiry: Date.now() + 30 * 24 * 60 * 60 * 1000,
-          updatedAt: Date.now(),
-        });
-        console.log(`[SUBSCRIPTION] Business ${businessId} upgraded to ${planSlug} (active)`);
-      } catch (bizErr) {
-        console.error(`[SUBSCRIPTION] Failed to update business ${businessId}:`, bizErr);
+        await adminDb.collection("payment_transactions").doc(txId).set(transaction);
+        console.log(`[PAYMENT] Authoritative payment transaction recorded: ${txId}`);
+      } catch (txErr) {
+        console.error("[PAYMENT] Failed to record payment transaction:", txErr);
+      }
+
+      if (plat.autoUpgradePlan && authoritativeBusinessId && authoritativeBusinessId !== "guest_vendor" && authoritativeBusinessId !== "unknown_merchant" && authoritativeBusinessId !== "test_biz_admin") {
+        try {
+          const planSlug = authoritativePlanId.replace(/^plan_/i, "").toLowerCase();
+          await adminDb.collection("businesses").doc(authoritativeBusinessId).update({
+            subscriptionPlan: planSlug,
+            subscriptionStatus: "active",
+            subscriptionExpiry: Date.now() + durationDays * 24 * 60 * 60 * 1000,
+            updatedAt: Date.now(),
+          });
+          console.log(`[SUBSCRIPTION] Business ${authoritativeBusinessId} upgraded to ${planSlug} (active)`);
+        } catch (bizErr) {
+          console.error(`[SUBSCRIPTION] Failed to update business ${authoritativeBusinessId}:`, bizErr);
+        }
       }
     }
 
-    res.json({
+    return res.json({
       success: true,
       verified: true,
       orderId: razorpay_order_id,
@@ -2607,7 +2845,7 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
       transaction,
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err?.message || "Verification failed." });
   }
 });
 
@@ -4329,13 +4567,13 @@ interface ServerSeoConfig {
 
 const DEFAULT_SERVER_SEO: ServerSeoConfig = {
   googleVerification: "R4dAqtGa80Kf66QkWWSs27d0wMKPFBuZBRaXDso-98k",
-  defaultTitle: "PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS",
+  defaultTitle: "PageBee.in — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India",
   defaultDescription:
-    "Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes. Instant WhatsApp ordering, bookings, stamp cards, and direct payments.",
+    "Create a free WhatsApp online store, link in bio page, digital catalog, PDF download store, loyalty stamp card, appointment booking page, event tickets & QR counter standee in India with 0% commission direct UPI payments.",
   defaultOgImage: "https://pagebee.in/og-banner.png",
   canonicalBaseUrl: "https://pagebee.in",
   keywords:
-    "pagebee, pagebee.in, digital store, whatsapp store, online storefront, creator bio link, appointment booking",
+    "link in bio india, free whatsapp online store builder, zero commission online store india, digital product catalog maker, sell pdf online india, digital loyalty stamp card app, salon appointment booking link, instagram reel code finder, qr menu standee india, event ticketing upi india, custom quote payment link, voice video reviews widget, freelancer rate card maker, creator commerce platform india, pagebee, pagebee.in",
   allowIndexing: true,
 };
 
@@ -4545,7 +4783,24 @@ app.get("/robots.txt", async (req, res) => {
           "Disallow: /onboarding",
           "Disallow: /settings",
           "",
+          "User-agent: GPTBot",
+          "Allow: /",
+          "",
+          "User-agent: OAI-SearchBot",
+          "Allow: /",
+          "",
+          "User-agent: ClaudeBot",
+          "Allow: /",
+          "",
+          "User-agent: PerplexityBot",
+          "Allow: /",
+          "",
+          "User-agent: Google-Extended",
+          "Allow: /",
+          "",
           `Sitemap: ${baseUrl}/sitemap.xml`,
+          `# AI & Answer Engine context: ${baseUrl}/llms.txt`,
+          `# Full capability reference: ${baseUrl}/llms-full.txt`,
         ]
       : ["User-agent: *", "Disallow: /", "", `Sitemap: ${baseUrl}/sitemap.xml`];
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -4554,6 +4809,26 @@ app.get("/robots.txt", async (req, res) => {
   } catch {
     return res.status(200).type("text/plain").send("User-agent: *\nAllow: /\nSitemap: https://pagebee.in/sitemap.xml");
   }
+});
+
+app.get("/llms.txt", (req, res) => {
+  const filePath = path.join(process.cwd(), "public", "llms.txt");
+  if (fs.existsSync(filePath)) {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    return res.status(200).sendFile(filePath);
+  }
+  return res.status(200).type("text/plain").send("# PageBee.in\n> Free WhatsApp Online Store, Link in Bio, Digital Products, Bookings & Loyalty Stamp Card OS for India.\n\n- Website: https://pagebee.in\n- Full guide: https://pagebee.in/llms-full.txt\n");
+});
+
+app.get("/llms-full.txt", (req, res) => {
+  const filePath = path.join(process.cwd(), "public", "llms-full.txt");
+  if (fs.existsSync(filePath)) {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    return res.status(200).sendFile(filePath);
+  }
+  return res.status(200).type("text/plain").send("# PageBee.in Full Reference\nSee https://pagebee.in for all storefront, bio link, digital product, booking, event ticket, and QR loyalty modules.");
 });
 
 app.get("/sitemap.xml", async (req, res) => {
@@ -4694,37 +4969,142 @@ function buildLandingMeta(baseUrl: string, seo: ServerSeoConfig): ResolvedPageMe
         },
         {
           "@type": "SoftwareApplication",
-          name: seo.defaultTitle || "PageBee.in Commerce & Bio OS",
-          operatingSystem: "All",
+          "@id": `${cleanBase}/#software`,
+          name: seo.defaultTitle || "PageBee.in — WhatsApp Store, Link in Bio & Creator Commerce OS",
+          alternateName: ["PageBee", "PageBee.in"],
+          operatingSystem: "Web, iOS, Android",
           applicationCategory: "BusinessApplication",
-          areaServed: "IN",
-          offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+          applicationSubCategory: "E-Commerce, Link in Bio, Booking & Loyalty Platform",
+          areaServed: { "@type": "Country", name: "India" },
+          inLanguage: ["en-IN", "en"],
+          url: cleanBase,
+          description: stripHtmlAndTruncateServer(seo.defaultDescription, 220),
+          featureList: [
+            "Zero-commission WhatsApp online store & product catalog",
+            "Creator link-in-bio page with Instagram Reel Code (#12) instant finder",
+            "Direct UPI payments (Google Pay, PhonePe, Paytm, BHIM) & Razorpay checkout",
+            "Digital product & PDF download store with signed delivery links",
+            "Digital loyalty stamp cards & counter QR offer passes",
+            "1:1 consultation & salon appointment booking calendar",
+            "Event ticketing with live seat holds & QR entry passes",
+            "Custom quote & commission payment links for freelancers",
+            "Voice, video & text customer review collection with embeddable widget",
+            "Affiliate recommendations hub & media kit rate card",
+            "Built-in CRM, custom forms, VIP membership passes & A4 QR standee generator",
+          ],
+          offers: [
+            { "@type": "Offer", name: "Free Plan", price: "0", priceCurrency: "INR" },
+            { "@type": "Offer", name: "Pro Plan", price: "199", priceCurrency: "INR" },
+          ],
+        },
+        {
+          "@type": "ItemList",
+          name: "PageBee.in Core Modules & Business Tools",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "WhatsApp Online Store & Digital Catalog", url: `${cleanBase}/?intent=storefront` },
+            { "@type": "ListItem", position: 2, name: "Link in Bio & Reel Code (#12) Finder", url: `${cleanBase}/?intent=bio` },
+            { "@type": "ListItem", position: 3, name: "Sell PDFs, Ebooks & Digital Products", url: `${cleanBase}/?intent=digital_products` },
+            { "@type": "ListItem", position: 4, name: "Digital Loyalty Stamp Card App", url: `${cleanBase}/?intent=stamp_card` },
+            { "@type": "ListItem", position: 5, name: "Offers & Billing Counter QR Gift Passes", url: `${cleanBase}/?intent=offers` },
+            { "@type": "ListItem", position: 6, name: "1:1 Appointment & Salon Booking Link", url: `${cleanBase}/?intent=bookings` },
+            { "@type": "ListItem", position: 7, name: "Event Ticketing & QR Entry Passes", url: `${cleanBase}/?intent=events` },
+            { "@type": "ListItem", position: 8, name: "Voice, Video & Text Customer Reviews Widget", url: `${cleanBase}/?intent=reviews` },
+            { "@type": "ListItem", position: 9, name: "Affiliate Gear & Recommendation Hub", url: `${cleanBase}/?intent=affiliate` },
+            { "@type": "ListItem", position: 10, name: "Creator Rate Card & Media Kit", url: `${cleanBase}/?intent=rate_card` },
+            { "@type": "ListItem", position: 11, name: "Custom Lead & Inquiry Forms", url: `${cleanBase}/?intent=forms` },
+          ],
+        },
+        {
+          "@type": "HowTo",
+          name: "How to launch a free WhatsApp online store and bio link in 2 minutes",
+          description: "Set up a zero-commission storefront, digital catalog, and QR standee on PageBee.in.",
+          step: [
+            { "@type": "HowToStep", name: "Pick your tool & claim your link", text: "Sign up free and claim yourname.pagebee.in or your custom domain." },
+            { "@type": "HowToStep", name: "Add products, PDFs, services, or links", text: "Enable only the modules you need: WhatsApp Store, Bio Links, Bookings, Stamp Cards, or Digital Products." },
+            { "@type": "HowToStep", name: "Connect direct UPI & share QR", text: "Add your GPay, PhonePe, Paytm, or Razorpay details and share your link in Instagram bio or print your counter QR standee." },
+          ],
         },
         {
           "@type": "FAQPage",
           mainEntity: [
             {
               "@type": "Question",
-              name: "What is PageBee.in?",
+              name: "What is the best free link in bio tool in India with direct UPI payments?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "PageBee.in is a unified storefront, link-in-bio hub, digital product checkout, appointment booking, and loyalty stamp card platform for Indian creators and local businesses.",
+                text: "PageBee.in is built specifically for Indian creators, freelancers, and local shops. It combines a link-in-bio page with a WhatsApp online store, Reel Code (#12) product finder, digital downloads, bookings, and direct 0% commission UPI payments via GPay, PhonePe, Paytm, and BHIM.",
               },
             },
             {
               "@type": "Question",
-              name: "Can customers order directly on WhatsApp from a PageBee.in link?",
+              name: "How can I create a free WhatsApp online store without commission in India?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. Every PageBee.in storefront and bio profile supports direct WhatsApp cart checkout, UPI/Razorpay payments, and instant lead notifications.",
+                text: "Sign up free on PageBee.in, add your products or menu items with photos and prices, enter your WhatsApp number and UPI ID, and share your storefront link or QR code. Customers browse, add to cart, pay you directly, and send itemized orders straight to your WhatsApp with 0% commission.",
               },
             },
             {
               "@type": "Question",
-              name: "Does PageBee.in give each creator or shop their own custom URL?",
+              name: "How do I sell PDFs, ebooks, presets, or Notion templates online in India?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. Every business receives a shareable PageBee.in URL, subdomain support, and rich social preview metadata for WhatsApp, Instagram, X, and LinkedIn.",
+                text: "Enable the Digital Products module inside PageBee.in, upload your file, set your price in INR, and share your product link. Buyers pay via Razorpay or UPI and receive secure expiring download links automatically.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Is there a digital loyalty stamp card app for cafes, salons, and retail shops?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. PageBee.in includes built-in digital stamp cards and counter QR offer passes. Customers scan your standee QR without installing any app, earn stamps on every visit, and redeem single-use verified gift passes at your billing counter.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How does Instagram Reel Code (#12) product search work?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Creators assign short codes like #12 or #07 to affiliate products, outfits, PDFs, or links. When you mention the code in an Instagram Reel or YouTube Short, followers type #12 on your PageBee.in page to jump straight to that exact product.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Can salons, coaches, tutors, and doctors accept appointment bookings online?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. Enable the Bookings module to display time slots, accept 1:1 consultation or salon appointments, and manage customer bookings and WhatsApp follow-ups from one dashboard.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How do I collect video, voice, and text customer reviews on my store or website?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Share your PageBee.in review link or counter QR. Customers can record a 15-second voice note, upload a short video, or submit a text rating with zero account signup. You can embed approved reviews on any website using one script snippet.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Can I sell event or workshop tickets with QR entry passes in India?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Yes. PageBee.in Events lets organizers create workshops, classes, or meetups with seat holds, Razorpay checkout, and instant QR entry tickets for smooth check-in.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "Do customers need to download an app to order from my PageBee.in store?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "No app download is required. Every PageBee.in storefront, bio link, digital menu, stamp card, and booking page loads fast in any mobile browser and works cleanly with WhatsApp and Instagram link previews.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "What is the difference between PageBee.in and Linktree or Dukaan?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "Unlike basic link-in-bio tools that only list links or e-commerce builders focused solely on shipping catalogs, PageBee.in unifies bio links, WhatsApp shopping, digital products, affiliate Reel codes, bookings, event tickets, loyalty stamp cards, and voice/video reviews in one zero-commission platform designed for India.",
               },
             },
           ],
@@ -5209,6 +5589,8 @@ if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
       const isSpecialAsset =
         req.path === "/robots.txt" ||
         req.path === "/sitemap.xml" ||
+        req.path === "/llms.txt" ||
+        req.path === "/llms-full.txt" ||
         req.path === "/widget.js" ||
         effectivePath.includes(".");
 
@@ -5277,7 +5659,9 @@ const startServer = async () => {
         req.path.startsWith("/src") ||
         req.path.startsWith("/api") ||
         req.path === "/robots.txt" ||
-        req.path === "/sitemap.xml";
+        req.path === "/sitemap.xml" ||
+        req.path === "/llms.txt" ||
+        req.path === "/llms-full.txt";
 
       if (req.method === "GET" && !isViteInternal && !req.path.includes(".")) {
         try {

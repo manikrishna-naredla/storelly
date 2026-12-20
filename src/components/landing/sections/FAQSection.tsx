@@ -1,33 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Minus, Mail, Phone, MapPin, CheckCircle2 } from 'lucide-react';
+import { adminGetPlatformConfig, DEFAULT_PLATFORM_CONFIG } from '../../../services/adminService';
 
 export const FAQSection: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [faqs, setFaqs] = useState<Array<{ q: string; a: string }>>(() =>
+    DEFAULT_PLATFORM_CONFIG.faqs.map((f) => ({ q: f.question, a: f.answer }))
+  );
+  const [supportPhone, setSupportPhone] = useState(DEFAULT_PLATFORM_CONFIG.supportConfig.whatsapp || '+91 98765 43210');
+  const [supportEmail, setSupportEmail] = useState(DEFAULT_PLATFORM_CONFIG.supportConfig.email || 'support@pagebee.in');
 
-  const faqs = [
-    {
-      q: 'Does PageBee.in charge any commission on my sales or bookings?',
-      a: 'Never. PageBee.in charges 0% commission across every plan. Customers pay you directly via your own UPI ID (GPay, PhonePe, Paytm, BHIM) and send itemized orders straight to your WhatsApp.',
-    },
-    {
-      q: 'How does Reel Code (#12) instant search work for Instagram creators?',
-      a: 'Assign short numeric codes like #12 or #07 to any product, affiliate outfit, PDF guide, or consultation link inside your dashboard. Mention the code in your Reel, and followers type #12 on your PageBee.in page to jump straight to that item.',
-    },
-    {
-      q: 'How do 2-Column Offers & Billing Counter QR Passes prevent misuse?',
-      a: 'Customers scan your printed A4 Counter QR standee, claim a single-use Digital Gift Pass (like MAHA-409) with their WhatsApp number, and show it at your counter. Your staff enters the code in the Counter Verifier and marks it Redeemed in Firestore so it cannot be reused.',
-    },
-    {
-      q: 'Can customers leave voice or video reviews without creating an account?',
-      a: 'Yes! Share your review link or counter QR and customers can record a 15-second voice note, upload a short video, or write a text review directly in their browser. Once approved, you can also embed your reviews on any external website with one snippet.',
-    },
-    {
-      q: 'Do my customers need to download an app, and can I connect my own domain?',
-      a: 'No app download is required — your PageBee.in storefront loads instantly in any mobile browser. You can start free right away and connect your own custom domain whenever you upgrade to Pro.',
-    },
-  ];
+  useEffect(() => {
+    const applyConfig = (cfg: any) => {
+      if (Array.isArray(cfg?.faqs) && cfg.faqs.length > 0) {
+        setFaqs(cfg.faqs.map((f: any) => ({ q: f.question || f.q, a: f.answer || f.a })).filter((f: any) => f.q && f.a));
+      }
+      if (cfg?.supportConfig?.whatsapp) setSupportPhone(cfg.supportConfig.whatsapp);
+      if (cfg?.supportConfig?.email) setSupportEmail(cfg.supportConfig.email);
+    };
+
+    adminGetPlatformConfig().then(applyConfig).catch(() => {});
+
+    const onConfigChanged = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) applyConfig(detail);
+    };
+    window.addEventListener('storelly_platform_config_changed', onConfigChanged);
+    return () => window.removeEventListener('storelly_platform_config_changed', onConfigChanged);
+  }, []);
 
   const handleSubscribe = (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,7 +121,7 @@ export const FAQSection: React.FC = () => {
 
               <div className="space-y-4">
                 <a
-                  href="tel:+919876543210"
+                  href={`tel:${supportPhone.replace(/\s+/g, '')}`}
                   className="flex items-center gap-4 p-3 rounded-2xl hover:bg-[#F6FAF7] transition-colors"
                 >
                   <div className="w-11 h-11 rounded-xl bg-[#EDF7F0] border border-[#D4E9DA] flex items-center justify-center shrink-0">
@@ -129,12 +131,12 @@ export const FAQSection: React.FC = () => {
                     <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                       Call Us
                     </p>
-                    <p className="font-bold text-sm text-[#0F172A]">+91 98765 43210</p>
+                    <p className="font-bold text-sm text-[#0F172A]">{supportPhone}</p>
                   </div>
                 </a>
 
                 <a
-                  href="mailto:support@pagebee.in"
+                  href={`mailto:${supportEmail}`}
                   className="flex items-center gap-4 p-3 rounded-2xl hover:bg-[#F6FAF7] transition-colors"
                 >
                   <div className="w-11 h-11 rounded-xl bg-[#EDF7F0] border border-[#D4E9DA] flex items-center justify-center shrink-0">
@@ -145,7 +147,7 @@ export const FAQSection: React.FC = () => {
                       Email Us
                     </p>
                     <p className="font-bold text-sm text-[#0F172A]">
-                      support@pagebee.in
+                      {supportEmail}
                     </p>
                   </div>
                 </a>

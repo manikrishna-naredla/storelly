@@ -112,7 +112,7 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
       }
 
       const { rzpOrderId, amount, currency, keyId } = orderData;
-      const razorpayKey = (import.meta as any).env.VITE_RAZORPAY_KEY_ID || keyId;
+      const razorpayKey = keyId || (import.meta as any).env.VITE_RAZORPAY_KEY_ID;
       if (!razorpayKey) {
         setErrorMessage('Payment gateway is not configured for this quote. Please contact the creator.');
         setPaying(false);
@@ -148,8 +148,9 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
               }),
             });
 
+            const verifyJson = await verifyRes.json().catch(() => ({}));
             if (!verifyRes.ok) {
-              throw new Error('Payment verification failed on server');
+              throw new Error(verifyJson?.error || 'Payment verification failed on server');
             }
 
             const updated = await getCustomQuoteRequest(business.id, request.id);

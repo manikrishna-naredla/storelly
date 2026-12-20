@@ -94,10 +94,23 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
             className="text-3xl sm:text-4xl lg:text-[46px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.035em] leading-[1.06]"
             style={{ textWrap: 'balance' }}
           >
-            Start free.{' '}
-            <span className="text-[#14532D]">
-              Upgrade when you grow.
-            </span>
+            {cms.title && cms.title.includes('.') ? (
+              <>
+                {cms.title.split('.')[0]}.{' '}
+                <span className="text-[#14532D]">
+                  {cms.title.split('.').slice(1).join('.').trim()}
+                </span>
+              </>
+            ) : (
+              cms.title || (
+                <>
+                  Start free.{' '}
+                  <span className="text-[#14532D]">
+                    Upgrade when you grow.
+                  </span>
+                </>
+              )
+            )}
           </h2>
           <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
             {cms.subtitle ||

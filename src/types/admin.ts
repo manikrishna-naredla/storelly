@@ -141,6 +141,8 @@ export interface PlatformClientBrand {
 export interface PlatformRazorpayConfig {
   keyId: string;
   keySecret?: string;
+  hasSecretConfigured?: boolean;
+  hasWebhookSecretConfigured?: boolean;
   isEnabled: boolean;
   isTestMode: boolean;
   merchantName: string;

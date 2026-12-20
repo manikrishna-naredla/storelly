@@ -14,6 +14,7 @@ import {
 import { HeroVerticalDeck } from './HeroVerticalDeck';
 import { UpiPaymentsStrip } from '../../common/UpiBrandIcons';
 import type { InteractiveModuleKey } from './FannedPhoneShowcaseSection';
+import { adminGetLandingHero } from '../../../services/adminService';
 
 interface Props {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
@@ -76,6 +77,27 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
     }
     return false;
   });
+
+  const [heroBadge, setHeroBadge] = useState<string>('Built for Creators, Brands & Local Stores');
+  const [heroSubtitle, setHeroSubtitle] = useState<string>('');
+
+  useEffect(() => {
+    const applyHero = (hero: any) => {
+      if (hero?.badge && !String(hero.badge).toLowerCase().includes('storelly')) {
+        setHeroBadge(hero.badge);
+      }
+      if (hero?.subtitle && !String(hero.subtitle).toLowerCase().includes('storelly')) {
+        setHeroSubtitle(hero.subtitle);
+      }
+    };
+    adminGetLandingHero().then(applyHero).catch(() => {});
+    const onHeroChanged = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) applyHero(detail);
+    };
+    window.addEventListener('storelly_hero_changed', onHeroChanged);
+    return () => window.removeEventListener('storelly_hero_changed', onHeroChanged);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -209,7 +231,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm mb-6">
               <Sparkles className="w-3.5 h-3.5 text-[#14532D] shrink-0" />
               <span className="text-xs sm:text-[13px] font-semibold text-[#0F172A] tracking-tight">
-                Built for Creators, Brands &amp; Local Stores
+                {heroBadge}
               </span>
             </div>
 
@@ -350,8 +372,14 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
           className="text-base sm:text-lg text-[#475569] leading-relaxed max-w-xl mb-8"
           style={{ textWrap: 'balance' }}
         >
-          Unite Bio Links, Reel Code Finder, WhatsApp Store, Offers, Stamp Cards, and Voice Reviews in one fast page — share{' '}
-          <span className="font-semibold text-[#0F172A]">yourname.pagebee.in</span> and keep 100% of every sale.
+          {heroSubtitle ? (
+            heroSubtitle
+          ) : (
+            <>
+              Unite Bio Links, Reel Code Finder, WhatsApp Store, Offers, Stamp Cards, and Voice Reviews in one fast page — share{' '}
+              <span className="font-semibold text-[#0F172A]">yourname.pagebee.in</span> and keep 100% of every sale.
+            </>
+          )}
         </p>
 
         {/* Dual CTA Buttons */}

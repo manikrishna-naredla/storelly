@@ -333,13 +333,14 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
                 sendWhatsAppReceipt({ ...created, paymentStatus: 'paid' });
                 saveToLocalHistory(created.id, customerPhone);
               } else {
-                setOrderError('Payment verification failed on server. Please contact support.');
+                const verifyErr = await verifyRes.json().catch(() => ({}));
+                setOrderError(verifyErr?.error || 'Payment verification failed on server. Please contact support.');
               }
               setIsSubmitting(false);
             },
             onFailure: (err) => {
               console.error('Payment failed:', err);
-              setOrderError('Payment was not completed. You can try again from your orders.');
+              setOrderError(err?.message || 'Payment was not completed. You can try again from your orders.');
               setIsSubmitting(false);
             }
           });

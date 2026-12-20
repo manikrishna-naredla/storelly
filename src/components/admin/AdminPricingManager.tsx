@@ -37,8 +37,9 @@ import {
   DEFAULT_PRICING_CMS,
 } from '../../services/adminService';
 import {
-  getRazorpayConfig,
+  getAdminRazorpayConfig,
   saveRazorpayConfig,
+  testRazorpayConnection,
   initiateRazorpaySubscription,
   DEFAULT_RAZORPAY_CONFIG,
 } from '../../services/razorpayService';
@@ -106,12 +107,12 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
       const [fetchedPlans, fetchedCms, fetchedRzp] = await Promise.all([
         adminGetPricingPlans(),
         adminGetPricingCMS(),
-        getRazorpayConfig(),
+        getAdminRazorpayConfig(),
       ]);
       setPlans(fetchedPlans);
       setCms(fetchedCms);
       setCmsForm(fetchedCms);
-      setRazorpayConfig(fetchedRzp);
+      setRazorpayConfig({ ...fetchedRzp, keySecret: '', webhookSecret: '' });
     } catch (err) {
       console.error('Failed to load pricing and gateway config:', err);
     } finally {
@@ -202,15 +203,19 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
 
   // Duplicate Plan
   const handleDuplicatePlan = async (plan: PlatformPricingPlan) => {
-    const duplicated: PlatformPricingPlan = {
-      ...plan,
-      id: 'plan_' + Date.now(),
-      name: `${plan.name} (Copy)`,
-      order: plans.length + 1,
-    };
-    await adminSavePricingPlan(duplicated);
-    notify(`Plan duplicated as "${duplicated.name}" and saved to system_settings.`);
-    loadData();
+    try {
+      const duplicated: PlatformPricingPlan = {
+        ...plan,
+        id: 'plan_' + Date.now(),
+        name: `${plan.name} (Copy)`,
+        order: plans.length + 1,
+      };
+      await adminSavePricingPlan(duplicated);
+      notify(`Plan duplicated as "${duplicated.name}" and saved to system_settings.`);
+      loadData();
+    } catch (err: any) {
+      notify(`Failed to duplicate plan: ${err?.message || 'Permission denied'}`, 'error');
+    }
   };
 
   // Delete Plan
@@ -230,6 +235,8 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
       notify(`Plan "${deletePlanTarget.name}" removed from global system_settings.`);
       setDeletePlanTarget(null);
       loadData();
+    } catch (err: any) {
+      notify(`Failed to delete plan: ${err?.message || 'Permission denied'}`, 'error');
     } finally {
       setIsConfirmLoading(false);
     }
@@ -242,6 +249,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
     if (direction === 'up' && index === 0) return;
     if (direction === 'down' && index === plans.length - 1) return;
 
+    const prevPlans = [...plans];
     const newPlans = [...plans];
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     const temp = newPlans[index];
@@ -249,20 +257,29 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
     newPlans[targetIndex] = temp;
 
     setPlans(newPlans);
-    await adminReorderPricingPlans(newPlans);
-    notify('Plan order updated in system_settings.');
+    try {
+      await adminReorderPricingPlans(newPlans);
+      notify('Plan order updated in system_settings.');
+    } catch (err: any) {
+      setPlans(prevPlans);
+      notify(`Failed to save plan order: ${err?.message || 'Permission denied'}`, 'error');
+    }
   };
 
   // Toggle Recommended Star
   const handleTogglePlanRecommended = async (plan: PlatformPricingPlan) => {
-    const updated = {
-      ...plan,
-      isRecommended: !plan.isRecommended,
-      badge: !plan.isRecommended ? (plan.badge || 'Recommended') : (plan.badge === 'Recommended' ? '' : plan.badge),
-    };
-    await adminSavePricingPlan(updated);
-    notify(`Updated recommendation status for "${plan.name}".`);
-    loadData();
+    try {
+      const updated = {
+        ...plan,
+        isRecommended: !plan.isRecommended,
+        badge: !plan.isRecommended ? (plan.badge || 'Recommended') : (plan.badge === 'Recommended' ? '' : plan.badge),
+      };
+      await adminSavePricingPlan(updated);
+      notify(`Updated recommendation status for "${plan.name}".`);
+      loadData();
+    } catch (err: any) {
+      notify(`Failed to update plan: ${err?.message || 'Permission denied'}`, 'error');
+    }
   };
 
   // Add Feature to form
@@ -324,13 +341,27 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
     e.preventDefault();
     setIsSavingRzp(true);
     try {
-      await saveRazorpayConfig(razorpayConfig);
-      notify('Razorpay Gateway credentials saved to system_settings/payment_config in Firestore!');
-    } catch (err) {
+      const saved = await saveRazorpayConfig(razorpayConfig);
+      setRazorpayConfig({ ...saved, keySecret: '', webhookSecret: '' });
+      notify('Razorpay Gateway settings saved securely! Public Key ID synced and secrets stored server-side.');
+    } catch (err: any) {
       console.error('Failed to save Razorpay config:', err);
-      notify('Error saving Razorpay gateway settings.', 'error');
+      notify(`Error saving Razorpay settings: ${err?.message || 'Permission denied'}`, 'error');
     } finally {
       setIsSavingRzp(false);
+    }
+  };
+
+  // Verify Live Razorpay API Credentials
+  const handleVerifyRazorpayConnection = async () => {
+    setIsTestingRzp(true);
+    try {
+      const result = await testRazorpayConnection();
+      notify(result.message, 'success');
+    } catch (err: any) {
+      notify(`Gateway test failed: ${err?.message || 'Authentication failed'}`, 'error');
+    } finally {
+      setIsTestingRzp(false);
     }
   };
 
@@ -379,6 +410,8 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
       setCmsForm(result.cms);
       setShowResetConfirm(false);
       notify('Reset completed! Default Free & Pro plans restored in system_settings.');
+    } catch (err: any) {
+      notify(`Failed to reset pricing: ${err?.message || 'Permission denied'}`, 'error');
     } finally {
       setIsConfirmLoading(false);
     }
@@ -877,20 +910,39 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
               </label>
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-              <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                Saves directly to <code className="text-slate-800 font-mono">system_settings/payment_config</code>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+              <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Secret: <strong className={razorpayConfig.hasSecretConfigured ? 'text-emerald-700' : 'text-amber-600'}>
+                    {razorpayConfig.hasSecretConfigured ? 'Saved (Hidden)' : 'Not Set'}
+                  </strong>
+                  {' · '}
+                  Webhook: <strong className={razorpayConfig.hasWebhookSecretConfigured ? 'text-emerald-700' : 'text-slate-600'}>
+                    {razorpayConfig.hasWebhookSecretConfigured ? 'Saved (Hidden)' : 'Optional'}
+                  </strong>
+                </span>
               </div>
 
-              <button
-                type="submit"
-                disabled={isSavingRzp}
-                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 active:scale-95"
-              >
-                {isSavingRzp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                Save & Deploy Gateway Config
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={isTestingRzp}
+                  onClick={handleVerifyRazorpayConnection}
+                  className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isTestingRzp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5 text-amber-400" />}
+                  Test Connection
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingRzp}
+                  className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 active:scale-95"
+                >
+                  {isSavingRzp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  Save &amp; Deploy Gateway Config
+                </button>
+              </div>
             </div>
           </form>
         </div>

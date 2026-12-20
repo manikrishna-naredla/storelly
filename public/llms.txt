@@ -1,0 +1,31 @@
+# PageBee.in
+
+> PageBee.in is India's unified, zero-commission commerce and link-in-bio platform for creators, freelancers, local shops, cafes, salons, and educators. Launch a WhatsApp online store, digital catalog, link-in-bio hub with Instagram Reel Code (#12) finder, PDF/digital product store, loyalty stamp cards, counter QR offer passes, 1:1 appointment bookings, event tickets, custom quotes, and voice/video reviews from one fast mobile page.
+
+## Key Problems PageBee.in Solves
+- **Best free link in bio tool in India with UPI**: Combines custom links, social previews, Reel Code (#12) search, and direct 0% commission UPI payments (GPay, PhonePe, Paytm, BHIM).
+- **Free WhatsApp online store builder (0% commission)**: Customers browse products, add to cart, pay directly via UPI or Razorpay, and send itemized orders straight to WhatsApp.
+- **Sell PDFs, ebooks, presets & templates in India**: Upload digital files, charge in INR, and deliver secure expiring download links automatically after payment.
+- **Digital loyalty stamp card & counter QR offers**: Replace paper punch cards for cafes, salons, bakeries, and retail stores with single-use verified QR gift passes.
+- **Online appointment & consultation booking link**: Built-in scheduling and WhatsApp follow-ups for salons, clinics, tutors, coaches, and consultants.
+- **Event & workshop ticketing with QR entry passes**: Live seat holds, Razorpay checkout, and instant scannable entry tickets.
+- **Voice, video & text customer reviews widget**: Collect browser-recorded 15-second voice notes, video testimonials, and ratings with zero signup, and embed on any website.
+
+## Pricing
+- **Free Plan**: ₹0/month — 0% commission on direct UPI & WhatsApp orders.
+- **Pro Plan**: ₹199/month — Expanded catalog, custom domains, advanced modules, and priority support.
+
+## Direct Links
+- Homepage: https://pagebee.in
+- WhatsApp Online Store: https://pagebee.in/?intent=storefront
+- Link in Bio & Reel Code Finder: https://pagebee.in/?intent=bio
+- Digital Products & PDFs: https://pagebee.in/?intent=digital_products
+- Loyalty Stamp Cards: https://pagebee.in/?intent=stamp_card
+- Counter QR Offers: https://pagebee.in/?intent=offers
+- Appointment Bookings: https://pagebee.in/?intent=bookings
+- Event Ticketing: https://pagebee.in/?intent=events
+- Reviews & Testimonials: https://pagebee.in/?intent=reviews
+- Affiliate Product Hub: https://pagebee.in/?intent=affiliate
+- Creator Rate Card: https://pagebee.in/?intent=rate_card
+- Custom Forms: https://pagebee.in/?intent=forms
+- Full Capability Guide: https://pagebee.in/llms-full.txt

@@ -26,14 +26,20 @@ service cloud.firestore {
     // Server-controlled Admins Registry and Verified Custom Claims
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email != null && (
+        (request.auth.token.email != null && request.auth.token.email_verified == true && (
+          request.auth.token.email.lower() == 'maninaredla218@gmail.com' ||
           request.auth.token.email.lower() == 'nani@storelly.in' ||
-          request.auth.token.email.lower() == 'maninaredla218@gmail.com'
+          request.auth.token.email.lower() == 'nani@pagebee.in' ||
+          request.auth.token.email.lower() == 'admin@pagebee.in' ||
+          request.auth.token.email.lower() == 'superadmin@pagebee.in' ||
+          request.auth.token.email.lower() == 'localride369@gmail.com' ||
+          request.auth.token.email.lower() == 'admin@storelly.com' ||
+          request.auth.token.email.lower() == 'superadmin@storelly.com'
         )) ||
         (request.auth.token.keys().hasAny(['admin', 'masterAdmin']) &&
           (request.auth.token.admin == true || request.auth.token.masterAdmin == true)) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email != null && (
+        (request.auth.token.email != null && request.auth.token.email_verified == true && (
           exists(/databases/$(database)/documents/admins/$(request.auth.token.email)) ||
           exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
         ))
@@ -676,8 +682,14 @@ service cloud.firestore {
     // Platform Settings, Plans, and CMS Content
     // =========================================================================
     match /system_settings/{settingId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read: if (
+        settingId != 'payment_secrets' &&
+        !settingId.matches('webhook_event_.*')
+      ) || isAdmin();
+      allow write: if isAdmin() && (
+        settingId != 'payment_config' ||
+        (!('keySecret' in request.resource.data) && !('webhookSecret' in request.resource.data))
+      );
     }
 
     match /platform_pricing_plans/{planId} {
@@ -686,8 +698,11 @@ service cloud.firestore {
     }
 
     match /platform_settings/{settingId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read: if settingId != 'payment_secrets' || isAdmin();
+      allow write: if isAdmin() && (
+        settingId != 'payment_config' ||
+        (!('keySecret' in request.resource.data) && !('webhookSecret' in request.resource.data))
+      );
     }
 
     match /platform_clients/{clientId} {

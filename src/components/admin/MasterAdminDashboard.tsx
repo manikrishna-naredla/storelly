@@ -436,46 +436,61 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
   };
 
   const handleDuplicatePlan = async (plan: PlatformPricingPlan) => {
-    const clonedPlan: PlatformPricingPlan = {
-      ...plan,
-      id: `plan_${Date.now()}`,
-      name: `${plan.name} (Copy)`,
-      badge: plan.badge ? `${plan.badge}` : '',
-      isRecommended: false,
-      order: pricingPlans.length,
-    };
-    await adminSavePricingPlan(clonedPlan);
-    await adminRecordAuditLog({
-      adminEmail,
-      action: 'DUPLICATE_PRICING_PLAN',
-      target: clonedPlan.name,
-      details: `Duplicated from ${plan.name} (${plan.id})`,
-    });
-    await loadPlatformData();
+    try {
+      const clonedPlan: PlatformPricingPlan = {
+        ...plan,
+        id: `plan_${Date.now()}`,
+        name: `${plan.name} (Copy)`,
+        badge: plan.badge ? `${plan.badge}` : '',
+        isRecommended: false,
+        order: pricingPlans.length,
+      };
+      await adminSavePricingPlan(clonedPlan);
+      await adminRecordAuditLog({
+        adminEmail,
+        action: 'DUPLICATE_PRICING_PLAN',
+        target: clonedPlan.name,
+        details: `Duplicated from ${plan.name} (${plan.id})`,
+      });
+      showToast(`Plan "${clonedPlan.name}" duplicated!`);
+      await loadPlatformData();
+    } catch (err: any) {
+      showToast('Failed to duplicate plan: ' + (err?.message || 'Permission denied'), 'error');
+    }
   };
 
   const handleTogglePlanActive = async (plan: PlatformPricingPlan) => {
-    const updated = { ...plan, isActive: plan.isActive === false ? true : false };
-    await adminSavePricingPlan(updated);
-    await adminRecordAuditLog({
-      adminEmail,
-      action: 'TOGGLE_PLAN_ACTIVE',
-      target: plan.name,
-      details: `Plan active state set to ${updated.isActive}`,
-    });
-    await loadPlatformData();
+    try {
+      const updated = { ...plan, isActive: plan.isActive === false ? true : false };
+      await adminSavePricingPlan(updated);
+      await adminRecordAuditLog({
+        adminEmail,
+        action: 'TOGGLE_PLAN_ACTIVE',
+        target: plan.name,
+        details: `Plan active state set to ${updated.isActive}`,
+      });
+      showToast(`Plan "${plan.name}" is now ${updated.isActive ? 'active' : 'hidden'}.`);
+      await loadPlatformData();
+    } catch (err: any) {
+      showToast('Failed to update plan status: ' + (err?.message || 'Permission denied'), 'error');
+    }
   };
 
   const handleTogglePlanRecommended = async (plan: PlatformPricingPlan) => {
-    const updated = { ...plan, isRecommended: !plan.isRecommended, badge: !plan.isRecommended ? (plan.badge || 'Recommended') : '' };
-    await adminSavePricingPlan(updated);
-    await adminRecordAuditLog({
-      adminEmail,
-      action: 'TOGGLE_PLAN_RECOMMENDED',
-      target: plan.name,
-      details: `Recommended state set to ${updated.isRecommended}`,
-    });
-    await loadPlatformData();
+    try {
+      const updated = { ...plan, isRecommended: !plan.isRecommended, badge: !plan.isRecommended ? (plan.badge || 'Recommended') : '' };
+      await adminSavePricingPlan(updated);
+      await adminRecordAuditLog({
+        adminEmail,
+        action: 'TOGGLE_PLAN_RECOMMENDED',
+        target: plan.name,
+        details: `Recommended state set to ${updated.isRecommended}`,
+      });
+      showToast(`Updated highlight for "${plan.name}".`);
+      await loadPlatformData();
+    } catch (err: any) {
+      showToast('Failed to update plan highlight: ' + (err?.message || 'Permission denied'), 'error');
+    }
   };
 
   const handleMovePlan = async (planId: string, direction: 'up' | 'down') => {
@@ -489,8 +504,13 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIndex, 0, moved);
 
-    await adminReorderPricingPlans(reordered);
-    await loadPlatformData();
+    try {
+      await adminReorderPricingPlans(reordered);
+      showToast('Plan order updated!');
+      await loadPlatformData();
+    } catch (err: any) {
+      showToast('Failed to reorder plans: ' + (err?.message || 'Permission denied'), 'error');
+    }
   };
 
   const handleDeletePlan = (plan: PlatformPricingPlan) => {
@@ -499,14 +519,19 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
       title: `Delete ${plan.name} Plan?`,
       message: `Are you sure you want to delete the "${plan.name}" pricing plan? This will remove it from the platform landing page and registration options.`,
       onConfirm: async () => {
-        await adminDeletePricingPlan(plan.id);
-        await adminRecordAuditLog({
-          adminEmail,
-          action: 'DELETE_PRICING_PLAN',
-          target: plan.name,
-          details: `Deleted plan ID ${plan.id}`,
-        });
-        await loadPlatformData();
+        try {
+          await adminDeletePricingPlan(plan.id);
+          await adminRecordAuditLog({
+            adminEmail,
+            action: 'DELETE_PRICING_PLAN',
+            target: plan.name,
+            details: `Deleted plan ID ${plan.id}`,
+          });
+          showToast(`Plan "${plan.name}" deleted.`);
+          await loadPlatformData();
+        } catch (err: any) {
+          showToast('Failed to delete plan: ' + (err?.message || 'Permission denied'), 'error');
+        }
       },
     });
   };
@@ -2391,10 +2416,15 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                               active: true,
                               createdAt: Date.now(),
                             };
-                            const updatedAnns = [...(platformConfig?.announcements || []), newAnn];
-                            await adminSavePlatformConfig({ announcements: updatedAnns });
-                            showToast('Announcement published successfully');
-                            loadPlatformData();
+                            try {
+                              const updatedAnns = [...(platformConfig?.announcements || []), newAnn];
+                              await adminSavePlatformConfig({ announcements: updatedAnns });
+                              setPlatformConfig((prev: any) => ({ ...(prev || {}), announcements: updatedAnns }));
+                              showToast('Announcement published successfully');
+                              loadPlatformData();
+                            } catch (err: any) {
+                              showToast('Failed to publish announcement: ' + (err?.message || 'Permission denied'), 'error');
+                            }
                           },
                         });
                       }}
@@ -2418,10 +2448,15 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            const filtered = (platformConfig?.announcements || []).filter((a: any) => a.id !== ann.id);
-                            await adminSavePlatformConfig({ announcements: filtered });
-                            showToast('Announcement removed');
-                            loadPlatformData();
+                            try {
+                              const filtered = (platformConfig?.announcements || []).filter((a: any) => a.id !== ann.id);
+                              await adminSavePlatformConfig({ announcements: filtered });
+                              setPlatformConfig((prev: any) => ({ ...(prev || {}), announcements: filtered }));
+                              showToast('Announcement removed');
+                              loadPlatformData();
+                            } catch (err: any) {
+                              showToast('Failed to remove announcement: ' + (err?.message || 'Permission denied'), 'error');
+                            }
                           }}
                           className="text-rose-500 hover:text-rose-700 p-2 rounded-xl hover:bg-rose-50 transition"
                         >
@@ -2450,13 +2485,17 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         type="checkbox"
                         checked={platformConfig?.featureFlags?.maintenanceMode || false}
                         onChange={async (e) => {
-                          const updated = {
-                            ...(platformConfig?.featureFlags || {}),
-                            maintenanceMode: e.target.checked,
-                          };
-                          await adminSavePlatformConfig({ featureFlags: updated });
-                          showToast('Feature flags updated successfully');
-                          loadPlatformData();
+                          try {
+                            const updated = {
+                              ...(platformConfig?.featureFlags || {}),
+                              maintenanceMode: e.target.checked,
+                            };
+                            await adminSavePlatformConfig({ featureFlags: updated });
+                            setPlatformConfig((prev: any) => ({ ...(prev || {}), featureFlags: updated }));
+                            showToast('Feature flags updated successfully');
+                          } catch (err: any) {
+                            showToast('Failed to update flag: ' + (err?.message || 'Permission denied'), 'error');
+                          }
                         }}
                         className="w-5 h-5 accent-emerald-600 cursor-pointer"
                       />
@@ -2470,13 +2509,17 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         type="checkbox"
                         checked={platformConfig?.featureFlags?.allowNewRegistrations ?? true}
                         onChange={async (e) => {
-                          const updated = {
-                            ...(platformConfig?.featureFlags || {}),
-                            allowNewRegistrations: e.target.checked,
-                          };
-                          await adminSavePlatformConfig({ featureFlags: updated });
-                          showToast('Feature flags updated successfully');
-                          loadPlatformData();
+                          try {
+                            const updated = {
+                              ...(platformConfig?.featureFlags || {}),
+                              allowNewRegistrations: e.target.checked,
+                            };
+                            await adminSavePlatformConfig({ featureFlags: updated });
+                            setPlatformConfig((prev: any) => ({ ...(prev || {}), featureFlags: updated }));
+                            showToast('Feature flags updated successfully');
+                          } catch (err: any) {
+                            showToast('Failed to update flag: ' + (err?.message || 'Permission denied'), 'error');
+                          }
                         }}
                         className="w-5 h-5 accent-emerald-600 cursor-pointer"
                       />
@@ -2490,13 +2533,17 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         type="checkbox"
                         checked={platformConfig?.featureFlags?.aiAssistantEnabled ?? true}
                         onChange={async (e) => {
-                          const updated = {
-                            ...(platformConfig?.featureFlags || {}),
-                            aiAssistantEnabled: e.target.checked,
-                          };
-                          await adminSavePlatformConfig({ featureFlags: updated });
-                          showToast('Feature flags updated successfully');
-                          loadPlatformData();
+                          try {
+                            const updated = {
+                              ...(platformConfig?.featureFlags || {}),
+                              aiAssistantEnabled: e.target.checked,
+                            };
+                            await adminSavePlatformConfig({ featureFlags: updated });
+                            setPlatformConfig((prev: any) => ({ ...(prev || {}), featureFlags: updated }));
+                            showToast('Feature flags updated successfully');
+                          } catch (err: any) {
+                            showToast('Failed to update flag: ' + (err?.message || 'Permission denied'), 'error');
+                          }
                         }}
                         className="w-5 h-5 accent-emerald-600 cursor-pointer"
                       />
@@ -2538,10 +2585,14 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                               answer,
                               category: 'General',
                             };
-                            const updatedFaqs = [...(platformConfig?.faqs || []), newFaq];
-                            await adminSavePlatformConfig({ faqs: updatedFaqs });
-                            showToast('FAQ added successfully');
-                            loadPlatformData();
+                            try {
+                              const updatedFaqs = [...(platformConfig?.faqs || []), newFaq];
+                              await adminSavePlatformConfig({ faqs: updatedFaqs });
+                              setPlatformConfig((prev: any) => ({ ...(prev || {}), faqs: updatedFaqs }));
+                              showToast('FAQ added & synced live!');
+                            } catch (err: any) {
+                              showToast('Failed to save FAQ: ' + (err?.message || 'Permission denied'), 'error');
+                            }
                           },
                         });
                       }}
@@ -2560,10 +2611,14 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            const filtered = (platformConfig?.faqs || []).filter((f: any) => f.id !== faq.id);
-                            await adminSavePlatformConfig({ faqs: filtered });
-                            showToast('FAQ removed');
-                            loadPlatformData();
+                            try {
+                              const filtered = (platformConfig?.faqs || []).filter((f: any) => f.id !== faq.id);
+                              await adminSavePlatformConfig({ faqs: filtered });
+                              setPlatformConfig((prev: any) => ({ ...(prev || {}), faqs: filtered }));
+                              showToast('FAQ removed & synced live!');
+                            } catch (err: any) {
+                              showToast('Failed to remove FAQ: ' + (err?.message || 'Permission denied'), 'error');
+                            }
                           }}
                           className="text-rose-500 hover:text-rose-700 p-2 rounded-xl hover:bg-rose-50 transition"
                         >
@@ -2608,10 +2663,14 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                               mode: 'vendor',
                               active: true,
                             };
-                            const updatedBts = [...(platformConfig?.businessTypes || []), newBt];
-                            await adminSavePlatformConfig({ businessTypes: updatedBts });
-                            showToast('Business vertical added');
-                            loadPlatformData();
+                            try {
+                              const updatedBts = [...(platformConfig?.businessTypes || []), newBt];
+                              await adminSavePlatformConfig({ businessTypes: updatedBts });
+                              setPlatformConfig((prev: any) => ({ ...(prev || {}), businessTypes: updatedBts }));
+                              showToast('Business vertical added');
+                            } catch (err: any) {
+                              showToast('Failed to add vertical: ' + (err?.message || 'Permission denied'), 'error');
+                            }
                           },
                         });
                       }}
@@ -2646,10 +2705,14 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  const filtered = (platformConfig?.businessTypes || []).filter((b: any) => b.id !== bt.id);
-                                  await adminSavePlatformConfig({ businessTypes: filtered });
-                                  showToast('Vertical removed');
-                                  loadPlatformData();
+                                  try {
+                                    const filtered = (platformConfig?.businessTypes || []).filter((b: any) => b.id !== bt.id);
+                                    await adminSavePlatformConfig({ businessTypes: filtered });
+                                    setPlatformConfig((prev: any) => ({ ...(prev || {}), businessTypes: filtered }));
+                                    showToast('Vertical removed');
+                                  } catch (err: any) {
+                                    showToast('Failed to remove vertical: ' + (err?.message || 'Permission denied'), 'error');
+                                  }
                                 }}
                                 className="text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition"
                               >
@@ -2711,13 +2774,11 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                       <input
                         type="text"
                         value={platformConfig?.supportConfig?.whatsapp || ''}
-                        onChange={async (e) => {
-                          const updated = {
-                            ...(platformConfig?.supportConfig || {}),
-                            whatsapp: e.target.value,
-                          };
-                          await adminSavePlatformConfig({ supportConfig: updated });
-                          loadPlatformData();
+                        onChange={(e) => {
+                          setPlatformConfig((prev: any) => ({
+                            ...(prev || {}),
+                            supportConfig: { ...(prev?.supportConfig || {}), whatsapp: e.target.value },
+                          }));
                         }}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
                       />
@@ -2727,13 +2788,11 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                       <input
                         type="text"
                         value={platformConfig?.supportConfig?.email || ''}
-                        onChange={async (e) => {
-                          const updated = {
-                            ...(platformConfig?.supportConfig || {}),
-                            email: e.target.value,
-                          };
-                          await adminSavePlatformConfig({ supportConfig: updated });
-                          loadPlatformData();
+                        onChange={(e) => {
+                          setPlatformConfig((prev: any) => ({
+                            ...(prev || {}),
+                            supportConfig: { ...(prev?.supportConfig || {}), email: e.target.value },
+                          }));
                         }}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
                       />
@@ -2743,20 +2802,25 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                       <input
                         type="text"
                         value={platformConfig?.supportConfig?.helpCenterUrl || ''}
-                        onChange={async (e) => {
-                          const updated = {
-                            ...(platformConfig?.supportConfig || {}),
-                            helpCenterUrl: e.target.value,
-                          };
-                          await adminSavePlatformConfig({ supportConfig: updated });
-                          loadPlatformData();
+                        onChange={(e) => {
+                          setPlatformConfig((prev: any) => ({
+                            ...(prev || {}),
+                            supportConfig: { ...(prev?.supportConfig || {}), helpCenterUrl: e.target.value },
+                          }));
                         }}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                     <button
                       type="button"
-                      onClick={() => showToast('Support configuration saved successfully!')}
+                      onClick={async () => {
+                        try {
+                          await adminSavePlatformConfig({ supportConfig: platformConfig?.supportConfig || {} });
+                          showToast('Support settings saved & synced live!');
+                        } catch (err: any) {
+                          showToast('Failed to save support settings: ' + (err?.message || 'Permission denied'), 'error');
+                        }
+                      }}
                       className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer"
                     >
                       Save Support Settings
