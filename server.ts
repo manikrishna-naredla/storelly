@@ -1865,10 +1865,27 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
       canonicalProduct.salePrice < Number(canonicalProduct.price)
         ? canonicalProduct.salePrice
         : undefined;
-    const orderAmount = Number(canonicalSalePrice ?? canonicalProduct.price ?? 0);
-    if (orderAmount <= 0) {
+    const orderAmountInr = Number(canonicalSalePrice ?? canonicalProduct.price ?? 0);
+    if (orderAmountInr <= 0) {
       return res.status(400).json({ success: false, error: "Product is free. Use free checkout flow." });
     }
+
+    const FX_INR_PER_UNIT: Record<string, number> = {
+      INR: 1,
+      USD: 84,
+      SGD: 63,
+      AED: 22.9,
+      GBP: 106,
+      EUR: 91,
+      AUD: 55,
+      CAD: 61,
+    };
+    const requestedCurrency = String(currency || "INR").trim().toUpperCase();
+    const safeCurrency = FX_INR_PER_UNIT[requestedCurrency] ? requestedCurrency : "INR";
+    const convertedOrderAmount =
+      safeCurrency === "INR"
+        ? Math.round(orderAmountInr)
+        : Math.max(1, Math.round(orderAmountInr / FX_INR_PER_UNIT[safeCurrency]));
 
     const creds = await resolveRazorpayCredentials(businessId);
     if (!creds || !creds.client) {
@@ -1879,15 +1896,16 @@ app.post("/api/digital/create-order", paymentLimiter, async (req, res) => {
     }
 
     const rzpOrder = await creds.client.orders.create({
-      amount: Math.round(orderAmount * 100),
-      currency: currency || "INR",
+      amount: Math.round(convertedOrderAmount * 100),
+      currency: safeCurrency,
       receipt: `digi_${Date.now()}`,
       notes: {
         itemId: itemId || "",
         businessId: businessId || "",
         customerName: (customerName || "").slice(0, 60),
         localOrderId: orderId ? String(orderId) : "",
-        type: "digital_product"
+        type: "digital_product",
+        baseAmountInr: String(orderAmountInr),
       },
     });
 
@@ -2656,7 +2674,51 @@ async function resolveAuthoritativePricingPlan(planId: string): Promise<{ id: st
   return null;
 }
 
-// 3b-1. Create Platform Subscription Upgrade Razorpay Order (authoritative credentials & pricing)
+// 3b-1. Create Platform Subscription Upgrade Razorpay Order (authoritative credentials & multi-currency pricing)
+const DEFAULT_SERVER_MULTI_CURRENCY_PRICING: Record<string, { monthlyPrice: number; yearlyPrice: number }> = {
+  INR: { monthlyPrice: 99, yearlyPrice: 999 },
+  USD: { monthlyPrice: 5, yearlyPrice: 49 },
+  SGD: { monthlyPrice: 7, yearlyPrice: 65 },
+  AED: { monthlyPrice: 19, yearlyPrice: 179 },
+  GBP: { monthlyPrice: 4, yearlyPrice: 39 },
+  EUR: { monthlyPrice: 5, yearlyPrice: 45 },
+  AUD: { monthlyPrice: 8, yearlyPrice: 75 },
+  CAD: { monthlyPrice: 7, yearlyPrice: 65 },
+};
+
+async function resolveAuthoritativeMultiCurrencyPrice(
+  currency: string,
+  billingInterval: "monthly" | "yearly",
+): Promise<number | null> {
+  const code = String(currency || "INR").trim().toUpperCase();
+  if (!DEFAULT_SERVER_MULTI_CURRENCY_PRICING[code]) return null;
+
+  let entry = DEFAULT_SERVER_MULTI_CURRENCY_PRICING[code];
+  try {
+    const dbRef = adminDb || serverDb;
+    if (adminDb) {
+      const snap = await adminDb.collection("platform_pricing_plans").doc("pro_multi_currency").get();
+      if (snap.exists) {
+        const data: any = snap.data() || {};
+        const docPrices = data.prices || data.currencies || data;
+        const candidate = docPrices?.[code];
+        if (candidate && typeof Number(candidate.monthlyPrice) === "number" && Number(candidate.monthlyPrice) > 0) {
+          entry = {
+            monthlyPrice: Number(candidate.monthlyPrice),
+            yearlyPrice: Number(candidate.yearlyPrice) > 0 ? Number(candidate.yearlyPrice) : entry.yearlyPrice,
+          };
+        }
+      }
+    } else if (dbRef) {
+      // client SDK fallback not needed when adminDb is configured; safely falls back to defaults
+    }
+  } catch (err) {
+    console.warn("[MultiCurrency] Falling back to defaults:", err);
+  }
+
+  return billingInterval === "yearly" ? entry.yearlyPrice : entry.monthlyPrice;
+}
+
 app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
   try {
     const { planId, billingInterval = "monthly", currency = "INR", businessId, customerName } = req.body || {};
@@ -2669,12 +2731,29 @@ app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
       return res.status(404).json({ error: "Selected subscription plan was not found." });
     }
 
-    const authoritativeAmount = billingInterval === "yearly" && plan.yearlyPrice && plan.yearlyPrice > 0
+    const interval: "monthly" | "yearly" = billingInterval === "yearly" ? "yearly" : "monthly";
+    const requestedCurrency = String(currency || "INR").trim().toUpperCase();
+    const safeCurrency = DEFAULT_SERVER_MULTI_CURRENCY_PRICING[requestedCurrency] ? requestedCurrency : "INR";
+
+    const basePlanAmount = interval === "yearly" && plan.yearlyPrice && plan.yearlyPrice > 0
       ? Number(plan.yearlyPrice)
       : Number(plan.monthlyPrice);
 
-    if (!authoritativeAmount || authoritativeAmount <= 0) {
+    if (!basePlanAmount || basePlanAmount <= 0) {
       return res.status(400).json({ error: "Selected plan does not require a paid checkout." });
+    }
+
+    // Authoritative price override from platform_pricing_plans/pro_multi_currency for Pro plan or non-INR checkout
+    const isProPlan =
+      String(plan.id || "").toLowerCase().includes("pro") ||
+      String(plan.name || "").toLowerCase().includes("pro");
+
+    let authoritativeAmount = basePlanAmount;
+    if (isProPlan || safeCurrency !== "INR") {
+      const configuredAmount = await resolveAuthoritativeMultiCurrencyPrice(safeCurrency, interval);
+      if (configuredAmount && configuredAmount > 0) {
+        authoritativeAmount = configuredAmount;
+      }
     }
 
     const plat = await resolvePlatformRazorpayConfig();
@@ -2694,13 +2773,14 @@ app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
 
     const order = await instance.orders.create({
       amount: Math.round(authoritativeAmount * 100),
-      currency: currency || plat.currency || "INR",
+      currency: safeCurrency,
       receipt: `sub_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
       notes: {
         type: "subscription",
         planId: plan.id,
         planName: plan.name,
-        billingInterval: billingInterval === "yearly" ? "yearly" : "monthly",
+        billingInterval: interval,
+        currency: safeCurrency,
         businessId: String(businessId || "unknown"),
         customerName: String(customerName || "Merchant"),
       },
@@ -2710,6 +2790,7 @@ app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
       ...order,
       keyId: plat.keyId,
       planAmount: authoritativeAmount,
+      currency: safeCurrency,
     });
   } catch (err: any) {
     const desc = err?.error?.description || err?.message || "Failed to create subscription order.";
@@ -5205,7 +5286,7 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
           slug = decodeURIComponent(parts[0]).replace(/^@/, "");
         } else if (
           parts.length === 1 &&
-          !["login", "signup", "register", "admin", "dashboard", "settings", "onboarding", "privacy", "terms", "collection", "collections"].includes(prefix)
+          !["login", "signup", "register", "admin", "master-admin", "dashboard", "settings", "onboarding", "privacy", "terms", "refund-policy", "contact", "collection", "collections"].includes(prefix)
         ) {
           slug = decodeURIComponent(parts[0]).replace(/^@/, "");
         }

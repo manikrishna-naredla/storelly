@@ -5,6 +5,8 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { getBusinessLogo } from '../../utils/branding';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
+import { CurrencySwitcherPill } from '../common/CurrencySwitcherPill';
+import { formatPrice, usePreferredCurrency } from '../../utils/currencyHelper';
 import {
   getCatalogItems,
   getCategories,
@@ -127,6 +129,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   onBackToDashboard,
   onOpenDigitalCard,
 }) => {
+  const [selectedCurrency, setSelectedCurrency] = usePreferredCurrency();
+  const displayPriceValue = (amountInInr: number) => formatPrice(amountInInr, selectedCurrency);
+
   useEffect(() => {
     const storeTitle = business.seoMetaTitle || `${business.name} - Official Digital Store`;
     const storeDesc = business.seoMetaDescription || business.tagline || business.description || 'Explore catalog, instant WhatsApp checkout & direct bookings.';
@@ -793,8 +798,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
           )}
 
-          {/* Floating Share & Action Button on Banner */}
+          {/* Floating Currency Switcher & Share Button on Banner */}
           <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-20 flex items-center gap-2">
+            <CurrencySwitcherPill
+              value={selectedCurrency}
+              onChange={setSelectedCurrency}
+              variant="overlay"
+              align="right"
+            />
             <button
               type="button"
               onClick={handleShareStore}
@@ -1170,7 +1181,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                               <span>{opt.name}</span>
                               {pricingMode === 'weights' && typeof opt.price === 'number' && (
                                 <span className={`ml-1 text-[10px] ${isPicked ? 'text-emerald-300' : 'text-slate-400'}`}>
-                                  {business.currencySymbol}{opt.price}
+                                  {displayPriceValue(opt.price)}
                                 </span>
                               )}
                             </button>
@@ -1183,7 +1194,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   <div className="pt-3 border-t border-slate-50 flex items-center justify-between gap-3">
                     <div className="space-y-0.5 min-w-0">
                       <div className="text-base sm:text-xl font-black text-slate-900 font-heading leading-none">
-                        {business.currencySymbol}{displayPrice}
+                        {displayPriceValue(displayPrice)}
                         {item.unit && pricingMode !== 'weights' && (
                           <span className="text-[10px] font-bold text-slate-400 ml-1">
                             /{item.unit}
@@ -1192,7 +1203,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       </div>
                       {hasDiscount && originalPrice && (
                         <div className="text-[11px] text-slate-400 font-bold line-through">
-                          {business.currencySymbol}{originalPrice}
+                          {displayPriceValue(originalPrice)}
                         </div>
                       )}
                     </div>
@@ -2260,7 +2271,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <div className="text-left">
                 <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest">Review Cart</span>
                 <div className="text-lg font-black text-white font-heading leading-none">
-                  {business.currencySymbol}{subtotal}
+                  {displayPriceValue(subtotal)}
                 </div>
               </div>
             </div>
@@ -2515,7 +2526,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         {variantLabel ? `${variantLabel} • ` : ''}Qty {holdQty}
                       </p>
                       <p className="text-sm font-black text-emerald-700 mt-0.5">
-                        {business.currencySymbol}{holdTotal}
+                        {displayPriceValue(holdTotal)}
                       </p>
                     </div>
                   </div>

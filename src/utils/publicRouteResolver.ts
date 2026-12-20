@@ -107,6 +107,11 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'form',
   'menu',
   'widget.js',
+  'privacy',
+  'terms',
+  'refund-policy',
+  'contact',
+  'master-admin',
 ]);
 
 /**

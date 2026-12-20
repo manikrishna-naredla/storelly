@@ -141,6 +141,29 @@ const MasterAdminDashboard = lazyWithRetry(() => import('./components/admin/Mast
 const MasterAdminLogin = lazyWithRetry(() => import('./components/admin/MasterAdminLogin').then(m => ({ default: m.MasterAdminLogin })));
 const OnboardingWizard = lazyWithRetry(() => import('./components/auth/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
 const AffiliateManager = lazyWithRetry(() => import('./components/dashboard/AffiliateManager').then(m => ({ default: m.AffiliateManager })));
+const LegalPagesView = lazyWithRetry(() => import('./components/legal/LegalPagesView').then(m => ({ default: m.LegalPagesView })));
+import type { LegalPageSlug } from './components/legal/LegalPagesView';
+
+function resolveLegalPageFromPath(pathname?: string | null): LegalPageSlug | null {
+  const clean = String(pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
+  if (clean === '/privacy') return 'privacy';
+  if (clean === '/terms') return 'terms';
+  if (clean === '/refund-policy') return 'refund-policy';
+  if (clean === '/contact') return 'contact';
+  return null;
+}
+
+function isMasterAdminUrl(pathname?: string | null, search?: string | null): boolean {
+  const p = String(pathname || '').toLowerCase();
+  const s = String(search || '').toLowerCase();
+  return (
+    p === '/admin' ||
+    p.startsWith('/admin/') ||
+    p === '/master-admin' ||
+    p.startsWith('/master-admin/') ||
+    s.includes('admin=true')
+  );
+}
 
 /**
  * Mobile-optimized tab loading placeholder
@@ -690,76 +713,91 @@ function MainContent() {
       applyPlatformSeo(platformSeoConfig);
     }
   }, [publicBusiness, platformSeoConfig, publicStoreSlug, publicCustomDomainHost]);
+  const [legalPage, setLegalPage] = useState<LegalPageSlug | null>(() => {
+    if (typeof window !== 'undefined') {
+      return resolveLegalPageFromPath(window.location.pathname);
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setLegalPage(resolveLegalPageFromPath(window.location.pathname));
+      if (isMasterAdminUrl(window.location.pathname, window.location.search)) {
+        setIsMasterAdminMode(true);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const [isMasterAdminMode, setIsMasterAdminMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      const path = window.location.pathname.toLowerCase();
-      const search = window.location.search.toLowerCase();
-      return path === '/admin' || path.startsWith('/admin/') || search.includes('admin=true');
+      return isMasterAdminUrl(window.location.pathname, window.location.search);
     }
     return false;
   });
+  const [adminAuthStatus, setAdminAuthStatus] = useState<'checking' | 'authorized' | 'unauthorized'>('checking');
 
-  // Auto-enter Master Admin mode ONLY when URL explicitly targets /admin or ?admin=true;
-  // otherwise keep admins in the Storelly Store Dashboard where they can switch stores or click "Master Admin".
+  // Strict admin verification: NEVER grant access until Firebase Auth finishes loading
+  // and the signed-in user's UID/email/claims/Firestore admin record is explicitly verified.
   useEffect(() => {
     let isMounted = true;
     async function verifyAdminAuth() {
-      const path = typeof window !== 'undefined' ? window.location.pathname : '';
-      const search = typeof window !== 'undefined' ? window.location.search : '';
-      const wantsAdminRoute =
-        path === '/admin' || path.startsWith('/admin/') || search.includes('admin=true');
+      if (authLoading) {
+        if (isMounted) setAdminAuthStatus('checking');
+        return;
+      }
 
       if (!currentUser || !currentUser.email) {
-        if (isMounted) setIsMasterAdminMode(wantsAdminRoute);
+        if (isMounted) setAdminAuthStatus('unauthorized');
         return;
       }
 
-      if (!wantsAdminRoute) {
-        return;
-      }
+      if (isMounted) setAdminAuthStatus('checking');
 
-      // 1. Check whitelisted super admin email
+      // 1. Whitelisted super admin email
       if (isUserAuthorizedAdmin(currentUser.email)) {
-        if (isMounted) setIsMasterAdminMode(true);
+        if (isMounted) setAdminAuthStatus('authorized');
         return;
       }
 
       try {
-        // 2. Check Firebase Auth custom claims
+        // 2. Firebase Auth custom claims
         const tokenResult = await currentUser.getIdTokenResult();
-        if (tokenResult.claims.admin || tokenResult.claims.masterAdmin) {
-          if (isMounted) setIsMasterAdminMode(true);
+        if (tokenResult.claims.admin === true || tokenResult.claims.masterAdmin === true) {
+          if (isMounted) setAdminAuthStatus('authorized');
           return;
         }
 
-        // 3. Check dedicated 'admins' document in Firestore
+        // 3. Dedicated 'admins' document in Firestore by UID
         const adminDocRef = doc(db, 'admins', currentUser.uid);
         const adminSnap = await getDoc(adminDocRef);
         if (adminSnap.exists() && adminSnap.data()?.isActive !== false) {
-          if (isMounted) setIsMasterAdminMode(true);
+          if (isMounted) setAdminAuthStatus('authorized');
           return;
         }
 
-        if (currentUser.email) {
-          const emailDocRef = doc(db, 'admins', currentUser.email.toLowerCase());
-          const emailSnap = await getDoc(emailDocRef);
-          if (emailSnap.exists() && emailSnap.data()?.isActive !== false) {
-            if (isMounted) setIsMasterAdminMode(true);
-            return;
-          }
+        // 4. Dedicated 'admins' document in Firestore by email
+        const emailDocRef = doc(db, 'admins', currentUser.email.toLowerCase());
+        const emailSnap = await getDoc(emailDocRef);
+        if (emailSnap.exists() && emailSnap.data()?.isActive !== false) {
+          if (isMounted) setAdminAuthStatus('authorized');
+          return;
         }
       } catch (err) {
         console.warn('Error verifying admin authorization:', err);
       }
 
-      if (isMounted) setIsMasterAdminMode(false);
+      if (isMounted) setAdminAuthStatus('unauthorized');
     }
 
     verifyAdminAuth();
     return () => {
       isMounted = false;
     };
-  }, [currentUser]);
+  }, [authLoading, currentUser]);
 
   // Initialize Firestore connection test on mount (deferred slightly so critical boot queries run first) & listen for quota events
   useEffect(() => {
@@ -1170,26 +1208,59 @@ function MainContent() {
   };
 
   // ==========================================
-  // ROUTE 0: MASTER ADMIN CONTROL CENTER MODE
+  // ROUTE -1: RAZORPAY-COMPLIANT LEGAL & CONTACT PAGES
+  // ==========================================
+  if (legalPage) {
+    return (
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <LegalPagesView
+          page={legalPage}
+          onNavigate={(slug) => {
+            if (slug === 'home') {
+              if (typeof window !== 'undefined') window.history.pushState({}, '', '/');
+              setLegalPage(null);
+            } else {
+              if (typeof window !== 'undefined') window.history.pushState({}, '', `/${slug}`);
+              setLegalPage(slug);
+            }
+          }}
+        />
+      </Suspense>
+    );
+  }
+
+  // ==========================================
+  // ROUTE 0: MASTER ADMIN CONTROL CENTER MODE (STRICT AUTH GUARD)
   // ==========================================
   if (isMasterAdminMode) {
-    if (currentUser && isUserAuthorizedAdmin(currentUser.email)) {
+    const clearAdminUrl = () => {
+      if (typeof window !== 'undefined') {
+        const p = window.location.pathname.toLowerCase();
+        if (p.startsWith('/admin') || p.startsWith('/master-admin') || window.location.search.toLowerCase().includes('admin=true')) {
+          window.history.replaceState({}, '', '/');
+        }
+      }
+    };
+
+    // Never flash or mount MasterAdminDashboard while Firebase Auth or admin role check is pending
+    if (authLoading || adminAuthStatus === 'checking') {
+      return <AdminPageSkeleton />;
+    }
+
+    if (currentUser && currentUser.email && adminAuthStatus === 'authorized') {
       return (
         <Suspense fallback={<AdminPageSkeleton />}>
           <MasterAdminDashboard
-            adminEmail={currentUser.email!}
+            adminEmail={currentUser.email}
             onLogout={async () => {
               await logout();
+              setAdminAuthStatus('unauthorized');
               setIsMasterAdminMode(false);
-              if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-                window.history.replaceState({}, '', '/');
-              }
+              clearAdminUrl();
             }}
             onBackToApp={() => {
               setIsMasterAdminMode(false);
-              if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-                window.history.replaceState({}, '', '/');
-              }
+              clearAdminUrl();
             }}
             onOpenStoreDashboard={async (targetBiz) => {
               setBusinesses((prev) =>
@@ -1198,23 +1269,23 @@ function MainContent() {
               selectBusiness(targetBiz);
               setActiveTab('overview');
               setIsMasterAdminMode(false);
-              if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-                window.history.replaceState({}, '', '/');
-              }
+              clearAdminUrl();
             }}
           />
         </Suspense>
       );
     }
+
     return (
       <Suspense fallback={<AdminPageSkeleton />}>
         <MasterAdminLogin
-          onLoginSuccess={() => setIsMasterAdminMode(true)}
+          onLoginSuccess={() => {
+            setAdminAuthStatus('authorized');
+            setIsMasterAdminMode(true);
+          }}
           onBackToApp={() => {
             setIsMasterAdminMode(false);
-            if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-              window.history.replaceState({}, '', '/');
-            }
+            clearAdminUrl();
           }}
         />
       </Suspense>

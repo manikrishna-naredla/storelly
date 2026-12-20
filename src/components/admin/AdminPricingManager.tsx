@@ -44,6 +44,16 @@ import {
   DEFAULT_RAZORPAY_CONFIG,
 } from '../../services/razorpayService';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
+import {
+  DEFAULT_MULTI_CURRENCY_PRICING,
+  MULTI_CURRENCY_CHANGED_EVENT,
+  MultiCurrencyPricingMap,
+  SUPPORTED_CURRENCIES,
+  SupportedCurrencyCode,
+  estimateNetInrPayout,
+  fetchMultiCurrencyPricing,
+  saveMultiCurrencyPricing,
+} from '../../utils/currencyHelper';
 
 interface AdminPricingManagerProps {
   onNotify?: (message: string, type?: 'success' | 'info' | 'error') => void;
@@ -54,7 +64,11 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
   const [cms, setCms] = useState<PlatformPricingCMS>(DEFAULT_PRICING_CMS);
   const [razorpayConfig, setRazorpayConfig] = useState<PlatformRazorpayConfig>(DEFAULT_RAZORPAY_CONFIG);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [subTab, setSubTab] = useState<'tiers' | 'cms' | 'razorpay'>('tiers');
+  const [subTab, setSubTab] = useState<'tiers' | 'multi_currency' | 'cms' | 'razorpay'>('tiers');
+  const [multiCurrencyForm, setMultiCurrencyForm] = useState<MultiCurrencyPricingMap>(
+    DEFAULT_MULTI_CURRENCY_PRICING,
+  );
+  const [isSavingMultiCurrency, setIsSavingMultiCurrency] = useState(false);
 
   // Plan Edit/Create Modal State
   const [isPlanModalOpen, setIsPlanModalOpen] = useState<boolean>(false);
@@ -104,15 +118,17 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [fetchedPlans, fetchedCms, fetchedRzp] = await Promise.all([
+      const [fetchedPlans, fetchedCms, fetchedRzp, fetchedMulti] = await Promise.all([
         adminGetPricingPlans(),
         adminGetPricingCMS(),
         getAdminRazorpayConfig(),
+        fetchMultiCurrencyPricing(),
       ]);
       setPlans(fetchedPlans);
       setCms(fetchedCms);
       setCmsForm(fetchedCms);
       setRazorpayConfig({ ...fetchedRzp, keySecret: '', webhookSecret: '' });
+      setMultiCurrencyForm(fetchedMulti);
     } catch (err) {
       console.error('Failed to load pricing and gateway config:', err);
     } finally {
@@ -127,11 +143,13 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
     window.addEventListener('storelly_pricing_changed', handlePricingChange);
     window.addEventListener('storelly_pricing_cms_changed', handlePricingChange);
     window.addEventListener('storelly_razorpay_config_changed', handlePricingChange);
+    window.addEventListener(MULTI_CURRENCY_CHANGED_EVENT, handlePricingChange);
 
     return () => {
       window.removeEventListener('storelly_pricing_changed', handlePricingChange);
       window.removeEventListener('storelly_pricing_cms_changed', handlePricingChange);
       window.removeEventListener('storelly_razorpay_config_changed', handlePricingChange);
+      window.removeEventListener(MULTI_CURRENCY_CHANGED_EVENT, handlePricingChange);
     };
   }, []);
 
@@ -336,6 +354,37 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
     }
   };
 
+  // Save Multi-Currency Subscription Pricing
+  const handleSaveMultiCurrency = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingMultiCurrency(true);
+    try {
+      const saved = await saveMultiCurrencyPricing(multiCurrencyForm);
+      setMultiCurrencyForm(saved);
+      notify('Country & Currency pricing saved to platform_pricing_plans/pro_multi_currency!');
+    } catch (err: any) {
+      console.error('Failed to save multi-currency pricing:', err);
+      notify(`Error saving currency pricing: ${err?.message || 'Permission denied'}`, 'error');
+    } finally {
+      setIsSavingMultiCurrency(false);
+    }
+  };
+
+  const handleUpdateCurrencyField = (
+    code: SupportedCurrencyCode,
+    field: 'monthlyPrice' | 'yearlyPrice',
+    value: string,
+  ) => {
+    const parsed = Number(value);
+    setMultiCurrencyForm((prev) => ({
+      ...prev,
+      [code]: {
+        ...prev[code],
+        [field]: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+      },
+    }));
+  };
+
   // Save Razorpay Gateway Config
   const handleSaveRazorpayConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -485,8 +534,21 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
 
         <button
           type="button"
+          onClick={() => setSubTab('multi_currency')}
+          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+            subTab === 'multi_currency'
+              ? 'bg-[#14532D] text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          Country &amp; Currency Pricing
+        </button>
+
+        <button
+          type="button"
           onClick={() => setSubTab('razorpay')}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
             subTab === 'razorpay'
               ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
@@ -502,7 +564,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
         <button
           type="button"
           onClick={() => setSubTab('cms')}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
             subTab === 'cms'
               ? 'bg-slate-900 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
@@ -712,6 +774,159 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
             })}
           </div>
         </div>
+      )}
+
+      {/* SUB-TAB 1B: COUNTRY & CURRENCY PRICING CONTROL */}
+      {subTab === 'multi_currency' && (
+        <form
+          onSubmit={handleSaveMultiCurrency}
+          className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <Globe className="w-5 h-5 text-[#14532D]" />
+                <h4 className="font-extrabold text-base text-slate-900">
+                  Country &amp; Currency Pricing Control (Pro Plan)
+                </h4>
+              </div>
+              <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+                Set exact monthly and yearly subscription charges for each region. Saved to{' '}
+                <code className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">
+                  platform_pricing_plans/pro_multi_currency
+                </code>{' '}
+                and enforced authoritatively on the server during Razorpay checkout.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMultiCurrencyForm(DEFAULT_MULTI_CURRENCY_PRICING)}
+              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+            </button>
+          </div>
+
+          <div className="overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[680px] text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 pr-4">Country / Region</th>
+                  <th className="py-2.5 px-3">Monthly Price</th>
+                  <th className="py-2.5 px-3">Est. Net INR / Mo</th>
+                  <th className="py-2.5 px-3">Yearly Price</th>
+                  <th className="py-2.5 pl-3">Est. Net INR / Yr</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {SUPPORTED_CURRENCIES.map((cur) => {
+                  const row = multiCurrencyForm[cur.code] || DEFAULT_MULTI_CURRENCY_PRICING[cur.code];
+                  const monthlyNet = estimateNetInrPayout(row.monthlyPrice, cur.code);
+                  const yearlyNet = estimateNetInrPayout(row.yearlyPrice, cur.code);
+
+                  return (
+                    <tr key={cur.code} className="hover:bg-slate-50/70 transition">
+                      <td className="py-3 pr-4">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-lg leading-none" aria-hidden="true">
+                            {cur.flag}
+                          </span>
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {cur.regionLabel}{' '}
+                              <span className="font-mono text-[11px] text-slate-500">
+                                ({cur.code})
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              {cur.isInternational
+                                ? 'Razorpay Intl fee + 18% GST (3.54%)'
+                                : 'Razorpay Domestic fee + 18% GST (2.36%)'}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3">
+                        <div className="relative w-32">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                            {cur.symbol.trim()}
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={row.monthlyPrice}
+                            onChange={(e) =>
+                              handleUpdateCurrencyField(cur.code, 'monthlyPrice', e.target.value)
+                            }
+                            aria-label={`${cur.code} monthly price`}
+                            className="w-full pl-9 pr-2.5 py-2 text-xs font-bold rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                          />
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3">
+                        <div className="font-extrabold text-[#14532D] tabular-nums">
+                          ₹{monthlyNet.netInr.toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[10px] text-slate-400 tabular-nums">
+                          Gross ₹{monthlyNet.grossInr.toLocaleString('en-IN')} − {monthlyNet.feeRatePercent}%
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3">
+                        <div className="relative w-32">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                            {cur.symbol.trim()}
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={row.yearlyPrice}
+                            onChange={(e) =>
+                              handleUpdateCurrencyField(cur.code, 'yearlyPrice', e.target.value)
+                            }
+                            aria-label={`${cur.code} yearly price`}
+                            className="w-full pl-9 pr-2.5 py-2 text-xs font-bold rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                          />
+                        </div>
+                      </td>
+
+                      <td className="py-3 pl-3">
+                        <div className="font-extrabold text-[#14532D] tabular-nums">
+                          ₹{yearlyNet.netInr.toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[10px] text-slate-400 tabular-nums">
+                          Gross ₹{yearlyNet.grossInr.toLocaleString('en-IN')} − {yearlyNet.feeRatePercent}%
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+            <p className="text-[11px] text-slate-500">
+              Note: Net INR estimates use indicative FX rates and Razorpay fees (2.36% domestic INR, 3.54% international including 18% GST).
+            </p>
+            <button
+              type="submit"
+              disabled={isSavingMultiCurrency}
+              className="px-6 py-2.5 bg-[#14532D] hover:bg-[#166534] text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+            >
+              {isSavingMultiCurrency ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Check className="w-3.5 h-3.5" />
+              )}
+              Save Multi-Currency Pricing
+            </button>
+          </div>
+        </form>
       )}
 
       {/* SUB-TAB 2: RAZORPAY GATEWAY */}

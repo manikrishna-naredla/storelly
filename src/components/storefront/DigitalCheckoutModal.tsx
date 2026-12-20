@@ -26,6 +26,7 @@ import { SafeImage } from '../common/SafeImage';
 import { createOrder } from '../../services/firebaseService';
 import { sanitizePhoneNumberInput, getWhatsAppCleanNumber } from '../../utils/phoneHelper';
 import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
+import { formatPrice, usePreferredCurrency } from '../../utils/currencyHelper';
 
 interface DigitalCheckoutModalProps {
   item: CatalogItem | null;
@@ -59,6 +60,7 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
   const [customerEmail, setCustomerEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedCurrency] = usePreferredCurrency();
 
   // Success state
   const [purchasedOrder, setPurchasedOrder] = useState<Order | null>(null);
@@ -129,7 +131,7 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
       ? item.salePrice
       : (item.price ?? 0);
   const isFree = item.isFree === true || price === 0;
-  const currencySymbol = business.currencySymbol || '₹';
+  const formattedPriceLabel = formatPrice(price, selectedCurrency);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -282,7 +284,7 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
         body: JSON.stringify({
           itemId: item.id,
           businessId: business.id,
-          amount: price,
+          currency: selectedCurrency,
           customerName: customerName.trim(),
           customerPhone: cleanPhone,
           customerEmail: customerEmail.trim() || undefined,
@@ -472,10 +474,7 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
                 {isFree ? (
                   <span className="text-emerald-700 font-extrabold">FREE DOWNLOAD</span>
                 ) : (
-                  <span>
-                    {currencySymbol}
-                    {price}
-                  </span>
+                  <span>{formattedPriceLabel}</span>
                 )}
               </div>
             </div>
@@ -650,7 +649,7 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
                 </div>
               </div>
 
-              {!isFree && (
+              {!isFree && selectedCurrency === 'INR' && (
                 <div className="p-3 rounded-2xl bg-[#F6FAF7] border border-[#E2ECE5]">
                   <UpiPaymentsStrip compact centered label="Direct 0% Fee UPI & Cards" />
                 </div>
@@ -679,10 +678,7 @@ export const DigitalCheckoutModal: React.FC<DigitalCheckoutModalProps> = ({
                   ) : (
                     <>
                       <Lock className="w-4 h-4" />
-                      <span>
-                        Pay Now {currencySymbol}
-                        {price}
-                      </span>
+                      <span>Pay Now {formattedPriceLabel}</span>
                     </>
                   )}
                 </button>

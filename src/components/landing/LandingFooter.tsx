@@ -152,10 +152,10 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 4: Support */}
+          {/* Col 4: Support & Legal */}
           <div className="space-y-3">
             <h4 className="text-white font-extrabold uppercase text-xs tracking-wider">
-              Support
+              Support &amp; Legal
             </h4>
             <ul className="space-y-2.5 text-sm text-emerald-100/90">
               <li>
@@ -164,16 +164,23 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
                 </a>
               </li>
               <li>
-                <a href="#contact" className="hover:text-white transition-colors">
-                  Contact Team
+                <a href="/contact" className="hover:text-white transition-colors">
+                  Contact Us
                 </a>
               </li>
               <li>
-                <a
-                  href="mailto:support@pagebee.in"
-                  className="hover:text-white transition-colors"
-                >
-                  support@pagebee.in
+                <a href="/privacy" className="hover:text-white transition-colors">
+                  Privacy Policy
+                </a>
+              </li>
+              <li>
+                <a href="/terms" className="hover:text-white transition-colors">
+                  Terms &amp; Conditions
+                </a>
+              </li>
+              <li>
+                <a href="/refund-policy" className="hover:text-white transition-colors">
+                  Refund &amp; Cancellation
                 </a>
               </li>
             </ul>
@@ -182,9 +189,25 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
 
         {/* Copyright Bar */}
         <div className="pt-8 border-t border-[#184D2C] flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-emerald-100/90">
-          <p>
-            © {new Date().getFullYear()} {appName}. Built for Indian Local Businesses &amp; Creators.
-          </p>
+          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-5 text-center sm:text-left">
+            <p>
+              © {new Date().getFullYear()} {appName}. Built for Indian Local Businesses &amp; Creators.
+            </p>
+            <div className="flex items-center gap-4 flex-wrap justify-center">
+              <a href="/privacy" className="hover:text-white transition-colors">
+                Privacy
+              </a>
+              <a href="/terms" className="hover:text-white transition-colors">
+                Terms
+              </a>
+              <a href="/refund-policy" className="hover:text-white transition-colors">
+                Refund Policy
+              </a>
+              <a href="/contact" className="hover:text-white transition-colors">
+                Contact
+              </a>
+            </div>
+          </div>
           <div className="flex items-center gap-5 flex-wrap justify-center">
             <a
               href="mailto:support@pagebee.in"

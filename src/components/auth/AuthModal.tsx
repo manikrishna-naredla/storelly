@@ -9,6 +9,8 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getAppLogo } from '../../utils/branding';
@@ -61,10 +63,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [isOpen, initialMode, activeIntent, allowNewRegistrations]);
 
-  const resolvedIntentMeta = getIntentMetadata(activeIntent || getPendingIntent());
+  const rawIntentValue = (activeIntent || getPendingIntent() || '').trim().toLowerCase().replace(/-/g, '_');
+  const resolvedIntentMeta = getIntentMetadata(rawIntentValue);
+  const creatorIntents = new Set([
+    'bio',
+    'affiliate',
+    'digital_products',
+    'reels',
+    'reel_finder',
+    'portfolio',
+    'consultations',
+    'bookings',
+  ]);
+  const vendorIntents = new Set([
+    'storefront',
+    'offers',
+    'stamp_card',
+    'counter_hub',
+    'passes',
+    'membership_passes',
+    'rate_card',
+  ]);
+  const signInHeading = creatorIntents.has(rawIntentValue) || (resolvedIntentMeta && creatorIntents.has(resolvedIntentMeta.intent))
+    ? 'Creator Sign In'
+    : vendorIntents.has(rawIntentValue) || (resolvedIntentMeta && vendorIntents.has(resolvedIntentMeta.intent))
+    ? 'Store & Business Sign In'
+    : 'Sign In to PageBee';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -166,14 +194,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 font-heading">
             {mode === 'login'
-              ? 'Vendor Sign In'
+              ? signInHeading
               : mode === 'signup'
-              ? 'Create PageBee.in Account'
+              ? 'Create PageBee Account'
               : 'Reset Password'}
           </h2>
           <p className="text-xs text-slate-500 mt-1">
             {mode === 'login'
-              ? 'Sign in to access your business dashboard, catalog, and orders.'
+              ? 'Sign in to access your dashboard, tools, and customer records.'
               : mode === 'signup'
               ? 'Start managing your digital store, instant WhatsApp checkout & bookings.'
               : 'Enter your email to receive a password reset link.'}
@@ -184,14 +212,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <span>
                 Selected tool: <span className="font-bold">{resolvedIntentMeta.label}</span> — activates automatically after sign in.
               </span>
-            </div>
-          )}
-          {mode === 'login' && allowNewRegistrations && (
-            <div className="mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 flex items-start gap-2">
-              <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold">Master Admin Note:</span> If you are logging in with <span className="font-mono font-bold">localride369@gmail.com</span> for the first time, click <span onClick={() => setMode('signup')} className="underline font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer">Sign up free</span> to create your password, or use <span className="font-bold">Continue with Google</span>!
-              </div>
             </div>
           )}
         </div>
@@ -332,13 +352,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  className="w-full pl-9 pr-10 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
           )}

@@ -6,6 +6,7 @@ import {
   PlatformPaymentTransaction,
 } from "../types/admin";
 import { BusinessProfile } from "../types";
+import { getPreferredCurrency } from "../utils/currencyHelper";
 
 declare global {
   interface Window {
@@ -222,6 +223,7 @@ export async function saveRazorpayConfig(
 export interface RazorpayCheckoutOptions {
   plan: PlatformPricingPlan;
   billingInterval?: "monthly" | "yearly";
+  currency?: string;
   business?: Partial<BusinessProfile> | null;
   customer?: {
     name?: string;
@@ -236,8 +238,9 @@ export interface RazorpayCheckoutOptions {
 export async function initiateRazorpaySubscription(
   options: RazorpayCheckoutOptions,
 ): Promise<void> {
-  const { plan, billingInterval = "monthly", business, customer, onSuccess, onFailure } = options;
+  const { plan, billingInterval = "monthly", currency, business, customer, onSuccess, onFailure } = options;
   const config = await getRazorpayConfig();
+  const targetCurrency = String(currency || getPreferredCurrency() || config.currency || "INR").toUpperCase();
 
   const scriptLoaded = await loadRazorpayScript();
   if (!scriptLoaded || !window.Razorpay) {
@@ -251,7 +254,7 @@ export async function initiateRazorpaySubscription(
   let orderId = "";
   let serverKeyId = "";
   let serverAmountPaise = 0;
-  let serverCurrency = config.currency || "INR";
+  let serverCurrency = targetCurrency;
 
   try {
     const headers = await getAuthHeaders();
@@ -261,7 +264,7 @@ export async function initiateRazorpaySubscription(
       body: JSON.stringify({
         planId: plan.id,
         billingInterval,
-        currency: config.currency || "INR",
+        currency: targetCurrency,
         businessId: business?.id,
         customerName: customer?.name || business?.name || "Merchant",
         customerPhone: customer?.phone || business?.phone || "",

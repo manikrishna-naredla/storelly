@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, Star, ShieldCheck } from 'lucide-react';
 import { UpiPaymentsStrip } from '../../common/UpiBrandIcons';
+import { CurrencySwitcherPill } from '../../common/CurrencySwitcherPill';
 import { PlatformPricingPlan, PlatformPricingCMS } from '../../../types/admin';
 import {
   adminGetPricingPlans,
@@ -8,6 +9,15 @@ import {
   DEFAULT_PRICING_PLANS,
   DEFAULT_PRICING_CMS,
 } from '../../../services/adminService';
+import {
+  DEFAULT_MULTI_CURRENCY_PRICING,
+  MULTI_CURRENCY_CHANGED_EVENT,
+  MultiCurrencyPricingMap,
+  fetchMultiCurrencyPricing,
+  formatCurrencyAmount,
+  formatPrice,
+  usePreferredCurrency,
+} from '../../../utils/currencyHelper';
 
 interface Props {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
@@ -16,19 +26,28 @@ interface Props {
 export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
   const [plans, setPlans] = useState<PlatformPricingPlan[]>(DEFAULT_PRICING_PLANS);
   const [cms, setCms] = useState<PlatformPricingCMS>(DEFAULT_PRICING_CMS);
+  const [selectedCurrency, setSelectedCurrency] = usePreferredCurrency();
+  const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
+  const [multiCurrencyPricing, setMultiCurrencyPricing] = useState<MultiCurrencyPricingMap>(
+    DEFAULT_MULTI_CURRENCY_PRICING,
+  );
 
   useEffect(() => {
     const loadPricing = async () => {
       try {
-        const [loadedPlans, loadedCms] = await Promise.all([
+        const [loadedPlans, loadedCms, loadedMulti] = await Promise.all([
           adminGetPricingPlans(),
           adminGetPricingCMS(),
+          fetchMultiCurrencyPricing(),
         ]);
         if (loadedPlans && loadedPlans.length > 0) {
           setPlans(loadedPlans.filter((p) => p.isActive !== false));
         }
         if (loadedCms && loadedCms.title) {
           setCms(loadedCms);
+        }
+        if (loadedMulti) {
+          setMultiCurrencyPricing(loadedMulti);
         }
       } catch (e) {
         console.warn('Error loading dynamic pricing in PricingSection:', e);
@@ -51,6 +70,12 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
       }
     };
 
+    const handleMultiChange = (e: CustomEvent) => {
+      if (e.detail) {
+        setMultiCurrencyPricing(e.detail);
+      }
+    };
+
     window.addEventListener(
       'storelly_pricing_changed' as any,
       handlePlansChange as EventListener
@@ -58,6 +83,10 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
     window.addEventListener(
       'storelly_pricing_cms_changed' as any,
       handleCmsChange as EventListener
+    );
+    window.addEventListener(
+      MULTI_CURRENCY_CHANGED_EVENT as any,
+      handleMultiChange as EventListener
     );
 
     return () => {
@@ -69,6 +98,10 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
         'storelly_pricing_cms_changed' as any,
         handleCmsChange as EventListener
       );
+      window.removeEventListener(
+        MULTI_CURRENCY_CHANGED_EVENT as any,
+        handleMultiChange as EventListener
+      );
     };
   }, []);
 
@@ -79,6 +112,9 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
       ? 'md:grid-cols-2 max-w-4xl mx-auto'
       : 'md:grid-cols-3';
 
+  const activeCurrencyPrices =
+    multiCurrencyPricing[selectedCurrency] || DEFAULT_MULTI_CURRENCY_PRICING.INR;
+
   return (
     <section
       id="pricing"
@@ -86,7 +122,7 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
+        <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
           <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
             {cms.badge || 'Transparent Pricing · Zero Commission'}
           </p>
@@ -116,6 +152,41 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
             {cms.subtitle ||
               'Zero commission on every order and booking. Keep 100% of your UPI payments.'}
           </p>
+
+          {/* Compact Billing Toggle + Currency Switcher Pill */}
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+            <div className="inline-flex items-center p-1 rounded-full bg-white border border-[#CFE3D5] shadow-xs">
+              <button
+                type="button"
+                onClick={() => setBillingInterval('monthly')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  billingInterval === 'monthly'
+                    ? 'bg-[#14532D] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#14532D]'
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingInterval('yearly')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  billingInterval === 'yearly'
+                    ? 'bg-[#14532D] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#14532D]'
+                }`}
+              >
+                Yearly
+              </button>
+            </div>
+
+            <CurrencySwitcherPill
+              value={selectedCurrency}
+              onChange={setSelectedCurrency}
+              variant="light"
+              align="right"
+            />
+          </div>
         </div>
 
         {/* Dynamic Pricing Tiers */}
@@ -123,6 +194,34 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
           {plans.map((plan) => {
             const isRecommended =
               plan.isRecommended || plan.badge === 'Recommended';
+            const isFree = Number(plan.monthlyPrice) === 0;
+            const isProConfiguredTier =
+              !isFree &&
+              (isRecommended ||
+                plan.id.toLowerCase().includes('pro') ||
+                plan.name.toLowerCase().includes('pro'));
+
+            const displayPrice = isFree
+              ? formatCurrencyAmount(0, selectedCurrency)
+              : isProConfiguredTier
+              ? formatCurrencyAmount(
+                  billingInterval === 'yearly'
+                    ? activeCurrencyPrices.yearlyPrice
+                    : activeCurrencyPrices.monthlyPrice,
+                  selectedCurrency,
+                )
+              : formatPrice(
+                  billingInterval === 'yearly' && plan.yearlyPrice && plan.yearlyPrice > 0
+                    ? plan.yearlyPrice
+                    : plan.monthlyPrice,
+                  selectedCurrency,
+                );
+
+            const displayCycle = isFree
+              ? plan.billingCycle || '/ forever'
+              : billingInterval === 'yearly'
+              ? '/ year'
+              : plan.billingCycle || '/ month';
 
             return (
               <div
@@ -168,22 +267,30 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
                     {plan.tagline}
                   </p>
 
-                  <div className="mb-7 pb-6 border-b border-current/15 flex items-baseline gap-1.5">
+                  <div className="mb-7 pb-6 border-b border-current/15 flex items-baseline gap-1.5 flex-wrap">
                     <span
                       className={`text-4xl font-heading font-black tabular-nums ${
                         isRecommended ? 'text-white' : 'text-[#0F172A]'
                       }`}
                     >
-                      {plan.currency || '₹'}
-                      {plan.monthlyPrice}
+                      {displayPrice}
                     </span>
-                    {plan.billingCycle && (
+                    {displayCycle && (
                       <span
                         className={`text-xs font-semibold ${
                           isRecommended ? 'text-emerald-100' : 'text-slate-600'
                         }`}
                       >
-                        {plan.billingCycle}
+                        {displayCycle}
+                      </span>
+                    )}
+                    {!isFree && billingInterval === 'monthly' && isProConfiguredTier && (
+                      <span
+                        className={`w-full text-[11px] font-semibold mt-1 ${
+                          isRecommended ? 'text-emerald-200' : 'text-[#166534]'
+                        }`}
+                      >
+                        or {formatCurrencyAmount(activeCurrencyPrices.yearlyPrice, selectedCurrency)} / year
                       </span>
                     )}
                   </div>
@@ -226,10 +333,12 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
           })}
         </div>
 
-        {/* Direct 0% Fee UPI Strip */}
-        <div className="mt-12 flex justify-center">
-          <UpiPaymentsStrip centered label="Direct 0% Fee Payments" />
-        </div>
+        {/* Direct 0% Fee UPI Strip (shown prominently for Indian visitors) */}
+        {selectedCurrency === 'INR' && (
+          <div className="mt-12 flex justify-center">
+            <UpiPaymentsStrip centered label="Direct 0% Fee Payments" />
+          </div>
+        )}
 
         {/* Footer Guarantee Note */}
         <div className="mt-6 flex items-center justify-center gap-2 text-center text-xs sm:text-sm text-slate-600 font-medium">

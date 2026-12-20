@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Lock, Mail, ArrowRight, Loader2, AlertCircle, ArrowLeft, KeyRound, CheckCircle2, Sparkles } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, ArrowRight, Loader2, AlertCircle, ArrowLeft, KeyRound, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../../config/firebase';
-import { verifyAdminInFirestore, isUserAuthorizedAdmin, AUTHORIZED_ADMIN_EMAILS } from '../../services/adminService';
+import { verifyAdminInFirestore, isUserAuthorizedAdmin } from '../../services/adminService';
 import { getAppLogo } from '../../utils/branding';
 import { StorellyLogo } from '../common/StorellyLogo';
 
@@ -12,18 +12,28 @@ interface MasterAdminLoginProps {
 }
 
 export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSuccess, onBackToApp }) => {
-  const [email, setEmail] = useState('maninaredla218@gmail.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
 
-  // If already authenticated as an authorized admin, proceed directly
+  // If already authenticated as a verified admin, proceed directly
   useEffect(() => {
-    if (auth.currentUser && isUserAuthorizedAdmin(auth.currentUser.email)) {
-      onLoginSuccess();
+    let active = true;
+    async function checkSession() {
+      if (!auth.currentUser) return;
+      const verified = await verifyAdminInFirestore(auth.currentUser.email, auth.currentUser.uid);
+      if (active && verified) {
+        onLoginSuccess();
+      }
     }
+    checkSession();
+    return () => {
+      active = false;
+    };
   }, [onLoginSuccess]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -130,7 +140,7 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
 
       if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
         setError(
-          'Google popup connection failed (auth/network-request-failed) due to browser iframe cross-origin restrictions. Please sign in below using your admin email (' + (email || 'maninaredla218@gmail.com') + ') and password.'
+          'Google popup connection was blocked or interrupted by the browser. Please sign in below using your authorized email and password.'
         );
       } else if (code === 'auth/popup-blocked') {
         setError('Google sign-in popup was blocked by your browser. Please allow popups or use email & password login below.');
@@ -218,30 +228,19 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-300">Admin Email</label>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setEmail('maninaredla218@gmail.com')}
-                  className={`text-[10px] px-2 py-0.5 rounded-md font-mono transition cursor-pointer ${
-                    email === 'maninaredla218@gmail.com'
-                      ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-slate-200 bg-slate-800'
-                  }`}
-                >
-                  maninaredla218@gmail.com
-                </button>
-              </div>
-            </div>
+            <label htmlFor="master-admin-email" className="block text-xs font-bold text-slate-300">
+              Admin Email
+            </label>
             <div className="relative">
               <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-500" />
               <input
+                id="master-admin-email"
                 type="email"
                 required
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@pagebee.in"
+                placeholder="Enter authorized admin email"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-3 pl-10 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition font-mono"
               />
             </div>
@@ -263,17 +262,24 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
             <div className="relative">
               <Lock className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-500" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password (min 6 characters)"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-3 pl-10 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-3 pl-10 pr-11 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
-            <p className="text-[11px] text-slate-500">
-              First time logging in? Enter your desired password and click below to initialize your admin credentials.
-            </p>
           </div>
 
           <button
@@ -331,7 +337,7 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
 
         <div className="text-center pt-2 border-t border-slate-800/80">
           <p className="text-[11px] text-slate-500">
-            Restricted System. Authorized administrators: <span className="font-mono text-slate-400">maninaredla218@gmail.com</span>, <span className="font-mono text-slate-400">localride369@gmail.com</span>.
+            Restricted System · Authorized platform administrators only.
           </p>
         </div>
       </div>

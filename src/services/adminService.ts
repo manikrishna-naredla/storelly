@@ -1041,7 +1041,7 @@ export function applyPlatformSeo(seo: PlatformSeoConfig) {
   // Do not overwrite active public vendor/creator page metadata
   const pathname = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '';
   const cleanRootCheck = pathname.replace(/^\/+|\/+$/g, '');
-  const nonStorePaths = new Set(['', 'login', 'signup', 'register', 'admin', 'dashboard', 'settings', 'onboarding', 'privacy', 'terms']);
+  const nonStorePaths = new Set(['', 'login', 'signup', 'register', 'admin', 'master-admin', 'dashboard', 'settings', 'onboarding', 'privacy', 'terms', 'refund-policy', 'contact']);
   const isSpecificPublicStore =
     pathname.startsWith('/store/') ||
     pathname.startsWith('/@') ||
