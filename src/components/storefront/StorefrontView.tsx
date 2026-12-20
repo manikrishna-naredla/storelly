@@ -309,10 +309,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     business.modules?.table_delivery
   );
 
-  // Public Page Section Visibility Toggles (all default to true when undefined)
+  // Public Page Section Visibility Toggles (opt-in widgets default strictly to false)
   const secCatalog = isSectionVisible(business, 'showCatalog');
+  const secCollections = isSectionVisible(business, 'showCollections');
   const secOffers = isSectionVisible(business, 'showOffers');
   const secBioLinks = isSectionVisible(business, 'showBioLinks');
+  const secReelFinder = isSectionVisible(business, 'showReelFinder');
   const secAffiliate = isSectionVisible(business, 'showAffiliate');
   const secDigital = isSectionVisible(business, 'showDigitalProducts');
   const secPortfolio = isSectionVisible(business, 'showPortfolio');
@@ -500,7 +502,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         getBioLinks(business.id) as Promise<any[]>,
         isPortfolioEnabled ? getPortfolioItems(business.id, true) : Promise.resolve([]),
         getTestimonials(business.id, true),
-        getAffiliateProducts(business.id),
+        secAffiliate ? getAffiliateProducts(business.id) : Promise.resolve([]),
       ]);
 
       const activeCategories = sortVisibleCategories(fetchedCategories);
@@ -1347,7 +1349,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           const renderUnifiedSection = (sectionKey: UnifiedSectionKey) => {
             switch (sectionKey) {
               case 'collections': {
-                if (!(secCatalog || secDigital) || categories.length === 0) return null;
+                if (!secCollections || !(secCatalog || secDigital) || categories.length === 0) return null;
                 return (
                   <div key="collections" className="space-y-4">
                     {/* Categories & Pinned Reel Collections Navigation Bar */}
@@ -2003,7 +2005,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       <span>Counter Hub</span>
                     </a>
                   )}
-                  {business.modules?.reel_finder === true && (
+                  {secReelFinder && business.modules?.reel_finder === true && (
                     <a
                       href={getGrowthModuleUrl(business, '/reels')}
                       className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold transition"

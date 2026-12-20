@@ -114,14 +114,18 @@ export type UnifiedSectionKey =
   | 'vip_club';
 
 export interface EnabledSectionsConfig {
-  showCatalog?: boolean;
-  showOffers?: boolean;
   showBioLinks?: boolean;
+  showCatalog?: boolean;
+  showCollections?: boolean;
+  showOffers?: boolean;
+  showReelFinder?: boolean;
   showAffiliate?: boolean;
   showDigitalProducts?: boolean;
   showPortfolio?: boolean;
   showConsultations?: boolean;
   showEvents?: boolean;
+  showRateCard?: boolean;
+  showPasses?: boolean;
   showReviews?: boolean;
   showVipClub?: boolean;
 }

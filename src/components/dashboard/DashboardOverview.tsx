@@ -1166,9 +1166,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   </div>
                   <div>
                     <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      Modules
+                      + Manage Modules
                     </div>
-                    <div className="text-[10px] text-[var(--t3)]">Toggle features</div>
+                    <div className="text-[10px] text-[var(--t3)]">Enable / disable</div>
                   </div>
                 </button>
               </div>

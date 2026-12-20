@@ -27,7 +27,7 @@ export const UNIFIED_SECTION_DEFINITIONS: UnifiedSectionDefinition[] = [
     key: 'collections',
     label: 'Seasonal Collections',
     description: 'Pinned drops, collection albums & category filter shelf.',
-    visibilityKey: 'showCatalog',
+    visibilityKey: 'showCollections',
   },
   {
     key: 'catalog',
@@ -80,11 +80,33 @@ export interface SectionVisibilityOption {
   group: 'Commerce & Links' | 'Creator & Showcase' | 'Growth & Trust';
 }
 
+/**
+ * Sections that MUST be explicitly opted IN (`=== true`) by the owner before
+ * rendering on public Bio or Storefront pages. Default strictly to `false`.
+ */
+export const OPT_IN_SECTION_KEYS = new Set<EnabledSectionKey>([
+  'showReelFinder',
+  'showAffiliate',
+  'showVipClub',
+]);
+
 export const SECTION_VISIBILITY_OPTIONS: SectionVisibilityOption[] = [
+  {
+    key: 'showBioLinks',
+    label: 'Bio Links & Social Buttons',
+    description: 'Show your clickable bio links hub and direct destination buttons.',
+    group: 'Commerce & Links',
+  },
   {
     key: 'showCatalog',
     label: 'Product Catalog & Cart',
     description: 'Show your product grid, categories, search bar, and checkout actions on your public page.',
+    group: 'Commerce & Links',
+  },
+  {
+    key: 'showCollections',
+    label: 'Seasonal Collections Shelf',
+    description: 'Display pinned collection albums, seasonal drops, and category filter cards.',
     group: 'Commerce & Links',
   },
   {
@@ -94,15 +116,15 @@ export const SECTION_VISIBILITY_OPTIONS: SectionVisibilityOption[] = [
     group: 'Growth & Trust',
   },
   {
-    key: 'showBioLinks',
-    label: 'Bio Links & Social Buttons',
-    description: 'Show your clickable bio links hub and direct destination buttons.',
-    group: 'Commerce & Links',
+    key: 'showReelFinder',
+    label: 'Reel Code Finder (#12)',
+    description: 'Opt-in search bar that lets visitors jump to products or links by Reel code.',
+    group: 'Growth & Trust',
   },
   {
     key: 'showAffiliate',
     label: 'Affiliate & Recommended Gear',
-    description: 'Show curated recommendations, coupon codes, and partner deal cards.',
+    description: 'Opt-in curated recommendations, coupon codes, and partner deal cards.',
     group: 'Creator & Showcase',
   },
   {
@@ -130,6 +152,18 @@ export const SECTION_VISIBILITY_OPTIONS: SectionVisibilityOption[] = [
     group: 'Creator & Showcase',
   },
   {
+    key: 'showRateCard',
+    label: 'Digital Rate Card & Menu',
+    description: 'Show your service price list, menu items, or sponsorship rate card.',
+    group: 'Creator & Showcase',
+  },
+  {
+    key: 'showPasses',
+    label: 'Membership Passes Card',
+    description: 'Show prepaid visit packs, punch passes, and recurring membership plans.',
+    group: 'Growth & Trust',
+  },
+  {
     key: 'showReviews',
     label: 'Customer Reviews & Trust',
     description: 'Show star ratings, verified text/voice/video reviews, and review submission.',
@@ -138,55 +172,67 @@ export const SECTION_VISIBILITY_OPTIONS: SectionVisibilityOption[] = [
   {
     key: 'showVipClub',
     label: 'VIP Offer Club Signup',
-    description: 'Show the WhatsApp VIP club signup card for direct deals and updates.',
+    description: 'Opt-in WhatsApp VIP club signup card for direct deals and updates.',
     group: 'Growth & Trust',
   },
 ];
 
 export const ALL_SECTIONS_ENABLED: Required<EnabledSectionsConfig> = {
-  showCatalog: true,
-  showOffers: true,
   showBioLinks: true,
+  showCatalog: true,
+  showCollections: true,
+  showOffers: true,
+  showReelFinder: true,
   showAffiliate: true,
   showDigitalProducts: true,
   showPortfolio: true,
   showConsultations: true,
   showEvents: true,
+  showRateCard: true,
+  showPasses: true,
   showReviews: true,
   showVipClub: true,
 };
 
 /**
  * Resolves whether a public page section should render.
- * Strictly defaults to `true` when `business.enabledSections` or the key is `undefined`
- * so existing live pages never break.
+ * - Opt-in widgets (`showReelFinder`, `showAffiliate`, `showVipClub`) strictly default to `false`
+ *   and render ONLY when `business.enabledSections[key] === true`.
+ * - Core sections default to `true` when `undefined` so existing live pages never break.
  */
 export function isSectionVisible(
   business: BusinessProfile | null | undefined,
   key: EnabledSectionKey
 ): boolean {
+  if (OPT_IN_SECTION_KEYS.has(key)) {
+    return business?.enabledSections?.[key] === true;
+  }
   if (!business?.enabledSections) return true;
   return business.enabledSections[key] !== false;
 }
 
 /**
- * Returns a complete map of all 10 public visibility switches with `true` defaults.
+ * Returns a complete map of all 14 public visibility switches with safe defaults.
  */
 export function resolveEnabledSections(
   business: BusinessProfile | null | undefined
 ): Required<EnabledSectionsConfig> {
   const raw = business?.enabledSections || {};
   return {
-    showCatalog: raw.showCatalog !== false,
-    showOffers: raw.showOffers !== false,
     showBioLinks: raw.showBioLinks !== false,
-    showAffiliate: raw.showAffiliate !== false,
+    showCatalog: raw.showCatalog !== false,
+    showCollections: raw.showCollections !== false,
+    showOffers: raw.showOffers !== false,
+    showReelFinder: raw.showReelFinder === true,
+    showAffiliate: raw.showAffiliate === true,
     showDigitalProducts: raw.showDigitalProducts !== false,
     showPortfolio: raw.showPortfolio !== false,
     showConsultations: raw.showConsultations !== false,
     showEvents: raw.showEvents !== false,
+    showRateCard: raw.showRateCard !== false,
+    showPasses: raw.showPasses !== false,
     showReviews: raw.showReviews !== false,
-    showVipClub: raw.showVipClub !== false,
+    showVipClub: raw.showVipClub === true,
   };
 }
 

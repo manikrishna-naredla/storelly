@@ -4,13 +4,32 @@
       "includeFiles": "{dist/index.html,firebase-applet-config.json,public/llms.txt,public/llms-full.txt}"
     }
   },
+  "headers": [
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=300, s-maxage=300" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=300, s-maxage=300" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    }
+  ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" },
-    { "source": "/widget.js", "destination": "/api/index" },
     { "source": "/sitemap.xml", "destination": "/api/index" },
     { "source": "/robots.txt", "destination": "/api/index" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/widget.js", "destination": "/api/index" },
     { "source": "/llms.txt", "destination": "/api/index" },
     { "source": "/llms-full.txt", "destination": "/api/index" },
+    { "source": "/tools/(.*)", "destination": "/api/index" },
     {
       "source": "/((?!assets/|icons/|index\\.html$|favicon\\.svg$|favicon-32x32\\.png$|apple-touch-icon\\.png$|manifest\\.webmanifest$|og-banner\\.png$|.*\\.(?:js|mjs|css|png|jpg|jpeg|gif|svg|webp|ico|woff2?|ttf|otf|eot|map|json|webmanifest|html|txt|xml)$).*)",
       "destination": "/api/index"

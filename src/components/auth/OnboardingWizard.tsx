@@ -279,15 +279,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [logo, setLogo] = useState('');
   const [banner, setBanner] = useState('');
 
-  // Vendor-Specific States (Shop / Brand starter path defaults to 5 clean starter modules + intent module)
+  // Vendor-Specific States (Shop / Brand starter path defaults to Catalog, Collections, Offers, VIP Leads & Reviews)
   const [vendorType, setVendorType] = useState<BusinessType>('retail');
   const [vendorModules, setVendorModules] = useState<BusinessModuleConfig>(() => {
     const base: BusinessModuleConfig = {
       products: true,
       cart_ordering: true,
       offers: true,
+      vip_club: true,
       reviews: true,
-      inquiries: true,
+      inquiries: false,
       inventory_tracking: false,
       digital_card: false,
     };
@@ -321,37 +322,50 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     const isFreelancer = initialIntentMeta?.starterPath === 'freelancer_pro';
     const base: BusinessModuleConfig = isFreelancer
       ? {
+          universal_links: true,
           work_portfolio: true,
           portfolio: true,
+          rate_card: true,
           booking_appointments: true,
-          custom_quotes: true,
-          universal_links: true,
-          reviews: true,
+          custom_forms: true,
+          custom_quotes: false,
+          reviews: false,
           digital_products: false,
           events_tickets: false,
           affiliate_products: false,
+          recommendations: false,
           products: false,
           cart_ordering: false,
           table_delivery: false,
-        }
-      : {
-          universal_links: true,
-          work_portfolio: false,
-          portfolio: false,
-          digital_products: true,
-          booking_appointments: true,
-          custom_quotes: false,
-          events_tickets: true,
-          reviews: true,
-          affiliate_products: false,
-          products: false,
-          cart_ordering: false,
-          table_delivery: false,
-          offers: true,
+          offers: false,
           stamp_card: false,
           counter_hub: false,
           reel_finder: false,
-          vip_club: true,
+          vip_club: false,
+          membership_passes: false,
+        }
+      : {
+          universal_links: true,
+          digital_products: true,
+          affiliate_products: true,
+          recommendations: true,
+          reviews: true,
+          work_portfolio: false,
+          portfolio: false,
+          rate_card: false,
+          booking_appointments: false,
+          custom_forms: false,
+          custom_quotes: false,
+          events_tickets: false,
+          products: false,
+          cart_ordering: false,
+          table_delivery: false,
+          offers: false,
+          stamp_card: false,
+          counter_hub: false,
+          reel_finder: false,
+          vip_club: false,
+          membership_passes: false,
         };
     if (initialIntentMeta) {
       initialIntentMeta.moduleKeys.forEach((k) => {
@@ -367,12 +381,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   // Growth / QR Add-ons (optional under + Enable More Tools)
   const [growthAddons, setGrowthAddons] = useState<Record<string, boolean>>(() => {
+    const isShopBrand = initialIntentMeta?.starterPath === 'shop_brand';
     const base: Record<string, boolean> = {
-      offers: true,
+      offers: isShopBrand,
       stamp_card: false,
       counter_hub: false,
       reel_finder: false,
-      vip_club: initialIntentMeta?.starterPath === 'creator_coach',
+      vip_club: isShopBrand,
+      membership_passes: false,
+      custom_forms: initialIntentMeta?.starterPath === 'freelancer_pro',
     };
     if (initialIntentMeta) {
       initialIntentMeta.moduleKeys.forEach((k) => {
@@ -410,37 +427,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       setCreatorModules({
         universal_links: true,
         digital_products: true,
-        booking_appointments: true,
-        events_tickets: true,
+        affiliate_products: true,
+        recommendations: true,
         reviews: true,
         work_portfolio: false,
         portfolio: false,
+        rate_card: false,
+        booking_appointments: false,
+        custom_forms: false,
         custom_quotes: false,
-        affiliate_products: false,
-        products: false,
-        cart_ordering: false,
-        table_delivery: false,
-      });
-      setGrowthAddons({
-        offers: true,
-        stamp_card: false,
-        counter_hub: false,
-        reel_finder: false,
-        vip_club: true,
-      });
-    } else if (path === 'freelancer_pro') {
-      setSelectedProfileType('creator');
-      setProfessionTitle('Freelancer / Personal Pro');
-      setCreatorModules({
-        work_portfolio: true,
-        portfolio: true,
-        booking_appointments: true,
-        custom_quotes: true,
-        universal_links: true,
-        reviews: true,
-        digital_products: false,
         events_tickets: false,
-        affiliate_products: false,
         products: false,
         cart_ordering: false,
         table_delivery: false,
@@ -451,6 +447,37 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         counter_hub: false,
         reel_finder: false,
         vip_club: false,
+        membership_passes: false,
+        custom_forms: false,
+      });
+    } else if (path === 'freelancer_pro') {
+      setSelectedProfileType('creator');
+      setProfessionTitle('Freelancer / Personal Pro');
+      setCreatorModules({
+        universal_links: true,
+        work_portfolio: true,
+        portfolio: true,
+        rate_card: true,
+        booking_appointments: true,
+        custom_forms: true,
+        custom_quotes: false,
+        reviews: false,
+        digital_products: false,
+        events_tickets: false,
+        affiliate_products: false,
+        recommendations: false,
+        products: false,
+        cart_ordering: false,
+        table_delivery: false,
+      });
+      setGrowthAddons({
+        offers: false,
+        stamp_card: false,
+        counter_hub: false,
+        reel_finder: false,
+        vip_club: false,
+        membership_passes: false,
+        custom_forms: true,
       });
     } else {
       // shop_brand
@@ -466,16 +493,19 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           k === primaryCatalogKey ||
           k === 'cart_ordering' ||
           k === 'offers' ||
-          k === 'reviews' ||
-          k === 'inquiries';
+          k === 'reviews';
       }
+      nextVendorMods.vip_club = true;
+      nextVendorMods.booking_appointments = false;
       setVendorModules(nextVendorMods);
       setGrowthAddons({
         offers: true,
         stamp_card: false,
         counter_hub: false,
         reel_finder: false,
-        vip_club: false,
+        vip_club: true,
+        membership_passes: false,
+        custom_forms: false,
       });
     }
 
@@ -492,16 +522,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       ['products', 'menu', 'services', 'rooms', 'vehicles'].includes(String(k))
     );
 
-    // Pre-enable only the 4-5 Shop / Brand starter tools for this vertical
+    // Pre-enable only Shop / Brand starter tools for this vertical
     const newConfig: BusinessModuleConfig = {};
     for (const key of relevantKeys) {
       newConfig[key] =
         key === primaryCatalogKey ||
         key === 'cart_ordering' ||
         key === 'offers' ||
-        key === 'reviews' ||
-        key === 'inquiries';
+        key === 'reviews';
     }
+    newConfig.vip_club = true;
+    newConfig.booking_appointments = false;
     setVendorModules(newConfig);
 
     if (meta.suggestedCategories && meta.suggestedCategories.length > 0) {
@@ -606,6 +637,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         const isEvents = Boolean(creatorModules.events_tickets);
         const isReviews = Boolean(creatorModules.reviews);
         const isAffiliate = Boolean(creatorModules.affiliate_products);
+        const isRateCard = Boolean(creatorModules.rate_card);
+        const isCustomForms = Boolean(creatorModules.custom_forms || growthAddons.custom_forms);
+        const isOffers = Boolean(growthAddons.offers);
+        const isPasses = Boolean(growthAddons.membership_passes);
+        const isReels = Boolean(growthAddons.reel_finder);
+        const isVipClub = Boolean(growthAddons.vip_club);
 
         finalModules = {
           universal_links: isBio,
@@ -618,11 +655,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           reviews: isReviews,
           affiliate_products: isAffiliate,
           recommendations: isAffiliate,
-          offers: Boolean(growthAddons.offers),
+          rate_card: isRateCard,
+          custom_forms: isCustomForms,
+          offers: isOffers,
+          membership_passes: isPasses,
           stamp_card: Boolean(growthAddons.stamp_card),
           counter_hub: Boolean(growthAddons.counter_hub),
-          reel_finder: Boolean(growthAddons.reel_finder),
-          vip_club: Boolean(growthAddons.vip_club),
+          reel_finder: isReels,
+          vip_club: isVipClub,
           products: false,
           cart_ordering: false,
           table_delivery: false,
@@ -630,16 +670,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         };
 
         starterEnabledSections = {
-          showCatalog: false,
-          showOffers: Boolean(growthAddons.offers),
           showBioLinks: isBio,
+          showCatalog: false,
+          showCollections: false,
+          showOffers: isOffers,
+          showReelFinder: isReels,
           showAffiliate: isAffiliate,
           showDigitalProducts: isDigital,
           showPortfolio: isPort,
           showConsultations: isConsult,
           showEvents: isEvents,
+          showRateCard: isRateCard,
+          showPasses: isPasses,
           showReviews: isReviews,
-          showVipClub: Boolean(growthAddons.vip_club),
+          showVipClub: isVipClub,
         };
 
         // Enabling a module in onboarding MUST NOT automatically publish it.
@@ -679,8 +723,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           universal_links: false,
           work_portfolio: false,
           portfolio: false,
+          affiliate_products: false,
+          recommendations: false,
           custom_quotes: false,
           events_tickets: false,
+          rate_card: false,
+          membership_passes: Boolean(growthAddons.membership_passes),
+          custom_forms: Boolean(growthAddons.custom_forms),
           stamp_card: Boolean(growthAddons.stamp_card),
           counter_hub: Boolean(growthAddons.counter_hub),
           reel_finder: Boolean(growthAddons.reel_finder),
@@ -695,21 +744,27 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           }
         }
 
+        const hasCatalog = Boolean(
+          finalModules.products ||
+            finalModules.menu ||
+            finalModules.services ||
+            finalModules.rooms ||
+            finalModules.vehicles
+        );
+
         starterEnabledSections = {
-          showCatalog: Boolean(
-            finalModules.products ||
-              finalModules.menu ||
-              finalModules.services ||
-              finalModules.rooms ||
-              finalModules.vehicles
-          ),
+          showBioLinks: false,
+          showCatalog: hasCatalog,
+          showCollections: hasCatalog,
           showOffers: Boolean(finalModules.offers),
-          showBioLinks: true,
+          showReelFinder: Boolean(finalModules.reel_finder),
           showAffiliate: false,
           showDigitalProducts: Boolean(finalModules.digital_products),
           showPortfolio: false,
           showConsultations: Boolean(finalModules.booking_appointments),
           showEvents: false,
+          showRateCard: Boolean(finalModules.rate_card),
+          showPasses: Boolean(finalModules.membership_passes),
           showReviews: Boolean(finalModules.reviews),
           showVipClub: Boolean(finalModules.vip_club),
         };
@@ -1178,23 +1233,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     </div>
                     <div>
                       <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        5 Starter Tools
+                        4 Starter Tools
                       </span>
                       <h2 className="text-xl font-black text-slate-900 font-heading tracking-tight mt-2">
                         Creator / Coach
                       </h2>
                       <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                        For educators, influencers, fitness &amp; life coaches selling digital guides and sessions.
+                        For educators, influencers, fitness &amp; life coaches selling digital guides and sharing picks.
                       </p>
                     </div>
 
                     <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
                       {[
-                        'Bio Link Hub (@username)',
+                        'Bio Links Hub (@username)',
                         'Digital Products & PDFs',
-                        '1:1 Paid Consultations',
-                        'Workshops & Event Tickets',
-                        'Client Reviews',
+                        'Affiliate Picks & Gear',
+                        'Customer & Client Reviews',
                       ].map((feat) => (
                         <div key={feat} className="flex items-center gap-2">
                           <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
@@ -1240,7 +1294,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     </div>
                     <div>
                       <span className="inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        5 Starter Tools
+                        4 Starter Tools
                       </span>
                       <h2 className="text-xl font-black text-slate-900 font-heading tracking-tight mt-2">
                         Shop / Brand
@@ -1252,11 +1306,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
                     <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
                       {[
-                        'Product Catalog & Variants',
-                        'Cart / Direct WhatsApp Buy',
-                        'Counter Offers & Passes',
+                        'Seasonal Collections & Catalog',
+                        'Offers & Gift Passes',
+                        'VIP Leads Club',
                         'Customer Star Reviews',
-                        'WhatsApp Order Inquiries',
                       ].map((feat) => (
                         <div key={feat} className="flex items-center gap-2">
                           <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1314,11 +1367,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
                     <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
                       {[
+                        'Bio Links & Contact Card',
                         'Work Portfolio Showcase',
-                        '1:1 Discovery Call Bookings',
-                        'Custom Project Quotes',
-                        'Bio Link & Social Hub',
-                        'Client Testimonials & Reviews',
+                        'Digital Rate Card',
+                        '1:1 Bookings & Slots',
+                        'Custom Enquiry Form',
                       ].map((feat) => (
                         <div key={feat} className="flex items-center gap-2">
                           <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />

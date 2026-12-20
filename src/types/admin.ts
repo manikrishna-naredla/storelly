@@ -160,8 +160,15 @@ export interface PlatformBrandingConfig {
   updatedAt?: number;
 }
 
+export interface PlatformSeoFaqItem {
+  question: string;
+  answer: string;
+}
+
 export interface PlatformSeoConfig {
   googleVerification: string;
+  bingVerification?: string;
+  clarityProjectId?: string;
   metaTitle: string;
   metaDescription: string;
   defaultTitle?: string;
@@ -170,6 +177,12 @@ export interface PlatformSeoConfig {
   canonicalBaseUrl?: string;
   keywords: string;
   allowIndexing?: boolean;
+  organizationName?: string;
+  founderName?: string;
+  countryRegion?: string;
+  includeLocalBusinessSchema?: boolean;
+  includeSoftwareAppSchema?: boolean;
+  aeoFaqs?: PlatformSeoFaqItem[];
   lastSitemapPingAt?: number;
   lastSitemapUrlCount?: number;
   updatedAt?: number;

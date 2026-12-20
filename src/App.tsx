@@ -143,6 +143,7 @@ const OnboardingWizard = lazyWithRetry(() => import('./components/auth/Onboardin
 const AffiliateManager = lazyWithRetry(() => import('./components/dashboard/AffiliateManager').then(m => ({ default: m.AffiliateManager })));
 const LegalPagesView = lazyWithRetry(() => import('./components/legal/LegalPagesView').then(m => ({ default: m.LegalPagesView })));
 import type { LegalPageSlug } from './components/legal/LegalPagesView';
+import { extractToolSlugFromPath } from './data/seoToolsCatalog';
 
 function resolveLegalPageFromPath(pathname?: string | null): LegalPageSlug | null {
   const clean = String(pathname || '').toLowerCase().replace(/\/+$/, '') || '/';
@@ -719,11 +720,18 @@ function MainContent() {
     }
     return null;
   });
+  const [activeToolSlug, setActiveToolSlug] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return extractToolSlugFromPath(window.location.pathname);
+    }
+    return null;
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
       setLegalPage(resolveLegalPageFromPath(window.location.pathname));
+      setActiveToolSlug(extractToolSlugFromPath(window.location.pathname));
       if (isMasterAdminUrl(window.location.pathname, window.location.search)) {
         setIsMasterAdminMode(true);
       }
@@ -1206,6 +1214,50 @@ function MainContent() {
     setIsLoadingPublicStore(false);
     setViewMode('dashboard');
   };
+
+  // ==========================================
+  // ROUTE -2: HIGH-INTENT SEO SERVICE PAGES (/tools/:toolSlug)
+  // ==========================================
+  if (activeToolSlug) {
+    return (
+      <>
+        <ViewRouter
+          viewMode="tool_seo"
+          toolSlug={activeToolSlug}
+          onCreateFromTool={(intent) => {
+            persistPendingIntent(intent);
+            if (currentUser) {
+              setActiveToolSlug(null);
+              if (typeof window !== 'undefined') window.history.pushState({}, '', '/');
+              return;
+            }
+            setAuthModalIntent(intent);
+            setAuthModalMode('signup');
+            setIsAuthModalOpen(true);
+          }}
+          onNavigateTool={(slug) => {
+            if (typeof window !== 'undefined') window.history.pushState({}, '', `/tools/${slug}`);
+            setActiveToolSlug(slug);
+          }}
+          onNavigateHome={() => {
+            if (typeof window !== 'undefined') window.history.pushState({}, '', '/');
+            setActiveToolSlug(null);
+          }}
+        />
+        {isAuthModalOpen && (
+          <Suspense fallback={null}>
+            <AuthModal
+              isOpen={isAuthModalOpen}
+              onClose={() => setIsAuthModalOpen(false)}
+              initialMode={authModalMode}
+              activeIntent={authModalIntent}
+              allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
 
   // ==========================================
   // ROUTE -1: RAZORPAY-COMPLIANT LEGAL & CONTACT PAGES

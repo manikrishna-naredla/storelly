@@ -171,8 +171,14 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       const needOffers =
         (isSectionVisible(business, 'showOffers') && business.modules?.offers !== false) ||
         theme.showOffersCard;
-      const needMembershipPlans = theme.showOffersCard && business.modules?.membership_passes !== false;
-      const needRateCard = theme.showServicesCard && business.modules?.rate_card !== false;
+      const needMembershipPlans =
+        isSectionVisible(business, 'showPasses') &&
+        theme.showOffersCard &&
+        business.modules?.membership_passes !== false;
+      const needRateCard =
+        isSectionVisible(business, 'showRateCard') &&
+        theme.showServicesCard &&
+        business.modules?.rate_card !== false;
 
       const [
         linksData,
@@ -399,6 +405,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const secPortfolio = isSectionVisible(business, 'showPortfolio');
   const secAffiliate = isSectionVisible(business, 'showAffiliate');
   const secOffers = isSectionVisible(business, 'showOffers');
+  const secReelFinder = isSectionVisible(business, 'showReelFinder');
+  const secRateCard = isSectionVisible(business, 'showRateCard');
+  const secPasses = isSectionVisible(business, 'showPasses');
   const secVipClub = isSectionVisible(business, 'showVipClub');
 
   const hasStoreModule =
@@ -452,7 +461,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const hasDigitalCard =
     digitalPdfItems.length > 0 ||
     Boolean(business.modules?.digital_products || business.modules?.digitalProducts);
-  const hasRateCard = rateCardItems.length > 0 || business.modules?.rate_card === true;
+  const hasRateCard = secRateCard && (rateCardItems.length > 0 || business.modules?.rate_card === true);
   const hasBookingSlot =
     consultationItems.length > 0 || Boolean(business.modules?.booking_appointments);
 
@@ -1012,17 +1021,19 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
         )}
 
-        {/* REEL CODE (#12) INSTANT SEARCH */}
-        <div className="w-full mt-6">
-          <ReelCodeSearchBar
-            business={business}
-            catalogItems={visibleSearchCatalogItems}
-            bioLinks={secBioLinks ? links : []}
-            affiliateProducts={secAffiliate ? affiliateProducts : []}
-            onSelectBioLink={(link) => handleLinkClick(link, {} as React.MouseEvent)}
-            variant="bio"
-          />
-        </div>
+        {/* REEL CODE (#12) INSTANT SEARCH (strict opt-in: showReelFinder === true) */}
+        {secReelFinder && business.modules?.reel_finder !== false && (
+          <div className="w-full mt-6">
+            <ReelCodeSearchBar
+              business={business}
+              catalogItems={visibleSearchCatalogItems}
+              bioLinks={secBioLinks ? links : []}
+              affiliateProducts={secAffiliate ? affiliateProducts : []}
+              onSelectBioLink={(link) => handleLinkClick(link, {} as React.MouseEvent)}
+              variant="bio"
+            />
+          </div>
+        )}
 
         {/* CUSTOM BIO LINKS CONTAINER (gated by showBioLinks) */}
         {secBioLinks && (
@@ -1171,8 +1182,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
         )}
 
-        {/* MEMBERSHIP PASSES AUTO-EMBED CARD */}
-        {theme.showOffersCard &&
+        {/* MEMBERSHIP PASSES AUTO-EMBED CARD (gated by showPasses) */}
+        {secPasses &&
+          theme.showOffersCard &&
           business.modules?.membership_passes !== false &&
           membershipPlans.length > 0 && (
           <div className="w-full mt-5 p-4 sm:p-5 rounded-3xl bg-white/95 text-slate-900 shadow-lg text-left space-y-3">

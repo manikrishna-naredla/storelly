@@ -28,6 +28,8 @@ const StandaloneVipClubView = lazyWithRetry(() => import('../storefront/Standalo
 const StandalonePassesView = lazyWithRetry(() => import('../storefront/StandalonePassesView').then(m => ({ default: m.StandalonePassesView })));
 const StandaloneFormView = lazyWithRetry(() => import('../storefront/StandaloneFormView').then(m => ({ default: m.StandaloneFormView })));
 const StandaloneRateCardView = lazyWithRetry(() => import('../storefront/StandaloneRateCardView').then(m => ({ default: m.StandaloneRateCardView })));
+const ToolSeoLandingView = lazyWithRetry(() => import('../seo/ToolSeoLandingView').then(m => ({ default: m.ToolSeoLandingView })));
+import { getSeoToolBySlug } from '../../data/seoToolsCatalog';
 
 interface ViewRouterProps {
   viewMode:
@@ -51,7 +53,12 @@ interface ViewRouterProps {
     | 'hub'
     | 'passes'
     | 'form'
-    | 'menu';
+    | 'menu'
+    | 'tool_seo';
+  toolSlug?: string | null;
+  onCreateFromTool?: (intent: string) => void;
+  onNavigateTool?: (slug: string) => void;
+  onNavigateHome?: () => void;
   targetBusiness?: BusinessProfile | null;
   isOwner?: boolean;
   isExplicitPreview?: boolean;
@@ -80,6 +87,10 @@ export const StrictBusinessVerificationGuard: React.FC<{
 
 export const ViewRouter: React.FC<ViewRouterProps> = ({
   viewMode,
+  toolSlug,
+  onCreateFromTool,
+  onNavigateTool,
+  onNavigateHome,
   targetBusiness,
   isOwner = false,
   isExplicitPreview = false,
@@ -91,6 +102,41 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   children,
 }) => {
   const { authLoading, businessLoading, currentUser, businessesLoaded, resolved } = useAuth();
+
+  // Dedicated high-intent SEO service pages (/tools/:toolSlug)
+  if (viewMode === 'tool_seo') {
+    const matchedTool = getSeoToolBySlug(toolSlug);
+    if (matchedTool) {
+      return (
+        <Suspense fallback={<PublicPageSkeleton />}>
+          <ToolSeoLandingView
+            tool={matchedTool}
+            onCreateFree={(intent) => {
+              if (onCreateFromTool) {
+                onCreateFromTool(intent);
+              } else {
+                window.location.href = `/?intent=${encodeURIComponent(intent)}`;
+              }
+            }}
+            onNavigateTool={(slug) => {
+              if (onNavigateTool) {
+                onNavigateTool(slug);
+              } else {
+                window.location.href = `/tools/${encodeURIComponent(slug)}`;
+              }
+            }}
+            onNavigateHome={() => {
+              if (onNavigateHome) {
+                onNavigateHome();
+              } else {
+                window.location.href = '/';
+              }
+            }}
+          />
+        </Suspense>
+      );
+    }
+  }
 
   // If in dashboard view or targetBusiness not yet resolved, verify auth state first
   if (viewMode === 'dashboard') {

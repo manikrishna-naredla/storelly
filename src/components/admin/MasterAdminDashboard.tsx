@@ -84,6 +84,9 @@ import {
   adminSaveSeoConfig,
   adminPingSitemap,
   sanitizeGoogleVerificationToken,
+  sanitizeBingVerificationToken,
+  sanitizeClarityId,
+  DEFAULT_AEO_FAQS,
   adminGetLandingHero,
   adminSaveLandingHero,
   adminGetBrands,
@@ -210,17 +213,35 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     };
   });
   const [newBrandName, setNewBrandName] = useState('');
-  const [seoConfig, setSeoConfig] = useState<PlatformSeoConfig>(() => ({
-    googleVerification: localStorage.getItem('storelly_seo_gsc') || '',
-    metaTitle: localStorage.getItem('storelly_seo_title') || 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
-    metaDescription: localStorage.getItem('storelly_seo_desc') || 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes.',
-    defaultTitle: localStorage.getItem('storelly_seo_title') || 'PageBee.in — Instant Public Storefront, Bio Link & Creator Commerce OS',
-    defaultDescription: localStorage.getItem('storelly_seo_desc') || 'Launch your PageBee.in storefront, bio link, digital products, and counter QR hub in minutes.',
-    defaultOgImage: localStorage.getItem('pagebee_seo_og_image') || 'https://pagebee.in/og-banner.png',
-    canonicalBaseUrl: localStorage.getItem('pagebee_seo_canonical') || 'https://pagebee.in',
-    keywords: localStorage.getItem('storelly_seo_keywords') || 'pagebee, pagebee.in, digital store, whatsapp store, link in bio',
-    allowIndexing: localStorage.getItem('pagebee_seo_allow_indexing') !== 'false',
-  }));
+  const [seoConfig, setSeoConfig] = useState<PlatformSeoConfig>(() => {
+    let savedFaqs = DEFAULT_AEO_FAQS;
+    try {
+      const rawFaqs = localStorage.getItem('pagebee_seo_aeo_faqs');
+      if (rawFaqs) {
+        const parsed = JSON.parse(rawFaqs);
+        if (Array.isArray(parsed)) savedFaqs = parsed;
+      }
+    } catch {}
+    return {
+      googleVerification: localStorage.getItem('storelly_seo_gsc') || '',
+      bingVerification: localStorage.getItem('pagebee_seo_bing') || '',
+      clarityProjectId: localStorage.getItem('pagebee_seo_clarity') || '',
+      metaTitle: localStorage.getItem('storelly_seo_title') || 'PageBee — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
+      metaDescription: localStorage.getItem('storelly_seo_desc') || 'Launch your PageBee storefront, bio link, digital products, and counter QR hub in minutes.',
+      defaultTitle: localStorage.getItem('storelly_seo_title') || 'PageBee — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
+      defaultDescription: localStorage.getItem('storelly_seo_desc') || 'Launch your PageBee storefront, bio link, digital products, and counter QR hub in minutes.',
+      defaultOgImage: localStorage.getItem('pagebee_seo_og_image') || 'https://pagebee.in/og-banner.png',
+      canonicalBaseUrl: localStorage.getItem('pagebee_seo_canonical') || 'https://pagebee.in',
+      keywords: localStorage.getItem('storelly_seo_keywords') || 'pagebee, pagebee.in, digital store, whatsapp store, link in bio',
+      allowIndexing: localStorage.getItem('pagebee_seo_allow_indexing') !== 'false',
+      organizationName: localStorage.getItem('pagebee_seo_org_name') || 'PageBee',
+      founderName: localStorage.getItem('pagebee_seo_founder_name') || '',
+      countryRegion: localStorage.getItem('pagebee_seo_country') || 'India',
+      includeLocalBusinessSchema: localStorage.getItem('pagebee_seo_local_schema') !== 'false',
+      includeSoftwareAppSchema: localStorage.getItem('pagebee_seo_software_schema') !== 'false',
+      aeoFaqs: savedFaqs,
+    };
+  });
   const [isPingingSitemap, setIsPingingSitemap] = useState(false);
   const [isUploadingOgImage, setIsUploadingOgImage] = useState(false);
   const [sitemapPingResult, setSitemapPingResult] = useState<{
@@ -1675,24 +1696,31 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                 </div>
               )}
 
-              {/* SEO, AEO, GEO & GOOGLE SEARCH CONSOLE TAB */}
+              {/* SEO, AEO, GEO & WEBMASTER CONTROL CENTER TAB */}
               {activeTab === 'seo' && (() => {
                 const effectiveTitle = seoConfig.defaultTitle || seoConfig.metaTitle || '';
                 const effectiveDesc = seoConfig.defaultDescription || seoConfig.metaDescription || '';
                 const effectiveCanonical = (seoConfig.canonicalBaseUrl || 'https://pagebee.in').replace(/\/+$/, '');
                 const effectiveOgImage = seoConfig.defaultOgImage || `${effectiveCanonical}/og-banner.png`;
                 const sanitizedGsc = sanitizeGoogleVerificationToken(seoConfig.googleVerification);
+                const sanitizedBing = sanitizeBingVerificationToken(seoConfig.bingVerification);
+                const rawClarity = (seoConfig.clarityProjectId || '').trim();
+                const sanitizedClarity = sanitizeClarityId(rawClarity);
+                const clarityInvalid = rawClarity.length > 0 && !sanitizedClarity;
                 const liveSitemapUrl = `${effectiveCanonical}/sitemap.xml`;
                 const liveRobotsUrl = `${effectiveCanonical}/robots.txt`;
                 const isIndexable = seoConfig.allowIndexing !== false;
+                const includeLocalBiz = seoConfig.includeLocalBusinessSchema !== false;
+                const includeSoftware = seoConfig.includeSoftwareAppSchema !== false;
+                const aeoFaqs = Array.isArray(seoConfig.aeoFaqs) ? seoConfig.aeoFaqs : DEFAULT_AEO_FAQS;
 
                 return (
                   <div className="space-y-6">
                     <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
-                        <h3 className="text-xl font-black text-slate-900">SEO, AEO, GEO &amp; Search Console</h3>
+                        <h3 className="text-xl font-black text-slate-900">SEO, AEO, GEO &amp; Webmaster Center</h3>
                         <p className="text-xs text-slate-500 mt-1">
-                          Master-Admin controls for Google Search Console verification, platform Open Graph cards, AI Engine JSON-LD schemas, and live sitemap indexing.
+                          Master-Admin controls for Google Search Console, Bing Webmaster, Microsoft Clarity, Open Graph cards, AI Answer Engine JSON-LD schemas, and live sitemap indexing.
                         </p>
                       </div>
                       <span
@@ -1709,185 +1737,413 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
                     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
                       {/* Left Column: Config Form */}
-                      <div className="xl:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-5">
-                        {/* Google Search Console */}
-                        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                              Google Search Console Verification
-                            </label>
-                            {sanitizedGsc && (
-                              <span className="text-[11px] font-bold text-emerald-700">Token Ready</span>
+                      <div className="xl:col-span-7 space-y-6">
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-5">
+                          <h4 className="text-sm font-black text-slate-900">Webmaster Verification &amp; Analytics</h4>
+
+                          {/* Google Search Console */}
+                          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                Google Search Console Verification
+                              </label>
+                              {sanitizedGsc && (
+                                <span className="text-[11px] font-bold text-emerald-700">Token Ready</span>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              placeholder="Paste verification token or full <meta name='google-site-verification' ...>"
+                              value={seoConfig.googleVerification}
+                              onChange={(e) => setSeoConfig({ ...seoConfig, googleVerification: e.target.value })}
+                              className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                            />
+                            {sanitizedGsc ? (
+                              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200">
+                                <code className="text-[11px] text-slate-600 font-mono truncate">
+                                  &lt;meta name=&quot;google-site-verification&quot; content=&quot;{sanitizedGsc}&quot; /&gt;
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(`<meta name="google-site-verification" content="${sanitizedGsc}" />`);
+                                    showToast('Google verification meta tag copied!');
+                                  }}
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
+                                  title="Copy Meta Tag"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-slate-500">
+                                Paste your Google Search Console HTML tag token and save. Injected automatically across server and client responses.
+                              </p>
                             )}
                           </div>
-                          <input
-                            type="text"
-                            placeholder="Paste verification token or full <meta name='google-site-verification' ...>"
-                            value={seoConfig.googleVerification}
-                            onChange={(e) => setSeoConfig({ ...seoConfig, googleVerification: e.target.value })}
-                            className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-emerald-500 font-mono"
-                          />
-                          {sanitizedGsc ? (
-                            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200">
-                              <code className="text-[11px] text-slate-600 font-mono truncate">
-                                &lt;meta name=&quot;google-site-verification&quot; content=&quot;{sanitizedGsc}&quot; /&gt;
-                              </code>
+
+                          {/* Bing Webmaster Tools */}
+                          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                Bing Webmaster Tools Verification (msvalidate.01)
+                              </label>
+                              {sanitizedBing && (
+                                <span className="text-[11px] font-bold text-emerald-700">Token Ready</span>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              placeholder="Paste msvalidate.01 content token or full Bing meta tag"
+                              value={seoConfig.bingVerification || ''}
+                              onChange={(e) => setSeoConfig({ ...seoConfig, bingVerification: e.target.value })}
+                              className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                            />
+                            {sanitizedBing && (
+                              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200">
+                                <code className="text-[11px] text-slate-600 font-mono truncate">
+                                  &lt;meta name=&quot;msvalidate.01&quot; content=&quot;{sanitizedBing}&quot; /&gt;
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(`<meta name="msvalidate.01" content="${sanitizedBing}" />`);
+                                    showToast('Bing verification meta tag copied!');
+                                  }}
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
+                                  title="Copy Bing Meta Tag"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Microsoft Clarity Project ID */}
+                          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                Microsoft Clarity Project ID
+                              </label>
+                              {sanitizedClarity && (
+                                <span className="text-[11px] font-bold text-emerald-700">Active on Save</span>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              placeholder="e.g. q9x3abc123"
+                              value={seoConfig.clarityProjectId || ''}
+                              onChange={(e) => setSeoConfig({ ...seoConfig, clarityProjectId: e.target.value })}
+                              className={`w-full px-4 py-3 rounded-xl border bg-white text-sm focus:outline-none font-mono ${
+                                clarityInvalid ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
+                              }`}
+                            />
+                            <p className={`text-[11px] ${clarityInvalid ? 'text-rose-600 font-semibold' : 'text-slate-500'}`}>
+                              {clarityInvalid
+                                ? 'Enter a valid alphanumeric Clarity Project ID (4–40 characters, letters/numbers/_/- only).'
+                                : 'Heatmaps & session replay script loads cleanly from clarity.ms only when a valid ID is configured.'}
+                            </p>
+                          </div>
+
+                          {/* Global Title & Description */}
+                          <div className="space-y-2 pt-2">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-bold text-slate-700">Platform Default Meta &amp; OG Title</label>
+                              <span className="text-[11px] font-mono tabular-nums text-slate-400">{effectiveTitle.length} chars</span>
+                            </div>
+                            <input
+                              type="text"
+                              value={effectiveTitle}
+                              onChange={(e) =>
+                                setSeoConfig({
+                                  ...seoConfig,
+                                  metaTitle: e.target.value,
+                                  defaultTitle: e.target.value,
+                                })
+                              }
+                              className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-bold text-slate-700">Platform Default Meta &amp; OG Description</label>
+                              <span className="text-[11px] font-mono tabular-nums text-slate-400">{effectiveDesc.length} / 160</span>
+                            </div>
+                            <textarea
+                              rows={3}
+                              value={effectiveDesc}
+                              onChange={(e) =>
+                                setSeoConfig({
+                                  ...seoConfig,
+                                  metaDescription: e.target.value,
+                                  defaultDescription: e.target.value,
+                                })
+                              }
+                              className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 resize-none"
+                            />
+                          </div>
+
+                          {/* Default OG Image + Cloudinary Upload */}
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-slate-700">Default Branded OG Banner URL (1200×630)</label>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={seoConfig.defaultOgImage || ''}
+                                placeholder="https://pagebee.in/og-banner.png"
+                                onChange={(e) => setSeoConfig({ ...seoConfig, defaultOgImage: e.target.value })}
+                                className="flex-1 px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                              />
+                              <label className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer transition shrink-0">
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  disabled={isUploadingOgImage}
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    setIsUploadingOgImage(true);
+                                    try {
+                                      const uploadedUrl = await uploadToCloudinary(file, undefined, 'platform/seo');
+                                      setSeoConfig((prev) => ({ ...prev, defaultOgImage: uploadedUrl }));
+                                      showToast('OG Banner uploaded to Cloudinary! Click Save to publish.');
+                                    } catch (err: any) {
+                                      showToast('Upload failed: ' + (err?.message || 'Unknown error'), 'error');
+                                    } finally {
+                                      setIsUploadingOgImage(false);
+                                      e.target.value = '';
+                                    }
+                                  }}
+                                />
+                                <RefreshCw className={`w-3.5 h-3.5 ${isUploadingOgImage ? 'animate-spin' : ''}`} />
+                                {isUploadingOgImage ? 'Uploading...' : 'Upload Cloudinary'}
+                              </label>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                              <label className="text-xs font-bold text-slate-700">Canonical Base URL</label>
+                              <input
+                                type="text"
+                                value={seoConfig.canonicalBaseUrl || 'https://pagebee.in'}
+                                onChange={(e) => setSeoConfig({ ...seoConfig, canonicalBaseUrl: e.target.value })}
+                                className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-xs font-bold text-slate-700">Search Engine Indexing</label>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard.writeText(`<meta name="google-site-verification" content="${sanitizedGsc}" />`);
-                                  showToast('Verification meta tag copied!');
-                                }}
-                                className="p-1.5 text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
-                                title="Copy Meta Tag"
+                                onClick={() => setSeoConfig({ ...seoConfig, allowIndexing: !isIndexable })}
+                                className={`w-full px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                                  isIndexable
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : 'bg-slate-100 border-slate-200 text-slate-700'
+                                }`}
                               >
-                                <Copy className="w-3.5 h-3.5" />
+                                <span>{isIndexable ? 'Allow Search & AI Crawlers' : 'Disallow Crawling (Staging)'}</span>
+                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${isIndexable ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white'}`}>
+                                  {isIndexable ? 'ON' : 'OFF'}
+                                </span>
                               </button>
                             </div>
-                          ) : (
-                            <p className="text-[11px] text-slate-500">
-                              In Google Search Console, choose HTML tag verification, paste the token above, and save. Server &amp; client responses inject it automatically on every page.
+                          </div>
+
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-slate-700">Global SEO &amp; GEO Keywords</label>
+                            <input
+                              type="text"
+                              value={seoConfig.keywords}
+                              onChange={(e) => setSeoConfig({ ...seoConfig, keywords: e.target.value })}
+                              className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                        </div>
+
+                        {/* AEO & GEO Entity Settings + Editable FAQ Schema */}
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-5">
+                          <div>
+                            <h4 className="text-sm font-black text-slate-900">AEO &amp; GEO Entity Settings</h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Configure how ChatGPT, Perplexity, Google AI Overviews, and Search Engines identify your brand and structured schemas.
                             </p>
-                          )}
-                        </div>
-
-                        {/* Global Title & Description */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold text-slate-700">Platform Default Meta &amp; OG Title</label>
-                            <span className="text-[11px] font-mono tabular-nums text-slate-400">{effectiveTitle.length} chars</span>
                           </div>
-                          <input
-                            type="text"
-                            value={effectiveTitle}
-                            onChange={(e) =>
-                              setSeoConfig({
-                                ...seoConfig,
-                                metaTitle: e.target.value,
-                                defaultTitle: e.target.value,
-                              })
-                            }
-                            className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
 
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold text-slate-700">Platform Default Meta &amp; OG Description</label>
-                            <span className="text-[11px] font-mono tabular-nums text-slate-400">{effectiveDesc.length} / 160</span>
-                          </div>
-                          <textarea
-                            rows={3}
-                            value={effectiveDesc}
-                            onChange={(e) =>
-                              setSeoConfig({
-                                ...seoConfig,
-                                metaDescription: e.target.value,
-                                defaultDescription: e.target.value,
-                              })
-                            }
-                            className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 resize-none"
-                          />
-                        </div>
-
-                        {/* Default OG Image + Cloudinary Upload */}
-                        <div className="space-y-2">
-                          <label className="text-xs font-bold text-slate-700">Default Branded OG Banner URL (1200×630)</label>
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <input
-                              type="text"
-                              value={seoConfig.defaultOgImage || ''}
-                              placeholder="https://pagebee.in/og-banner.png"
-                              onChange={(e) => setSeoConfig({ ...seoConfig, defaultOgImage: e.target.value })}
-                              className="flex-1 px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
-                            />
-                            <label className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer transition shrink-0">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-slate-700">Organization Name</label>
                               <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                disabled={isUploadingOgImage}
-                                onChange={async (e) => {
-                                  const file = e.target.files?.[0];
-                                  if (!file) return;
-                                  setIsUploadingOgImage(true);
-                                  try {
-                                    const uploadedUrl = await uploadToCloudinary(file, undefined, 'platform/seo');
-                                    setSeoConfig((prev) => ({ ...prev, defaultOgImage: uploadedUrl }));
-                                    showToast('OG Banner uploaded to Cloudinary! Click Save to publish.');
-                                  } catch (err: any) {
-                                    showToast('Upload failed: ' + (err?.message || 'Unknown error'), 'error');
-                                  } finally {
-                                    setIsUploadingOgImage(false);
-                                    e.target.value = '';
-                                  }
-                                }}
+                                type="text"
+                                placeholder="PageBee"
+                                value={seoConfig.organizationName || 'PageBee'}
+                                onChange={(e) => setSeoConfig({ ...seoConfig, organizationName: e.target.value })}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
                               />
-                              <RefreshCw className={`w-3.5 h-3.5 ${isUploadingOgImage ? 'animate-spin' : ''}`} />
-                              {isUploadingOgImage ? 'Uploading...' : 'Upload Cloudinary'}
-                            </label>
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-slate-700">Founder Name</label>
+                              <input
+                                type="text"
+                                placeholder="Optional"
+                                value={seoConfig.founderName || ''}
+                                onChange={(e) => setSeoConfig({ ...seoConfig, founderName: e.target.value })}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-slate-700">Country / Region</label>
+                              <input
+                                type="text"
+                                placeholder="India"
+                                value={seoConfig.countryRegion || 'India'}
+                                onChange={(e) => setSeoConfig({ ...seoConfig, countryRegion: e.target.value })}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="space-y-2">
-                            <label className="text-xs font-bold text-slate-700">Canonical Base URL</label>
-                            <input
-                              type="text"
-                              value={seoConfig.canonicalBaseUrl || 'https://pagebee.in'}
-                              onChange={(e) => setSeoConfig({ ...seoConfig, canonicalBaseUrl: e.target.value })}
-                              className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 font-mono"
-                            />
-                          </div>
-
-                          <div className="space-y-2">
-                            <label className="text-xs font-bold text-slate-700">Search Engine Indexing</label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <button
                               type="button"
-                              onClick={() => setSeoConfig({ ...seoConfig, allowIndexing: !isIndexable })}
-                              className={`w-full px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                                isIndexable
+                              onClick={() => setSeoConfig({ ...seoConfig, includeSoftwareAppSchema: !includeSoftware })}
+                              className={`px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                                includeSoftware
                                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                  : 'bg-slate-100 border-slate-200 text-slate-700'
+                                  : 'bg-slate-50 border-slate-200 text-slate-600'
                               }`}
                             >
-                              <span>{isIndexable ? 'Allow Search & AI Crawlers' : 'Disallow Crawling (Staging)'}</span>
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${isIndexable ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white'}`}>
-                                {isIndexable ? 'ON' : 'OFF'}
+                              <span>SoftwareApplication JSON-LD</span>
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${includeSoftware ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white'}`}>
+                                {includeSoftware ? 'ON' : 'OFF'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSeoConfig({ ...seoConfig, includeLocalBusinessSchema: !includeLocalBiz })}
+                              className={`px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                                includeLocalBiz
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                  : 'bg-slate-50 border-slate-200 text-slate-600'
+                              }`}
+                            >
+                              <span>LocalBusiness JSON-LD</span>
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase ${includeLocalBiz ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white'}`}>
+                                {includeLocalBiz ? 'ON' : 'OFF'}
                               </span>
                             </button>
                           </div>
-                        </div>
 
-                        <div className="space-y-2">
-                          <label className="text-xs font-bold text-slate-700">Global SEO &amp; GEO Keywords</label>
-                          <input
-                            type="text"
-                            value={seoConfig.keywords}
-                            onChange={(e) => setSeoConfig({ ...seoConfig, keywords: e.target.value })}
-                            className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
+                          {/* Editable AEO FAQs */}
+                          <div className="space-y-3 pt-2 border-t border-slate-100">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h5 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                                  AI Answer Engine FAQ Q&amp;A ({aeoFaqs.length})
+                                </h5>
+                                <p className="text-[11px] text-slate-500">Published directly as FAQPage JSON-LD for Google AI Overviews, Perplexity &amp; ChatGPT.</p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSeoConfig({ ...seoConfig, aeoFaqs: DEFAULT_AEO_FAQS })}
+                                  className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[11px] font-bold text-slate-600 cursor-pointer"
+                                >
+                                  Reset Defaults
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSeoConfig({
+                                      ...seoConfig,
+                                      aeoFaqs: [...aeoFaqs, { question: '', answer: '' }],
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-bold text-emerald-800 cursor-pointer"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  Add FAQ
+                                </button>
+                              </div>
+                            </div>
 
-                        <button
-                          type="button"
-                          disabled={isSavingSeo}
-                          onClick={async () => {
-                            setIsSavingSeo(true);
-                            try {
-                              const saved = await adminSaveSeoConfig(seoConfig);
-                              setSeoConfig(saved);
-                              showToast('SEO, AEO & Indexing settings saved to system_settings/seo_config!');
-                            } catch (err: any) {
-                              showToast('Error saving SEO settings: ' + (err?.message || 'Unknown error'), 'error');
-                            } finally {
-                              setIsSavingSeo(false);
-                            }
-                          }}
-                          className="w-full sm:w-auto px-6 py-3.5 bg-[#14532D] hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
-                        >
-                          {isSavingSeo ? 'Saving to Firestore...' : 'Save SEO, AEO & Indexing Settings'}
-                        </button>
+                            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                              {aeoFaqs.length === 0 && (
+                                <p className="text-xs text-slate-400 italic py-4 text-center border border-dashed border-slate-200 rounded-2xl">
+                                  No custom FAQs added. Default PageBee FAQs will be used automatically.
+                                </p>
+                              )}
+                              {aeoFaqs.map((faq, idx) => (
+                                <div key={idx} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-black uppercase text-slate-500">FAQ #{idx + 1}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSeoConfig({
+                                          ...seoConfig,
+                                          aeoFaqs: aeoFaqs.filter((_, i) => i !== idx),
+                                        })
+                                      }
+                                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                      title="Remove FAQ"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                  <input
+                                    type="text"
+                                    placeholder="Question (e.g., How do I create a free WhatsApp store?)"
+                                    value={faq.question}
+                                    onChange={(e) => {
+                                      const next = aeoFaqs.map((item, i) =>
+                                        i === idx ? { ...item, question: e.target.value } : item
+                                      );
+                                      setSeoConfig({ ...seoConfig, aeoFaqs: next });
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    placeholder="Concise, direct answer for AI search engines..."
+                                    value={faq.answer}
+                                    onChange={(e) => {
+                                      const next = aeoFaqs.map((item, i) =>
+                                        i === idx ? { ...item, answer: e.target.value } : item
+                                      );
+                                      setSeoConfig({ ...seoConfig, aeoFaqs: next });
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500 resize-none"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isSavingSeo}
+                            onClick={async () => {
+                              setIsSavingSeo(true);
+                              try {
+                                const saved = await adminSaveSeoConfig(seoConfig);
+                                setSeoConfig(saved);
+                                showToast('SEO, AEO, GEO & Webmaster settings saved to Firestore!');
+                              } catch (err: any) {
+                                showToast('Error saving SEO settings: ' + (err?.message || 'Unknown error'), 'error');
+                              } finally {
+                                setIsSavingSeo(false);
+                              }
+                            }}
+                            className="w-full sm:w-auto px-6 py-3.5 bg-[#14532D] hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
+                          >
+                            {isSavingSeo ? 'Saving to Firestore...' : 'Save SEO, AEO, GEO & Webmaster Settings'}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Right Column: Share Preview, Sitemap Ping & AEO Schema Status */}
@@ -1916,7 +2172,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                             </div>
                           </div>
                           <p className="text-[11px] text-slate-500">
-                            Individual creator and vendor pages dynamically override this card server-side with their own business name, bio, and cover or logo image.
+                            Individual creator, vendor, and /tools/* SEO pages dynamically override this card server-side.
                           </p>
                         </div>
 
@@ -1926,7 +2182,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                             <div>
                               <h4 className="text-sm font-black text-slate-900">Dynamic Sitemap &amp; Robots.txt</h4>
                               <p className="text-[11px] text-slate-500 mt-0.5">
-                                Lists all active public storefronts &amp; creator bio hubs from Firestore.
+                                Lists /, legal pages, all 7 /tools/* SEO pages, and every active /@slug storefront from Firestore.
                               </p>
                             </div>
                           </div>
@@ -2029,6 +2285,39 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           )}
                         </div>
 
+                        {/* Live /tools/* SEO Service Pages */}
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3">
+                          <h4 className="text-sm font-black text-slate-900">Service SEO Pages (/tools/*)</h4>
+                          <p className="text-[11px] text-slate-500">
+                            Dedicated indexable pages with unique metadata, benefits, FAQPage JSON-LD, and signup intent CTAs.
+                          </p>
+                          <div className="space-y-1.5 text-xs">
+                            {[
+                              { slug: 'link-in-bio', label: 'Link in Bio Tool' },
+                              { slug: 'whatsapp-store', label: 'WhatsApp Online Store' },
+                              { slug: 'digital-stamp-card', label: 'Digital Stamp Card' },
+                              { slug: 'voice-reviews', label: 'Voice & Video Reviews' },
+                              { slug: 'affiliate-store', label: 'Affiliate Store & Reel Codes' },
+                              { slug: 'membership-passes', label: 'Membership Passes' },
+                              { slug: 'booking-rate-card', label: 'Booking & Rate Card' },
+                            ].map((item) => (
+                              <a
+                                key={item.slug}
+                                href={`/tools/${item.slug}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 transition"
+                              >
+                                <span className="font-semibold text-slate-700">{item.label}</span>
+                                <span className="font-mono text-[11px] text-emerald-700 flex items-center gap-1">
+                                  /tools/{item.slug}
+                                  <ExternalLink className="w-3 h-3" />
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+
                         {/* AEO & GEO Schema Coverage */}
                         <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3">
                           <h4 className="text-sm font-black text-slate-900">AEO &amp; GEO Schema.org Coverage</h4>
@@ -2038,7 +2327,21 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           <div className="space-y-2 text-xs">
                             <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
                               <span className="font-semibold text-slate-700">Landing Page</span>
-                              <span className="font-mono text-[11px] text-emerald-700">Organization • WebSite • SoftwareApplication • FAQPage</span>
+                              <span className="font-mono text-[11px] text-emerald-700">
+                                {[
+                                  'Organization',
+                                  'WebSite',
+                                  includeLocalBiz ? 'LocalBusiness' : null,
+                                  includeSoftware ? 'SoftwareApplication' : null,
+                                  'FAQPage',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="font-semibold text-slate-700">Tool Service Pages</span>
+                              <span className="font-mono text-[11px] text-emerald-700">SoftwareApplication • Breadcrumb • FAQPage</span>
                             </div>
                             <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
                               <span className="font-semibold text-slate-700">Creator &amp; Store Pages</span>

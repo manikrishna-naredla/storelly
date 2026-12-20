@@ -762,16 +762,51 @@ export async function adminSaveGlobalSettings(settings: PlatformGlobalSettings):
   }
 }
 
+export const DEFAULT_AEO_FAQS: Array<{ question: string; answer: string }> = [
+  {
+    question: 'What is the best free link in bio tool in India with direct UPI payments?',
+    answer: 'PageBee combines a link-in-bio page with a WhatsApp online store, Reel Code (#12) product finder, digital downloads, bookings, and direct 0% commission UPI payments via GPay, PhonePe, Paytm, and BHIM.',
+  },
+  {
+    question: 'How can I create a free WhatsApp online store without commission in India?',
+    answer: 'Sign up free on PageBee, add products or menu items with photos and prices, enter your WhatsApp number and UPI ID, and share your link or QR code. Customers pay you directly and send itemized orders straight to your WhatsApp with 0% commission.',
+  },
+  {
+    question: 'How do I sell PDFs, ebooks, presets, or Notion templates online in India?',
+    answer: 'Enable Digital Products on PageBee, upload your file, set your INR price, and share the link. Buyers pay via Razorpay or UPI and receive secure expiring download links automatically.',
+  },
+  {
+    question: 'Is there a digital loyalty stamp card app for cafes, salons, and retail shops?',
+    answer: 'Yes. Customers scan your printed A4 Counter QR without installing any app, earn loyalty stamps, and redeem single-use verified gift passes right at your billing counter.',
+  },
+  {
+    question: 'How does Instagram Reel Code (#12) product search work?',
+    answer: 'Assign short codes like #12 or #07 to any product, affiliate link, PDF, or booking service. Followers type that code on your PageBee page to jump straight to the exact item.',
+  },
+  {
+    question: 'Can salons, coaches, tutors, and doctors accept appointment bookings online?',
+    answer: 'Yes. Enable the Bookings module to display time slots, accept 1:1 consultation or salon appointments, and manage customer bookings and WhatsApp follow-ups in one dashboard.',
+  },
+];
+
 export const DEFAULT_SEO_CONFIG: PlatformSeoConfig = {
   googleVerification: 'R4dAqtGa80Kf66QkWWSs27d0wMKPFBuZBRaXDso-98k',
-  metaTitle: 'PageBee.in — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
+  bingVerification: '',
+  clarityProjectId: '',
+  metaTitle: 'PageBee — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
   metaDescription: 'Create a free WhatsApp online store, link in bio page, digital catalog, PDF download store, loyalty stamp card, appointment booking page, event tickets & QR counter standee in India with 0% commission direct UPI payments.',
-  defaultTitle: 'PageBee.in — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
+  defaultTitle: 'PageBee — Free WhatsApp Online Store, Link in Bio, Digital Products & Booking Tool India',
   defaultDescription: 'Create a free WhatsApp online store, link in bio page, digital catalog, PDF download store, loyalty stamp card, appointment booking page, event tickets & QR counter standee in India with 0% commission direct UPI payments.',
   defaultOgImage: 'https://pagebee.in/og-banner.png',
   canonicalBaseUrl: 'https://pagebee.in',
   keywords: 'link in bio india, free whatsapp online store builder, zero commission online store india, digital product catalog maker, sell pdf online india, digital loyalty stamp card app, salon appointment booking link, instagram reel code finder, qr menu standee india, event ticketing upi india, custom quote payment link, voice video reviews widget, freelancer rate card maker, creator commerce platform india, pagebee, pagebee.in',
   allowIndexing: true,
+  organizationName: 'PageBee',
+  founderName: '',
+  countryRegion: 'India',
+  includeLocalBusinessSchema: true,
+  includeSoftwareAppSchema: true,
+  aeoFaqs: DEFAULT_AEO_FAQS,
 };
 
 export const DEFAULT_LANDING_HERO: PlatformLandingHeroConfig = {
@@ -876,6 +911,34 @@ export function sanitizeGoogleVerificationToken(raw?: string | null): string {
   return val;
 }
 
+export function sanitizeBingVerificationToken(raw?: string | null): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  const metaMatch = val.match(/content=["']([^"']+)["']/i);
+  if (metaMatch?.[1]) return metaMatch[1].trim();
+  if (val.toLowerCase().startsWith('msvalidate.01=')) {
+    return val.slice('msvalidate.01='.length).trim();
+  }
+  return val.replace(/[<>"'`\s]/g, '').slice(0, 128);
+}
+
+export function sanitizeClarityId(raw?: string | null): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  return /^[a-zA-Z0-9_-]{4,40}$/.test(val) ? val : '';
+}
+
+function normalizeAeoFaqs(raw?: unknown): Array<{ question: string; answer: string }> {
+  if (!Array.isArray(raw)) return DEFAULT_AEO_FAQS;
+  const cleaned = raw
+    .map((item: any) => ({
+      question: String(item?.question || '').trim(),
+      answer: String(item?.answer || '').trim(),
+    }))
+    .filter((item) => item.question.length > 0 && item.answer.length > 0);
+  return cleaned;
+}
+
 function normalizeSeoConfig(raw?: Partial<PlatformSeoConfig> | null): PlatformSeoConfig {
   const title = (raw?.defaultTitle || raw?.metaTitle || DEFAULT_SEO_CONFIG.metaTitle).trim();
   const desc = (raw?.defaultDescription || raw?.metaDescription || DEFAULT_SEO_CONFIG.metaDescription).trim();
@@ -885,6 +948,8 @@ function normalizeSeoConfig(raw?: Partial<PlatformSeoConfig> | null): PlatformSe
   const ogImage = (raw?.defaultOgImage || DEFAULT_SEO_CONFIG.defaultOgImage || 'https://pagebee.in/og-banner.png').trim();
   return {
     googleVerification: sanitizeGoogleVerificationToken(raw?.googleVerification) || DEFAULT_SEO_CONFIG.googleVerification,
+    bingVerification: sanitizeBingVerificationToken(raw?.bingVerification),
+    clarityProjectId: sanitizeClarityId(raw?.clarityProjectId),
     metaTitle: title,
     metaDescription: desc,
     defaultTitle: title,
@@ -893,6 +958,12 @@ function normalizeSeoConfig(raw?: Partial<PlatformSeoConfig> | null): PlatformSe
     canonicalBaseUrl: canonical || 'https://pagebee.in',
     keywords: (raw?.keywords || DEFAULT_SEO_CONFIG.keywords).trim(),
     allowIndexing: raw?.allowIndexing !== false,
+    organizationName: String(raw?.organizationName || DEFAULT_SEO_CONFIG.organizationName || 'PageBee').trim() || 'PageBee',
+    founderName: String(raw?.founderName || '').trim(),
+    countryRegion: String(raw?.countryRegion || DEFAULT_SEO_CONFIG.countryRegion || 'India').trim() || 'India',
+    includeLocalBusinessSchema: raw?.includeLocalBusinessSchema !== false,
+    includeSoftwareAppSchema: raw?.includeSoftwareAppSchema !== false,
+    aeoFaqs: raw?.aeoFaqs === undefined ? DEFAULT_AEO_FAQS : normalizeAeoFaqs(raw.aeoFaqs),
     lastSitemapPingAt: raw?.lastSitemapPingAt,
     lastSitemapUrlCount: raw?.lastSitemapUrlCount,
     updatedAt: raw?.updatedAt,
@@ -903,20 +974,42 @@ let inMemorySeoConfig: PlatformSeoConfig = (() => {
   if (typeof window !== 'undefined') {
     try {
       const gsc = localStorage.getItem('storelly_seo_gsc');
+      const bing = localStorage.getItem('pagebee_seo_bing');
+      const clarity = localStorage.getItem('pagebee_seo_clarity');
       const title = localStorage.getItem('storelly_seo_title');
       const desc = localStorage.getItem('storelly_seo_desc');
       const keywords = localStorage.getItem('storelly_seo_keywords');
       const ogImg = localStorage.getItem('pagebee_seo_og_image');
       const canonical = localStorage.getItem('pagebee_seo_canonical');
       const allowIdx = localStorage.getItem('pagebee_seo_allow_indexing');
+      const orgName = localStorage.getItem('pagebee_seo_org_name');
+      const founderName = localStorage.getItem('pagebee_seo_founder_name');
+      const country = localStorage.getItem('pagebee_seo_country');
+      const includeLocal = localStorage.getItem('pagebee_seo_local_schema');
+      const includeSoftware = localStorage.getItem('pagebee_seo_software_schema');
+      const faqsRaw = localStorage.getItem('pagebee_seo_aeo_faqs');
+      let parsedFaqs: Array<{ question: string; answer: string }> | undefined;
+      if (faqsRaw) {
+        try {
+          parsedFaqs = JSON.parse(faqsRaw);
+        } catch {}
+      }
       return normalizeSeoConfig({
         googleVerification: gsc || DEFAULT_SEO_CONFIG.googleVerification,
+        bingVerification: bing || '',
+        clarityProjectId: clarity || '',
         metaTitle: title || DEFAULT_SEO_CONFIG.metaTitle,
         metaDescription: desc || DEFAULT_SEO_CONFIG.metaDescription,
         defaultOgImage: ogImg || DEFAULT_SEO_CONFIG.defaultOgImage,
         canonicalBaseUrl: canonical || DEFAULT_SEO_CONFIG.canonicalBaseUrl,
         keywords: keywords || DEFAULT_SEO_CONFIG.keywords,
         allowIndexing: allowIdx === null ? true : allowIdx !== 'false',
+        organizationName: orgName || 'PageBee',
+        founderName: founderName || '',
+        countryRegion: country || 'India',
+        includeLocalBusinessSchema: includeLocal === null ? true : includeLocal !== 'false',
+        includeSoftwareAppSchema: includeSoftware === null ? true : includeSoftware !== 'false',
+        aeoFaqs: parsedFaqs,
       });
     } catch {}
   }
@@ -935,12 +1028,20 @@ function persistSeoToLocalStorage(data: PlatformSeoConfig) {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem('storelly_seo_gsc', data.googleVerification || '');
+    localStorage.setItem('pagebee_seo_bing', data.bingVerification || '');
+    localStorage.setItem('pagebee_seo_clarity', data.clarityProjectId || '');
     localStorage.setItem('storelly_seo_title', data.defaultTitle || data.metaTitle || '');
     localStorage.setItem('storelly_seo_desc', data.defaultDescription || data.metaDescription || '');
     localStorage.setItem('storelly_seo_keywords', data.keywords || '');
     localStorage.setItem('pagebee_seo_og_image', data.defaultOgImage || '');
     localStorage.setItem('pagebee_seo_canonical', data.canonicalBaseUrl || 'https://pagebee.in');
     localStorage.setItem('pagebee_seo_allow_indexing', String(data.allowIndexing !== false));
+    localStorage.setItem('pagebee_seo_org_name', data.organizationName || 'PageBee');
+    localStorage.setItem('pagebee_seo_founder_name', data.founderName || '');
+    localStorage.setItem('pagebee_seo_country', data.countryRegion || 'India');
+    localStorage.setItem('pagebee_seo_local_schema', String(data.includeLocalBusinessSchema !== false));
+    localStorage.setItem('pagebee_seo_software_schema', String(data.includeSoftwareAppSchema !== false));
+    localStorage.setItem('pagebee_seo_aeo_faqs', JSON.stringify(data.aeoFaqs || []));
   } catch {}
 }
 
@@ -1032,16 +1133,38 @@ export function applyPlatformSeo(seo: PlatformSeoConfig) {
     el.setAttribute('content', content);
   };
 
-  // Always apply Google verification & robots indexing policy
+  // Always apply Google/Bing verification, Clarity analytics, & robots indexing policy
   if (normalized.googleVerification) {
     upsertMeta('name', 'google-site-verification', normalized.googleVerification);
   }
+  if (normalized.bingVerification) {
+    upsertMeta('name', 'msvalidate.01', normalized.bingVerification);
+  }
   upsertMeta('name', 'robots', normalized.allowIndexing === false ? 'noindex, nofollow' : 'index, follow');
 
-  // Do not overwrite active public vendor/creator page metadata
+  // Safely inject Microsoft Clarity once when a valid project ID is configured
+  const clarityId = sanitizeClarityId(normalized.clarityProjectId);
+  if (clarityId && typeof window !== 'undefined' && !document.getElementById('pagebee-ms-clarity')) {
+    try {
+      const w = window as any;
+      w.clarity =
+        w.clarity ||
+        function (...args: any[]) {
+          (w.clarity.q = w.clarity.q || []).push(args);
+        };
+      const script = document.createElement('script');
+      script.id = 'pagebee-ms-clarity';
+      script.async = true;
+      script.src = `https://www.clarity.ms/tag/${encodeURIComponent(clarityId)}`;
+      document.head.appendChild(script);
+    } catch {}
+  }
+
+  // Do not overwrite active public vendor/creator page or /tools/* SEO landing page metadata
   const pathname = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '';
   const cleanRootCheck = pathname.replace(/^\/+|\/+$/g, '');
-  const nonStorePaths = new Set(['', 'login', 'signup', 'register', 'admin', 'master-admin', 'dashboard', 'settings', 'onboarding', 'privacy', 'terms', 'refund-policy', 'contact']);
+  const nonStorePaths = new Set(['', 'login', 'signup', 'register', 'admin', 'master-admin', 'dashboard', 'settings', 'onboarding', 'privacy', 'terms', 'refund-policy', 'contact', 'tools']);
+  const isToolSeoPath = pathname.startsWith('/tools/');
   const isSpecificPublicStore =
     pathname.startsWith('/store/') ||
     pathname.startsWith('/@') ||
@@ -1050,7 +1173,7 @@ export function applyPlatformSeo(seo: PlatformSeoConfig) {
     pathname.startsWith('/card/') ||
     (cleanRootCheck.length > 0 && !nonStorePaths.has(cleanRootCheck.split('/')[0]));
 
-  if (isSpecificPublicStore) {
+  if (isSpecificPublicStore || isToolSeoPath) {
     return;
   }
 
@@ -1059,6 +1182,11 @@ export function applyPlatformSeo(seo: PlatformSeoConfig) {
   const baseUrl = normalized.canonicalBaseUrl || 'https://pagebee.in';
   const rawOgImage = normalized.defaultOgImage || `${baseUrl}/og-banner.png`;
   const ogImage = rawOgImage.startsWith('/') ? `${baseUrl}${rawOgImage}` : rawOgImage;
+  const orgName = normalized.organizationName || 'PageBee';
+  const countryRegion = normalized.countryRegion || 'India';
+  const founderName = (normalized.founderName || '').trim();
+  const activeFaqs =
+    normalized.aeoFaqs && normalized.aeoFaqs.length > 0 ? normalized.aeoFaqs : DEFAULT_AEO_FAQS;
 
   if (title) {
     document.title = title;
@@ -1101,130 +1229,113 @@ export function applyPlatformSeo(seo: PlatformSeoConfig) {
       schemaTag.setAttribute('id', 'pagebee-seo-schema');
       document.head.appendChild(schemaTag);
     }
+
+    const graph: Array<Record<string, any>> = [
+      {
+        '@type': 'Organization',
+        '@id': `${baseUrl}/#organization`,
+        name: orgName,
+        alternateName: ['PageBee', 'PageBee.in'],
+        url: baseUrl,
+        logo: `${baseUrl}/icons/icon-512.png`,
+        ...(founderName ? { founder: { '@type': 'Person', name: founderName } } : {}),
+        areaServed: { '@type': 'Country', name: countryRegion },
+        sameAs: ['https://twitter.com/pagebeein', 'https://instagram.com/pagebeein'],
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${baseUrl}/#website`,
+        url: baseUrl,
+        name: orgName,
+        description: desc,
+        publisher: { '@id': `${baseUrl}/#organization` },
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${baseUrl}/?q={search_term_string}`,
+          'query-input': 'required name=search_term_string',
+        },
+      },
+    ];
+
+    if (normalized.includeLocalBusinessSchema !== false) {
+      graph.push({
+        '@type': 'LocalBusiness',
+        '@id': `${baseUrl}/#localbusiness`,
+        name: orgName,
+        url: baseUrl,
+        image: ogImage,
+        description: desc,
+        priceRange: '₹0 - ₹199',
+        address: {
+          '@type': 'PostalAddress',
+          addressCountry: countryRegion,
+        },
+        areaServed: { '@type': 'Country', name: countryRegion },
+      });
+    }
+
+    if (normalized.includeSoftwareAppSchema !== false) {
+      graph.push({
+        '@type': 'SoftwareApplication',
+        '@id': `${baseUrl}/#software`,
+        name: title || `${orgName} — WhatsApp Store, Link in Bio & Creator Commerce OS`,
+        alternateName: ['PageBee', 'PageBee.in'],
+        operatingSystem: 'Web, iOS, Android',
+        applicationCategory: 'BusinessApplication',
+        applicationSubCategory: 'E-Commerce, Link in Bio, Booking & Loyalty Platform',
+        areaServed: { '@type': 'Country', name: countryRegion },
+        inLanguage: ['en-IN', 'en'],
+        url: baseUrl,
+        description: desc,
+        featureList: [
+          'Zero-commission WhatsApp online store & product catalog',
+          'Creator link-in-bio page with Instagram Reel Code (#12) instant finder',
+          'Direct UPI payments (Google Pay, PhonePe, Paytm, BHIM) & Razorpay checkout',
+          'Digital product & PDF download store with signed delivery links',
+          'Digital loyalty stamp cards & counter QR offer passes',
+          '1:1 consultation & salon appointment booking calendar',
+          'Event ticketing with live seat holds & QR entry passes',
+          'Voice, video & text customer review collection with embeddable widget',
+          'Affiliate recommendations hub & media kit rate card',
+        ],
+        offers: [
+          { '@type': 'Offer', name: 'Free Plan', price: '0', priceCurrency: 'INR' },
+          { '@type': 'Offer', name: 'Pro Plan', price: '199', priceCurrency: 'INR' },
+        ],
+      });
+    }
+
+    graph.push({
+      '@type': 'ItemList',
+      name: `${orgName} Core Modules & Business Tools`,
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Free Link in Bio Tool for Indian Creators', url: `${baseUrl}/tools/link-in-bio` },
+        { '@type': 'ListItem', position: 2, name: 'Free WhatsApp Online Store & Catalog Builder', url: `${baseUrl}/tools/whatsapp-store` },
+        { '@type': 'ListItem', position: 3, name: 'Digital Loyalty Stamp Card & QR Rewards', url: `${baseUrl}/tools/digital-stamp-card` },
+        { '@type': 'ListItem', position: 4, name: 'Customer Voice, Video & Text Review Collector', url: `${baseUrl}/tools/voice-reviews` },
+        { '@type': 'ListItem', position: 5, name: 'Affiliate Product Grid & Reel Code Finder', url: `${baseUrl}/tools/affiliate-store` },
+        { '@type': 'ListItem', position: 6, name: 'Digital Membership Passes & QR Check-In', url: `${baseUrl}/tools/membership-passes` },
+        { '@type': 'ListItem', position: 7, name: '1:1 Paid Consultation Booking & Rate Card', url: `${baseUrl}/tools/booking-rate-card` },
+      ],
+    });
+
+    if (activeFaqs.length > 0) {
+      graph.push({
+        '@type': 'FAQPage',
+        mainEntity: activeFaqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
+          },
+        })),
+      });
+    }
+
     schemaTag.textContent = JSON.stringify({
       '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'Organization',
-          '@id': `${baseUrl}/#organization`,
-          name: 'PageBee.in',
-          url: baseUrl,
-          logo: `${baseUrl}/icons/icon-512.png`,
-          sameAs: ['https://twitter.com/pagebeein', 'https://instagram.com/pagebeein'],
-        },
-        {
-          '@type': 'WebSite',
-          '@id': `${baseUrl}/#website`,
-          url: baseUrl,
-          name: 'PageBee.in',
-          description: desc,
-          publisher: { '@id': `${baseUrl}/#organization` },
-          potentialAction: {
-            '@type': 'SearchAction',
-            target: `${baseUrl}/?q={search_term_string}`,
-            'query-input': 'required name=search_term_string',
-          },
-        },
-        {
-          '@type': 'SoftwareApplication',
-          '@id': `${baseUrl}/#software`,
-          name: title || 'PageBee.in — WhatsApp Store, Link in Bio & Creator Commerce OS',
-          alternateName: ['PageBee', 'PageBee.in'],
-          operatingSystem: 'Web, iOS, Android',
-          applicationCategory: 'BusinessApplication',
-          applicationSubCategory: 'E-Commerce, Link in Bio, Booking & Loyalty Platform',
-          areaServed: { '@type': 'Country', name: 'India' },
-          inLanguage: ['en-IN', 'en'],
-          url: baseUrl,
-          description: desc,
-          featureList: [
-            'Zero-commission WhatsApp online store & product catalog',
-            'Creator link-in-bio page with Instagram Reel Code (#12) instant finder',
-            'Direct UPI payments (Google Pay, PhonePe, Paytm, BHIM) & Razorpay checkout',
-            'Digital product & PDF download store with signed delivery links',
-            'Digital loyalty stamp cards & counter QR offer passes',
-            '1:1 consultation & salon appointment booking calendar',
-            'Event ticketing with live seat holds & QR entry passes',
-            'Custom quote & commission payment links for freelancers',
-            'Voice, video & text customer review collection with embeddable widget',
-            'Affiliate recommendations hub & media kit rate card',
-          ],
-          offers: [
-            { '@type': 'Offer', name: 'Free Plan', price: '0', priceCurrency: 'INR' },
-            { '@type': 'Offer', name: 'Pro Plan', price: '199', priceCurrency: 'INR' },
-          ],
-        },
-        {
-          '@type': 'ItemList',
-          name: 'PageBee.in Core Modules & Business Tools',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: 'WhatsApp Online Store & Digital Catalog', url: `${baseUrl}/?intent=storefront` },
-            { '@type': 'ListItem', position: 2, name: 'Link in Bio & Reel Code (#12) Finder', url: `${baseUrl}/?intent=bio` },
-            { '@type': 'ListItem', position: 3, name: 'Sell PDFs, Ebooks & Digital Products', url: `${baseUrl}/?intent=digital_products` },
-            { '@type': 'ListItem', position: 4, name: 'Digital Loyalty Stamp Card App', url: `${baseUrl}/?intent=stamp_card` },
-            { '@type': 'ListItem', position: 5, name: 'Offers & Billing Counter QR Gift Passes', url: `${baseUrl}/?intent=offers` },
-            { '@type': 'ListItem', position: 6, name: '1:1 Appointment & Salon Booking Link', url: `${baseUrl}/?intent=bookings` },
-            { '@type': 'ListItem', position: 7, name: 'Event Ticketing & QR Entry Passes', url: `${baseUrl}/?intent=events` },
-            { '@type': 'ListItem', position: 8, name: 'Voice, Video & Text Customer Reviews Widget', url: `${baseUrl}/?intent=reviews` },
-            { '@type': 'ListItem', position: 9, name: 'Affiliate Gear & Recommendation Hub', url: `${baseUrl}/?intent=affiliate` },
-            { '@type': 'ListItem', position: 10, name: 'Creator Rate Card & Media Kit', url: `${baseUrl}/?intent=rate_card` },
-            { '@type': 'ListItem', position: 11, name: 'Custom Lead & Inquiry Forms', url: `${baseUrl}/?intent=forms` },
-          ],
-        },
-        {
-          '@type': 'FAQPage',
-          mainEntity: [
-            {
-              '@type': 'Question',
-              name: 'What is the best free link in bio tool in India with direct UPI payments?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'PageBee.in combines a link-in-bio page with a WhatsApp online store, Reel Code (#12) product finder, digital downloads, bookings, and direct 0% commission UPI payments via GPay, PhonePe, Paytm, and BHIM.',
-              },
-            },
-            {
-              '@type': 'Question',
-              name: 'How can I create a free WhatsApp online store without commission in India?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'Sign up free on PageBee.in, add products or menu items with photos and prices, enter your WhatsApp number and UPI ID, and share your link or QR code. Customers pay you directly and send itemized orders straight to your WhatsApp with 0% commission.',
-              },
-            },
-            {
-              '@type': 'Question',
-              name: 'How do I sell PDFs, ebooks, presets, or Notion templates online in India?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'Enable Digital Products on PageBee.in, upload your file, set your INR price, and share the link. Buyers pay via Razorpay or UPI and receive secure expiring download links automatically.',
-              },
-            },
-            {
-              '@type': 'Question',
-              name: 'Is there a digital loyalty stamp card app for cafes, salons, and retail shops?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'Yes. Customers scan your printed A4 Counter QR without installing any app, earn loyalty stamps, and redeem single-use verified gift passes right at your billing counter.',
-              },
-            },
-            {
-              '@type': 'Question',
-              name: 'How does Instagram Reel Code (#12) product search work?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'Assign short codes like #12 or #07 to any product, affiliate link, PDF, or booking service. Followers type that code on your PageBee.in page to jump straight to the exact item.',
-              },
-            },
-            {
-              '@type': 'Question',
-              name: 'Can salons, coaches, tutors, and doctors accept appointment bookings online?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'Yes. Enable the Bookings module to display time slots, accept 1:1 consultation or salon appointments, and manage customer bookings and WhatsApp follow-ups in one dashboard.',
-              },
-            },
-          ],
-        },
-      ],
+      '@graph': graph,
     });
   } catch {}
 }

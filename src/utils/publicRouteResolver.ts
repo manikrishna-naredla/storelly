@@ -81,6 +81,7 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'testimonials',
   'recommendations',
   'affiliate',
+  'picks',
   'catalog',
   'categories',
   'orders',
@@ -112,6 +113,7 @@ export const RESERVED_SYSTEM_PATHS = new Set([
   'refund-policy',
   'contact',
   'master-admin',
+  'tools',
 ]);
 
 /**
@@ -261,7 +263,7 @@ function parseTenantSubdomainSubpath(
   if (seg === 'quote' || seg === 'quotes') {
     return { explicitView: 'quotes', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/quote' };
   }
-  if (seg === 'recommendations' || seg === 'affiliate') {
+  if (seg === 'recommendations' || seg === 'affiliate' || seg === 'picks') {
     return { explicitView: 'recommendations', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/recommendations' };
   }
 
@@ -283,7 +285,7 @@ function parseTenantSubdomainSubpath(
   else if (queryView === 'consult' || queryView === 'consultations' || queryView === 'bookings') explicitView = 'consultations';
   else if (queryView === 'events' || queryView === 'event') explicitView = 'events';
   else if (queryView === 'quote' || queryView === 'quotes') explicitView = 'quotes';
-  else if (queryView === 'recommendations' || queryView === 'affiliate') explicitView = 'recommendations';
+  else if (queryView === 'recommendations' || queryView === 'affiliate' || queryView === 'picks') explicitView = 'recommendations';
 
   return {
     explicitView,
@@ -433,8 +435,8 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 6. Creator Recommendations & Affiliate Route: /recommendations/:slug, /affiliate/:slug
-  const recsMatch = pathname.match(/^\/(?:recommendations|affiliate)\/([^/?#]+)/i);
+  // 6. Creator Recommendations & Affiliate Route: /recommendations/:slug, /affiliate/:slug, /picks/:slug
+  const recsMatch = pathname.match(/^\/(?:recommendations|affiliate|picks)\/([^/?#]+)/i);
   if (recsMatch && recsMatch[1]) {
     const slug = decodeURIComponent(recsMatch[1]).trim();
     return {
@@ -464,7 +466,7 @@ export function resolvePublicRouteFromUrl(
       explicitView = 'quotes';
     } else if (queryView === 'reviews' || queryView === 'testimonials') {
       explicitView = 'reviews';
-    } else if (queryView === 'recommendations' || queryView === 'affiliate') {
+    } else if (queryView === 'recommendations' || queryView === 'affiliate' || queryView === 'picks') {
       explicitView = 'recommendations';
     }
 
@@ -533,7 +535,7 @@ export function resolvePublicRouteFromUrl(
     else if (subView === 'consult' || subView === 'consultations' || subView === 'book') explicitView = 'consultations';
     else if (subView === 'events' || subView === 'event') explicitView = 'events';
     else if (subView === 'quote' || subView === 'quotes') explicitView = 'quotes';
-    else if (subView === 'recommendations' || subView === 'affiliate') explicitView = 'recommendations';
+    else if (subView === 'recommendations' || subView === 'affiliate' || subView === 'picks') explicitView = 'recommendations';
     else if (queryView === 'events' || queryView === 'event') {
       explicitView = 'events';
     } else if (queryView === 'consult' || queryView === 'consultations' || queryView === 'bookings') {
@@ -636,7 +638,7 @@ export function resolvePublicRouteFromUrl(
 
   // 10c. Standalone Public Module Sub-Routes: /:slug/:module
   const slugModuleMatch = pathname.match(
-    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|testimonials|offers?|reels?|vip|stamp|hub|passes|pass|forms?|menu|rate-card|rates|store|shop|digital|portfolio|p|bio|links|card|consult|consultations|book|events?|quotes?|recommendations|affiliate)\/?$/i
+    /^\/([a-zA-Z0-9_.@-]+)\/(reviews?|testimonials|offers?|reels?|vip|stamp|hub|passes|pass|forms?|menu|rate-card|rates|store|shop|digital|portfolio|p|bio|links|card|consult|consultations|book|events?|quotes?|recommendations|affiliate|picks)\/?$/i
   );
   if (slugModuleMatch && slugModuleMatch[1] && slugModuleMatch[2]) {
     const rawCandidate = slugModuleMatch[1].replace(/^@/, '');
@@ -688,9 +690,9 @@ export function resolvePublicRouteFromUrl(
       } else if (modRaw === 'quote' || modRaw === 'quotes') {
         explicitView = 'quotes';
         canonicalPath = `/quote/${slug}`;
-      } else if (modRaw === 'recommendations' || modRaw === 'affiliate') {
+      } else if (modRaw === 'recommendations' || modRaw === 'affiliate' || modRaw === 'picks') {
         explicitView = 'recommendations';
-        canonicalPath = `/recommendations/${slug}`;
+        canonicalPath = `/${slug}/picks`;
       } else {
         explicitView = 'store';
         canonicalPath = `/store/${slug}`;
@@ -1208,8 +1210,12 @@ export function verifyModuleAvailability(
     }
 
     case 'recommendations': {
-      const isEnabled = isCreatorModuleEnabled(business, 'affiliate_products');
-      const isPublished = isCreatorModulePublished(business, 'affiliate_products');
+      const isEnabled = isCreator
+        ? isCreatorModuleEnabled(business, 'affiliate_products')
+        : modules.affiliate_products !== false;
+      const isPublished = isCreator
+        ? isCreatorModulePublished(business, 'affiliate_products')
+        : modules.affiliate_products !== false;
       return {
         isAvailable: (isEnabled && isPublished) || isExplicitOwnerPreview,
         title: !isEnabled ? 'Recommendations Inactive' : 'Recommendations Unpublished',

@@ -36,6 +36,8 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
+  Film,
+  CheckCircle2,
 } from "lucide-react";
 import { BusinessProfile, BusinessModules, EnabledSectionsConfig, UnifiedSectionKey } from "../../types";
 import { updateBusinessProfile } from "../../services/firebaseService";
@@ -199,6 +201,14 @@ export const PublicSectionsVisibilityPanel: React.FC<{
   );
   const [savingSectionKey, setSavingSectionKey] = useState<string | null>(null);
   const [sectionError, setSectionError] = useState<string | null>(null);
+  const [sectionToast, setSectionToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setSectionToast(msg);
+    setTimeout(() => {
+      setSectionToast((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  };
 
   useEffect(() => {
     setSections(resolveEnabledSections(business));
@@ -206,12 +216,16 @@ export const PublicSectionsVisibilityPanel: React.FC<{
 
   const getSectionIcon = (key: EnabledSectionKey) => {
     switch (key) {
-      case "showCatalog":
-        return <ShoppingBag className="w-4 h-4 text-emerald-600" />;
-      case "showOffers":
-        return <Gift className="w-4 h-4 text-amber-600" />;
       case "showBioLinks":
         return <LinkIcon className="w-4 h-4 text-purple-600" />;
+      case "showCatalog":
+        return <ShoppingBag className="w-4 h-4 text-emerald-600" />;
+      case "showCollections":
+        return <LayoutGrid className="w-4 h-4 text-emerald-700" />;
+      case "showOffers":
+        return <Gift className="w-4 h-4 text-amber-600" />;
+      case "showReelFinder":
+        return <Film className="w-4 h-4 text-rose-600" />;
       case "showAffiliate":
         return <Tag className="w-4 h-4 text-teal-600" />;
       case "showDigitalProducts":
@@ -222,6 +236,10 @@ export const PublicSectionsVisibilityPanel: React.FC<{
         return <CalendarCheck className="w-4 h-4 text-sky-600" />;
       case "showEvents":
         return <Ticket className="w-4 h-4 text-rose-600" />;
+      case "showRateCard":
+        return <ListOrdered className="w-4 h-4 text-emerald-700" />;
+      case "showPasses":
+        return <Ticket className="w-4 h-4 text-amber-600" />;
       case "showReviews":
         return <Star className="w-4 h-4 text-amber-500" />;
       case "showVipClub":
@@ -233,7 +251,8 @@ export const PublicSectionsVisibilityPanel: React.FC<{
 
   const persistSections = async (
     next: Required<EnabledSectionsConfig>,
-    savingId: string
+    savingId: string,
+    toastLabel?: string
   ) => {
     const previous = sections;
     setSectionError(null);
@@ -250,6 +269,7 @@ export const PublicSectionsVisibilityPanel: React.FC<{
         ...business,
         enabledSections: next,
       });
+      showToast(toastLabel || "Public page section visibility saved.");
     } catch (err: any) {
       console.error("Error updating enabledSections:", err);
       setSectionError(
@@ -262,22 +282,29 @@ export const PublicSectionsVisibilityPanel: React.FC<{
   };
 
   const handleToggleSection = (key: EnabledSectionKey) => {
+    const nextVal = !sections[key];
+    const opt = SECTION_VISIBILITY_OPTIONS.find((o) => o.key === key);
     const next: Required<EnabledSectionsConfig> = {
       ...sections,
-      [key]: !sections[key],
+      [key]: nextVal,
     };
-    persistSections(next, key);
+    persistSections(
+      next,
+      key,
+      `${opt?.label || "Section"} is now ${nextVal ? "visible" : "hidden"} on your public page.`
+    );
   };
 
   const applyPreset = (
     presetName: string,
-    overrides: Partial<Required<EnabledSectionsConfig>>
+    overrides: Partial<Required<EnabledSectionsConfig>>,
+    label: string
   ) => {
     const next: Required<EnabledSectionsConfig> = {
       ...ALL_SECTIONS_ENABLED,
       ...overrides,
     };
-    persistSections(next, presetName);
+    persistSections(next, presetName, `Applied "${label}" preset.`);
   };
 
   const visibleCount = Object.values(sections).filter(Boolean).length;
@@ -308,7 +335,7 @@ export const PublicSectionsVisibilityPanel: React.FC<{
           <button
             type="button"
             disabled={savingSectionKey !== null}
-            onClick={() => applyPreset("preset_all", ALL_SECTIONS_ENABLED)}
+            onClick={() => applyPreset("preset_all", ALL_SECTIONS_ENABLED, "Show All")}
             className="px-3 py-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer disabled:opacity-50"
           >
             Show All
@@ -317,18 +344,26 @@ export const PublicSectionsVisibilityPanel: React.FC<{
             type="button"
             disabled={savingSectionKey !== null}
             onClick={() =>
-              applyPreset("preset_offers_reviews", {
-                showCatalog: false,
-                showOffers: true,
-                showBioLinks: false,
-                showAffiliate: false,
-                showDigitalProducts: false,
-                showPortfolio: false,
-                showConsultations: false,
-                showEvents: false,
-                showReviews: true,
-                showVipClub: true,
-              })
+              applyPreset(
+                "preset_offers_reviews",
+                {
+                  showBioLinks: false,
+                  showCatalog: false,
+                  showCollections: false,
+                  showOffers: true,
+                  showReelFinder: false,
+                  showAffiliate: false,
+                  showDigitalProducts: false,
+                  showPortfolio: false,
+                  showConsultations: false,
+                  showEvents: false,
+                  showRateCard: false,
+                  showPasses: true,
+                  showReviews: true,
+                  showVipClub: true,
+                },
+                "Offers + Reviews Only"
+              )
             }
             className="px-3 py-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer disabled:opacity-50"
           >
@@ -338,18 +373,26 @@ export const PublicSectionsVisibilityPanel: React.FC<{
             type="button"
             disabled={savingSectionKey !== null}
             onClick={() =>
-              applyPreset("preset_bio_pdfs", {
-                showCatalog: false,
-                showOffers: false,
-                showBioLinks: true,
-                showAffiliate: true,
-                showDigitalProducts: true,
-                showPortfolio: false,
-                showConsultations: false,
-                showEvents: false,
-                showReviews: false,
-                showVipClub: false,
-              })
+              applyPreset(
+                "preset_bio_pdfs",
+                {
+                  showBioLinks: true,
+                  showCatalog: false,
+                  showCollections: false,
+                  showOffers: false,
+                  showReelFinder: false,
+                  showAffiliate: true,
+                  showDigitalProducts: true,
+                  showPortfolio: false,
+                  showConsultations: false,
+                  showEvents: false,
+                  showRateCard: false,
+                  showPasses: false,
+                  showReviews: true,
+                  showVipClub: false,
+                },
+                "Bio Links + PDFs Only"
+              )
             }
             className="px-3 py-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer disabled:opacity-50"
           >
@@ -357,6 +400,13 @@ export const PublicSectionsVisibilityPanel: React.FC<{
           </button>
         </div>
       </div>
+
+      {sectionToast && (
+        <div className="p-3 rounded-[var(--r12)] bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{sectionToast}</span>
+        </div>
+      )}
 
       {sectionError && (
         <div className="p-3 rounded-[var(--r12)] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
@@ -485,13 +535,15 @@ export const StandaloneToolsTogglePanel: React.FC<{
   const [modules, setModules] = useState<BusinessModules>(business.modules || {});
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setModules(business.modules || {});
   }, [business.id, business.modules]);
 
   const handleToggleTool = async (key: StandaloneToolOption['key']) => {
-    const currentEnabled = modules[key] !== false;
+    const currentEnabled = modules[key] === true;
+    const tool = STANDALONE_TOOL_OPTIONS.find((t) => t.key === key);
     const nextModules: BusinessModules = {
       ...modules,
       [key]: !currentEnabled,
@@ -507,6 +559,9 @@ export const StandaloneToolsTogglePanel: React.FC<{
         ...business,
         modules: nextModules,
       });
+      const msg = `${tool?.title || 'Tool'} ${!currentEnabled ? 'enabled' : 'paused'}.`;
+      setToastMsg(msg);
+      setTimeout(() => setToastMsg((p) => (p === msg ? null : p)), 2500);
     } catch (err: any) {
       console.error(`Error updating standalone module ${key}:`, err);
       setErrorMsg(err?.message || 'Could not update tool status. Please try again.');
@@ -531,6 +586,13 @@ export const StandaloneToolsTogglePanel: React.FC<{
         </p>
       </div>
 
+      {toastMsg && (
+        <div className="p-3 rounded-[var(--r12)] bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="p-3 rounded-[var(--r12)] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
           <span>{errorMsg}</span>
@@ -546,7 +608,7 @@ export const StandaloneToolsTogglePanel: React.FC<{
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {STANDALONE_TOOL_OPTIONS.map((tool) => {
-          const isEnabled = modules[tool.key] !== false;
+          const isEnabled = modules[tool.key] === true;
           const isSaving = savingKey === tool.key;
 
           return (
@@ -884,6 +946,7 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [moduleToDisable, setModuleToDisable] = useState<ModuleDefinition | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setModules(business.modules || {});
@@ -902,6 +965,7 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
       updated.digitalProducts = nextValue;
     }
 
+    const def = COMMERCE_MODULE_DEFINITIONS.find((m) => m.key === key);
     setErrorMsg(null);
     setModules(updated);
     setSavingKey(key);
@@ -912,6 +976,9 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
         ...business,
         modules: updated,
       });
+      const msg = `${def?.title || "Module"} ${nextValue ? "enabled" : "disabled"}.`;
+      setToastMsg(msg);
+      setTimeout(() => setToastMsg((p) => (p === msg ? null : p)), 2600);
     } catch (err: any) {
       console.error("Error updating modules:", err);
       setErrorMsg(err?.message || "Could not update module status. Please try again.");
@@ -998,7 +1065,7 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
         onBusinessUpdated={onBusinessUpdated}
       />
 
-      {/* Public Page Section Visibility Toggles (10 independent ON/OFF switches) */}
+      {/* Public Page Section Visibility Toggles (14 independent ON/OFF switches) */}
       <PublicSectionsVisibilityPanel
         business={business}
         onBusinessUpdated={onBusinessUpdated}
@@ -1026,6 +1093,13 @@ export const ModuleManager: React.FC<ModuleManagerProps> = ({
           </p>
         </div>
       </div>
+
+      {toastMsg && (
+        <div className="p-3 rounded-[var(--r12)] bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="p-3 rounded-[var(--r12)] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
