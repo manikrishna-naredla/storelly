@@ -1,0 +1,633 @@
+# PAGEBEE — FULL-SCALE CO-FOUNDER LEVEL CODEBASE AUDIT, PRODUCTION READINESS REVIEW AND SAFE TARGETED REPAIR
+
+Act as a principal software architect, senior full-stack engineer, application security engineer, SaaS product auditor, QA lead, payment systems specialist, database architect, and product-minded technical co-founder.
+
+You are working on my EXISTING PageBee application. This is an established and functioning project that has evolved from Storelly and now includes additional vendor, creator, business growth, loyalty, event, affiliate, SEO, and platform administration modules.
+
+Your responsibility is to understand the complete existing application deeply, audit its actual implementation, identify every meaningful bug, incomplete workflow, missing feature, broken integration, security weakness, CRUD problem, UI/UX defect, and production-readiness gap, and then implement carefully scoped fixes.
+
+## NON-NEGOTIABLE PROJECT PRESERVATION RULES
+
+This is the most important instruction.
+
+1. DO NOT rebuild PageBee from scratch.
+2. DO NOT create a replacement application.
+3. DO NOT replace the existing architecture, framework, routing system, Firebase setup, database structure, authentication system, or working module implementations unnecessarily.
+4. DO NOT delete existing components, features, modules, data structures, or working business logic just because an alternative implementation looks simpler.
+5. DO NOT perform a mass refactor or rename large groups of files.
+6. DO NOT replace real integrations with mock implementations, hardcoded data, placeholders, or simulated success responses.
+7. DO NOT weaken Firestore security rules or authentication checks to make a feature work.
+8. DO NOT change the existing public URL architecture without proving that the current implementation is incorrect and providing a backward-compatible migration plan.
+9. DO NOT change working Vendor functionality while fixing Creator functionality, or vice versa.
+10. DO NOT change payment, subscription, order, booking, or ticket states without preserving their existing business invariants.
+11. DO NOT overwrite production data or delete existing customer/business records.
+12. DO NOT claim a test passed unless it was actually executed.
+
+Preserve the current directory structure, components, service boundaries, naming conventions, API contracts, database collections, and established behavior wherever possible.
+
+Before changing any file, understand its callers, dependencies, data model, and effects on other modules.
+
+Create a baseline inventory and a list of critical existing flows before implementing changes. Use small, isolated, reversible patches. If a proposed change requires a schema migration, document it and make it backward-compatible.
+
+# PHASE 1 — COMPLETE PROJECT INVENTORY AND ARCHITECTURE DISCOVERY
+
+Inspect the entire current project, not just the files that are immediately visible.
+
+Review:
+- package.json, lockfile, TypeScript configuration, Vite configuration, Firebase configuration, deployment configuration and environment templates.
+- Every source directory and all relevant TS, TSX, CSS, JSON, rules, and server files.
+- React entry points, App.tsx, shared contexts, hooks, services, utilities, components, types, and route resolvers.
+- server.ts and api/index.ts, including every route and middleware.
+- Firestore rules and indexes.
+- Authentication, authorization, role handling, business profile selection, and tenant isolation.
+- Existing QA tests, red-team tests, security documentation, and project specifications.
+
+Build an accurate dependency and workflow map.
+
+Identify:
+- Every route and screen.
+- Every dashboard tab.
+- Every module and submodule.
+- Every public standalone page.
+- Every API endpoint and its HTTP method.
+- Every Firestore collection and subcollection.
+- Every service and integration.
+- Every CRUD operation.
+- Every payment and state transition.
+- Every user role and authorization boundary.
+- Every navigation action and external URL.
+- Every feature flag and module enable/publish lifecycle.
+
+Trace the actual path from UI component to service, API, database, response, and UI state.
+
+Do not infer that a feature works merely because a component or button exists.
+
+# PHASE 2 — LANDING PAGE, MARKETING WEBSITE AND PUBLIC SEO PAGES
+
+Audit the entire PageBee public website.
+
+Inspect:
+- Main landing page.
+- Navigation and mobile menu.
+- Hero section and calls to action.
+- Vendor and creator showcase sections.
+- Features and vertical showcase.
+- Pricing and plan comparison.
+- FAQ sections.
+- Testimonials and trust content.
+- Footer and legal pages.
+- SEO tool landing pages under /tools/:toolSlug.
+- Public metadata, favicon, canonical URLs, robots.txt, sitemap.xml, llms.txt, structured data, Open Graph and social sharing.
+
+Verify every CTA, navigation item, signup action, tool creation action, pricing button, and footer link.
+
+Ensure marketing claims accurately represent working product functionality. Do not advertise features as live if they are incomplete, disabled, or unavailable.
+
+Check for incorrect pricing, unsupported claims, stale branding, broken links, duplicate metadata, missing metadata, incorrect canonical domains, and non-existent social links.
+
+Verify that private dashboard routes and sensitive content are not indexed.
+
+Inspect whether dynamic public pages are discoverable by search and social crawlers. If server rendering or prerendering is required, implement only a solution compatible with the current architecture.
+
+# PHASE 3 — AUTHENTICATION, ONBOARDING AND MULTI-TENANT ARCHITECTURE
+
+Audit:
+- Registration and login.
+- Password recovery.
+- Firebase Auth lifecycle.
+- AuthContext and authentication listeners.
+- VendorAuthGuard and CreatorAuthGuard.
+- Business creation and profile selection.
+- Vendor versus Creator profile creation.
+- Multiple profiles under one user.
+- Profile switching.
+- Owner assignment and profile permissions.
+- Logout and session restoration.
+- Master Admin authentication.
+- Deep links and pending onboarding intents.
+
+Verify that:
+- Users cannot access another user's private business data.
+- A user can create and manage multiple authorized profiles.
+- Vendor and Creator profiles remain logically separate.
+- Profile switching does not leak data or stale state.
+- Public storefronts and standalone public modules remain accessible without owner login where intended.
+- Private dashboard screens require the correct authenticated owner or authorized admin.
+- Authentication state is not trusted from localStorage or client-supplied identity alone.
+- Role escalation is impossible through client-controlled fields.
+
+# PHASE 4 — COMPLETE VENDOR MODULE AUDIT
+
+Inspect every Vendor feature and its actual implementation.
+
+Audit:
+- Dashboard overview and analytics.
+- Business profile and settings.
+- Catalog and products.
+- Categories and collections.
+- Product variants, pricing, stock and availability.
+- Product sharing and QR.
+- Storefront customization and section visibility.
+- Storefront cart and checkout.
+- Orders and order status lifecycle.
+- Customer management.
+- Shipping labels and print functionality.
+- Bookings and appointment management.
+- Restaurant menus and food ordering.
+- Room and stay reservations.
+- Vehicle rentals.
+- Services and custom enquiries.
+- Offers and discount systems.
+- Reviews and testimonials.
+- Notifications.
+- Analytics and reports.
+- Expenses and other business management features.
+- All newly added modules discovered in this project.
+
+For every module, verify complete Create, Read, Update and Delete behavior where those operations are intended.
+
+Check:
+- Create form validation.
+- Save persistence.
+- Correct businessId and ownerId assignment.
+- Edit and update behavior.
+- Delete confirmation and correct record deletion.
+- Search, filters, sorting and pagination.
+- Loading, empty, error and success states.
+- Image and file handling.
+- Correct public visibility.
+- Correct tenant isolation.
+- Correct dashboard refresh and real-time updates.
+- No duplicate or orphan records.
+- No stale cache or conflicting state.
+- Correct behavior after page reload and profile switching.
+
+Do not force cart behavior on products or business types that are designed for enquiry or booking.
+
+# PHASE 5 — COMPLETE CREATOR MODULE AUDIT
+
+Inspect every Creator feature, including:
+- Creator dashboard.
+- Universal Bio Link.
+- Social links and custom links.
+- Creator profile and branding.
+- Portfolio builder and project pages.
+- Portfolio templates and appearance settings.
+- Digital products.
+- Secure digital downloads.
+- Courses and learning materials.
+- Consultations.
+- Appointment bookings.
+- Custom quotes.
+- Events and workshops.
+- Reviews and testimonials.
+- Affiliate products and recommendations.
+- Rate cards and media kits.
+- Creator analytics.
+- Creator-specific public URLs and QR codes.
+- Other modules discovered in the current source.
+
+Verify every module's lifecycle:
+Disabled → Enabled → Configured → Published → Publicly accessible → Updated → Unpublished → Disabled.
+
+Check every supported CRUD operation and every public action.
+
+Ensure:
+- Creator modules do not accidentally inherit physical vendor cart, shipping, inventory, or order logic.
+- Each module has its own correct public route.
+- Module URLs resolve to the intended content directly.
+- Public pages do not expose dashboard management actions.
+- Creator branding remains independent.
+- Digital product downloads are delivered only after valid authorization or verified payment.
+- Free products do not accidentally require payment.
+- Paid products cannot be obtained through client-side price manipulation.
+- Booking availability and appointment confirmation remain correct.
+- Portfolio projects and custom sections save and render correctly.
+- Creator module enable/disable operations do not delete user content.
+
+# PHASE 6 — NEW PAGEBEE GROWTH, LOYALTY AND COMMERCE MODULES
+
+Pay special attention to modules added beyond the original Storelly functionality.
+
+Audit each module independently and its connections to the rest of PageBee:
+
+1. Affiliate Products and Recommendations.
+2. Instagram Reel Finder / Reel Code Search.
+3. VIP Club and Marketing Leads.
+4. Membership Passes.
+5. Digital Stamp Cards.
+6. Counter Hub and QR standee.
+7. Offers and Gift Passes.
+8. Voice, Video and Text Reviews.
+9. Custom Forms and Lead Collection.
+10. Rate Card and Media Kit.
+11. Event Management and Visual Seating Chart.
+12. Event Attendees and Ticket Management.
+13. Custom Quote and Quote Payment.
+14. SEO Tool Landing Pages.
+15. Creator and Vendor Analytics.
+16. CRM synchronization and lead management.
+17. Any other modules found in the current project.
+
+For every module, document:
+- Purpose and intended user.
+- Dashboard entry point.
+- Configuration and setup.
+- Data model.
+- CRUD behavior.
+- Public-facing route.
+- Customer interaction.
+- API dependencies.
+- Notification behavior.
+- Payment dependencies.
+- Security requirements.
+- Current implementation status.
+- Missing functionality.
+- Actual tests required.
+
+Do not assume all listed features are fully implemented just because they appear in the UI.
+
+# PHASE 7 — MASTER ADMIN COMPLETE AUDIT
+
+Audit the entire Master Admin application independently.
+
+Inspect:
+- Admin login and authorization.
+- Dashboard overview.
+- Vendor/business management.
+- Creator management.
+- Client management.
+- Subscription and pricing management.
+- Payment configuration.
+- Payment transaction records.
+- Refund handling.
+- Platform customers.
+- Platform announcements.
+- FAQ management.
+- Reviews and moderation.
+- SEO configuration.
+- Search engine verification.
+- Sitemap tools.
+- Custom domains.
+- Business types and vertical management.
+- Feature flags and module configuration.
+- Support tickets.
+- Platform settings.
+- Audit logs.
+- System health and operational monitoring.
+- All other admin screens discovered.
+
+For each screen, verify that buttons perform real actions, records load from the correct source, CRUD operations persist correctly, permissions are enforced, and success/error states reflect actual server results.
+
+Identify placeholder panels, fake save alerts, hardcoded metrics, incomplete CRUD, and controls that appear functional but do not persist changes.
+
+Master Admin must never rely on a client-side email string or localStorage value as the sole source of administrator authority.
+
+# PHASE 8 — FIREBASE, DATABASE, SECURITY RULES AND TENANT ISOLATION
+
+Perform a serious security review of firestore.rules, Firebase configuration, server-side Firebase Admin usage, database collections, and API authorization.
+
+Check:
+- Default deny behavior.
+- Every collection and subcollection.
+- Public versus private reads.
+- Owner-only reads and writes.
+- Customer access.
+- Admin access.
+- Immutable ownerId.
+- Business parent ownership.
+- Role and subscription invariants.
+- Payment state invariants.
+- Booking and reservation invariants.
+- Ticket and event invariants.
+- Notification creation.
+- Support ticket access.
+- Analytics writes.
+- Digital product storage access.
+- Public lead creation.
+- Abuse prevention and rate limits.
+
+Specifically investigate the following source locations identified during the initial inspection:
+
+A. firestore.rules lines 140–147: business creation permits several subscription plans and statuses from client creation. Verify whether a client can self-assign paid entitlement.
+
+B. firestore.rules lines 168–208 and 337–342: nested catalog, category, service, portfolio, testimonial, offer and digital product create rules contain alternative client-supplied ownerId conditions. Verify that the caller must own the actual parent business.
+
+C. firestore.rules lines 298–308 and 359–369: public read access to seat_holds and slot_reservations. Check whether personal or booking-sensitive data is exposed.
+
+D. firestore.rules lines 360–361: slot reservation creation must be checked for customer identity, valid slot, availability and abuse controls.
+
+E. firestore.rules lines 402–403: customer record creation must not allow arbitrary users to inject records into another business.
+
+F. firestore.rules lines 406–421: public notification creation must be checked against entity authenticity and notification abuse.
+
+G. firestore.rules lines 641–658: inspect public lead access and mutation restrictions.
+
+H. firestore.rules lines 729–737: support ticket creation is public. Verify abuse prevention, input validation and safe ownership.
+
+I. firestore.rules lines 759–783 and 815–834: inspect top-level reviews, payments and orders for identity, tenant isolation and authoritative financial states.
+
+Do not blindly replace all rules with a generic restrictive ruleset. Map each legitimate public workflow first and implement the narrowest secure rule that preserves the intended feature.
+
+Use Firebase Emulator tests where available. Create negative tests for cross-tenant access, unauthorized updates, fake payments, privilege escalation, unauthorized admin actions and public PII exposure.
+
+# PHASE 9 — BACKEND API AND BUSINESS LOGIC AUDIT
+
+Inspect every server route and middleware in server.ts and api/index.ts.
+
+Build an endpoint inventory containing:
+- HTTP method.
+- Path.
+- Authentication requirement.
+- Authorization requirement.
+- Input schema.
+- Validation.
+- Rate limit.
+- Database reads and writes.
+- External integrations.
+- Error handling.
+- Idempotency.
+- Expected response.
+- Test coverage.
+
+Trace all UI-to-API calls and verify that endpoints exist and match the actual request/response contract.
+
+Inspect:
+- Authentication middleware.
+- Admin authorization.
+- Request body validation.
+- Ownership checks.
+- IDOR risks.
+- Mass assignment.
+- Server-side price calculation.
+- Duplicate request handling.
+- Rate limiting.
+- Sensitive data logging.
+- Error response sanitization.
+- Firestore transaction use.
+- Concurrency and race conditions.
+- Server startup and graceful failures.
+
+Investigate the notification trigger at server.ts lines 4789–4866 and business creation at lines 4869–4909 against their actual client callers and Firestore security assumptions.
+
+Do not add new endpoints if the existing service already supports the operation. Repair the existing contract first.
+
+# PHASE 10 — PAYMENTS, SUBSCRIPTIONS, REFUNDS AND FINANCIAL INTEGRITY
+
+Audit all payment flows independently.
+
+Inspect:
+- Razorpay configuration.
+- Platform payment settings.
+- Business-level gateway settings.
+- Razorpay order creation.
+- Checkout initialization.
+- Payment signature verification.
+- Webhook verification and idempotency.
+- Subscription creation and upgrades.
+- Digital product payments.
+- Quote payments.
+- Event payments.
+- Free event ticket claims.
+- UPI payment submission and verification.
+- Refund requests and processing.
+- Payment transaction records.
+- Order payment status transitions.
+- Notifications after successful payment.
+
+For every paid flow, verify this sequence:
+
+1. Read authoritative item, event, quote or plan details from the database.
+2. Calculate the payable amount on the trusted server.
+3. Create a payment order using the trusted amount.
+4. Verify the returned payment signature server-side.
+5. Verify webhook authenticity where applicable.
+6. Enforce idempotency.
+7. Update authoritative payment records only on the server.
+8. Update the related order, booking, ticket or subscription consistently.
+9. Trigger notifications only after verified state transitions.
+10. Handle failure, cancellation, retry and refund paths correctly.
+
+Never trust client-supplied amount, paymentStatus, subscriptionPlan, discount, ticket price, order total or refund status.
+
+Check for duplicate payment processing, double fulfilment, incorrect status transitions, replay attacks and race conditions.
+
+Never expose payment secrets in frontend code, Firestore public reads, logs or API responses.
+
+Do not initiate real payments or refunds during tests. Use sandbox credentials and controlled test records.
+
+# PHASE 11 — CLOUDINARY, DIGITAL DELIVERY AND EXTERNAL INTEGRATIONS
+
+Audit:
+- Cloudinary signed upload.
+- Digital file upload.
+- Image upload and deletion.
+- Ownership checks on deletion.
+- File size and format validation.
+- Review voice/video uploads.
+- Digital download token generation.
+- Token expiry and signature verification.
+- Allowed storage origins.
+- Download delivery.
+- Resend download links.
+- WhatsApp notifications.
+- Google Calendar integration.
+- Gemini AI endpoint.
+- FCM push notifications.
+- External URLs and custom domains.
+
+Check that credentials remain server-side, public uploads are appropriately constrained, and users cannot delete another tenant's files.
+
+Verify that digital download links are signed, expire correctly, are bound to the correct product/order where required, and cannot be forged or reused outside the intended policy.
+
+# PHASE 12 — COMPLETE CRUD AND STATE TRANSITION MATRIX
+
+For every data-backed module, create a CRUD verification matrix.
+
+Example:
+
+| Module | Create | Read | Update | Delete | Publish | Public view |
+| Orders | Verify | Verify | Verify | Verify | N/A | Tracking |
+| Products | Verify | Verify | Verify | Verify | Verify | Storefront |
+| Bookings | Verify | Verify | Verify | Verify | N/A | Booking page |
+| Events | Verify | Verify | Verify | Verify | Verify | Ticket page |
+| Digital products | Verify | Verify | Verify | Verify | Verify | Digital store |
+| Portfolio | Verify | Verify | Verify | Verify | Verify | Portfolio URL |
+| Reviews | Verify | Verify | Verify | Verify | Moderate | Reviews page |
+| Offers | Verify | Verify | Verify | Verify | Verify | Public offer |
+| Stamp cards | Verify | Verify | Verify | Verify | Activate | Customer card |
+| Membership passes | Verify | Verify | Verify | Verify | Issue | Pass page |
+| Custom forms | Verify | Verify | Verify | Verify | Publish | Form URL |
+| Affiliate products | Verify | Verify | Verify | Verify | Publish | Public showcase |
+| Rate cards | Verify | Verify | Verify | Verify | Publish | Public rate card |
+| Custom quotes | Verify | Verify | Verify | Verify | Approve | Quote payment |
+
+Adapt this matrix to the actual features and data structures discovered.
+
+For each operation, test persistence, ownership, validation, error handling, and UI refresh.
+
+Do not label an operation complete if the button only changes local state without saving the real record.
+
+# PHASE 13 — RESPONSIVE UI, MOBILE DASHBOARD AND ACCESSIBILITY
+
+Audit the actual rendered application on mobile, tablet and desktop.
+
+Prioritize:
+- Dashboard header.
+- Sidebar and mobile navigation.
+- Dashboard cards and widgets.
+- Charts and analytics.
+- Tables.
+- Product and booking forms.
+- Modals and dropdowns.
+- Master Admin screens.
+- Public storefront.
+- Creator pages.
+- Landing page.
+
+Test widths of 320, 360, 375, 390, 430, 768, 1024, 1440 and 1920 pixels.
+
+Fix:
+- Overlapping widgets.
+- Text and image collisions.
+- Horizontal overflow.
+- Fixed desktop widths.
+- Sidebar offsets on mobile.
+- Incorrect grid columns.
+- Broken modal positioning.
+- Unreadable labels.
+- Clipped buttons.
+- Broken image ratios.
+- Missing logo visibility.
+- Excessive spacing.
+- Incorrect sticky/fixed elements.
+- Accessibility and touch-target problems.
+
+Preserve the existing PageBee design identity and working desktop layouts. Do not redesign every page unnecessarily.
+
+# PHASE 14 — PERFORMANCE, RELIABILITY AND PRODUCTION DEPLOYMENT
+
+Inspect:
+- Lazy loading and code splitting.
+- Image optimization.
+- Unnecessary re-renders.
+- Firestore listener cleanup.
+- Duplicate auth listeners.
+- Repeated API calls.
+- Caching and invalidation.
+- Error boundaries.
+- Offline and network failure handling.
+- Firestore quota handling.
+- Memory leaks.
+- Bundle size.
+- SEO performance.
+- Build and deployment scripts.
+- Environment variable validation.
+- Production route handling.
+- Custom domain behavior.
+- Logging and monitoring.
+
+Identify any configuration that behaves differently in development, preview and production.
+
+Do not suppress meaningful application errors to make the console look clean.
+
+# PHASE 15 — TESTING AND RELEASE GATE
+
+Use the existing project test setup wherever possible.
+
+Run:
+- TypeScript checks.
+- Lint checks.
+- Production build.
+- Existing unit tests.
+- API tests.
+- Firestore Emulator rules tests where available.
+- Authentication and authorization tests.
+- Payment sandbox tests.
+- CRUD integration tests.
+- Responsive browser tests.
+- Public route and metadata tests.
+- Negative security tests.
+
+Do not claim that an external integration works if it could not be connected or tested.
+
+Clearly separate:
+- Code reviewed.
+- Static analysis passed.
+- Unit test passed.
+- Integration test passed.
+- Browser verified.
+- External service verified.
+- Not tested.
+
+# PHASE 16 — IMPLEMENTATION STRATEGY AND CHANGE CONTROL
+
+After the complete audit, prioritize issues:
+
+P0: Critical security, financial integrity, cross-tenant access or data-loss risk.
+
+P1: Core functionality failures, broken payments, broken orders, broken bookings, broken public routes, or major CRUD failures.
+
+P2: Incomplete modules, broken integrations, inconsistent business logic, mobile usability and admin workflow issues.
+
+P3: UI polish, accessibility improvements, performance optimizations and minor inconsistencies.
+
+Before modifying the code:
+- Record the baseline project structure.
+- Identify all affected files.
+- Explain the root cause.
+- Identify dependent components and workflows.
+- Estimate regression risk.
+- Define the smallest safe patch.
+- Define the tests needed to verify it.
+
+Implement fixes in isolated phases.
+
+After each phase:
+1. Run relevant checks.
+2. Review the diff.
+3. Verify no unrelated files were modified.
+4. Check existing workflows for regressions.
+5. Preserve backward compatibility.
+6. Report exact changes and results.
+
+If a feature is incomplete and requires a larger architectural change, do not silently rewrite it. Explain the issue and propose a minimal migration plan first.
+
+# REQUIRED FINAL AUDIT REPORT
+
+Produce a comprehensive report containing:
+
+1. Project architecture and directory inventory.
+2. Complete route and page inventory.
+3. Complete Vendor module audit.
+4. Complete Creator module audit.
+5. Growth, loyalty and commerce module audit.
+6. Master Admin audit.
+7. Landing page and SEO audit.
+8. Backend API inventory and audit.
+9. Firestore collections and security audit.
+10. Authentication and tenant-isolation audit.
+11. CRUD operation matrix.
+12. Payment and subscription audit.
+13. Cloudinary and digital delivery audit.
+14. External integration audit.
+15. Responsive UI and accessibility audit.
+16. Missing features and incomplete workflows.
+17. Duplicate or conflicting implementations.
+18. Broken links and nonfunctional controls.
+19. Production deployment and environment audit.
+20. Prioritized issue register with severity, file paths, line references, root cause, impact, proposed fix and verification method.
+21. Actual build and test results.
+22. Remaining risks and items requiring real credentials or external environment access.
+
+For every issue, cite the exact file and relevant line numbers. Distinguish confirmed defects from suspected risks and items that require runtime verification.
+
+# FINAL ACCEPTANCE CRITERIA
+
+PageBee must preserve its existing architecture and working functionality while becoming a secure, reliable and production-ready SaaS platform.
+
+Vendor and Creator modules must work independently. Master Admin operations must be real and authorized. Public storefronts and module URLs must resolve correctly. All supported CRUD operations must persist correctly. Payments and subscriptions must be server-authoritative. Tenant isolation must be enforced. Digital delivery must be secure. Mobile layouts must be usable. External integrations must fail safely.
+
+MOST IMPORTANT: Do not perform a full rewrite. Do not replace working systems. Do not sacrifice existing features to simplify the code. Make only evidence-based, targeted, reversible changes.
+
+Start with a complete audit and baseline report. Then implement the highest-priority safe fixes in small phases. Continue until the available testable issues are fixed, and clearly report anything that still requires external verification.

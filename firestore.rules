@@ -46,10 +46,11 @@ service cloud.firestore {
       );
     }
 
-    // Shared owner matcher supporting UID, email-keyed ownerId, and ownerEmail/email
+    // Shared owner matcher supporting UID and verified-email fallbacks
     function matchesBusinessOwnerData(data) {
       return data.ownerId == request.auth.uid ||
-        (request.auth.token.email != null && (
+        (request.auth.token.email != null &&
+         request.auth.token.email_verified == true && (
           ('ownerId' in data && data.ownerId is string && data.ownerId.lower() == request.auth.token.email.lower()) ||
           ('ownerEmail' in data && data.ownerEmail is string && data.ownerEmail.lower() == request.auth.token.email.lower()) ||
           ('email' in data && data.email is string && data.email.lower() == request.auth.token.email.lower())
@@ -95,7 +96,7 @@ service cloud.firestore {
     // Admins Registry (Server controlled)
     // =========================================================================
     match /admins/{adminId} {
-      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminId || (request.auth.token.email != null && (request.auth.token.email == adminId || request.auth.token.email.lower() == adminId.lower()))));
+      allow read: if isAdmin() || (isSignedIn() && (request.auth.uid == adminId || (request.auth.token.email != null && request.auth.token.email_verified == true && (request.auth.token.email == adminId || request.auth.token.email.lower() == adminId.lower()))));
       allow write: if isAdmin();
     }
 
@@ -104,7 +105,7 @@ service cloud.firestore {
     // =========================================================================
     match /test/connection {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if false;
     }
 
     match /blocked_slugs/{slug} {
@@ -117,16 +118,16 @@ service cloud.firestore {
     // =========================================================================
     match /biolinks/{linkId} {
       allow read: if true;
-      allow write: if isSignedIn() && (
+      allow create: if isSignedIn() && (
         isAdmin() ||
-        (request.resource.data.ownerId != null && request.resource.data.ownerId == request.auth.uid) ||
-        (resource != null && 'ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
-        (resource == null && request.resource.data.businessId != null && 
-          exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)) &&
-          matchesBusinessOwnerData(get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data)) ||
-        (resource != null && 'businessId' in resource.data &&
-          exists(/databases/$(database)/documents/businesses/$(resource.data.businessId)) &&
-          matchesBusinessOwnerData(get(/databases/$(database)/documents/businesses/$(resource.data.businessId)).data))
+        (request.resource.data.ownerId == request.auth.uid &&
+          (!('businessId' in request.resource.data) || isBusinessOwner(request.resource.data.businessId))) ||
+        ('businessId' in request.resource.data && isBusinessOwner(request.resource.data.businessId))
+      );
+      allow update, delete: if isSignedIn() && (
+        isAdmin() ||
+        ('ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
+        ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
       );
     }
 
@@ -137,13 +138,15 @@ service cloud.firestore {
       // Public storefront & showcase reads
       allow read: if true;
 
-      // Create: Authenticated user only, ownerId must equal auth.uid
+      // Create: Authenticated user only, ownerId must equal auth.uid, no paid plan or privilege self-assignment
       allow create: if isSignedIn() && (
         isAdmin() ||
         (request.resource.data.ownerId == request.auth.uid &&
          (!('isPlatformAdmin' in request.resource.data) || request.resource.data.isPlatformAdmin == false) &&
-         (!('subscriptionPlan' in request.resource.data) || request.resource.data.subscriptionPlan in ['free', 'starter', 'trial', 'pro', 'growth']) &&
-         (!('subscriptionStatus' in request.resource.data) || request.resource.data.subscriptionStatus in ['trial', 'inactive', 'pending', 'active']))
+         (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false) &&
+         (!('subscriptionPlan' in request.resource.data) || request.resource.data.subscriptionPlan in ['free', 'starter', 'trial']) &&
+         (!('subscriptionStatus' in request.resource.data) || request.resource.data.subscriptionStatus in ['trial', 'inactive', 'pending']) &&
+         !request.resource.data.keys().hasAny(['razorpayLinkedAccountId', 'routeAccountId', 'routeBankSettlement', 'planExpiresAt', 'subscriptionExpiry']))
       );
 
       // Update: Verified Owner or Admin only. OwnerId is strictly immutable for non-admins.
@@ -152,7 +155,7 @@ service cloud.firestore {
         (matchesBusinessOwnerData(resource.data) &&
          request.resource.data.ownerId == resource.data.ownerId &&
          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-           'ownerId', 'isPlatformAdmin'
+           'ownerId', 'isPlatformAdmin', 'razorpayLinkedAccountId', 'routeAccountId', 'routeBankSettlement', 'planExpiresAt', 'subscriptionExpiry'
          ]) &&
          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionPlan', 'subscriptionStatus', 'planExpiresAt', 'isVerified']) ||
           (request.resource.data.subscriptionPlan == resource.data.subscriptionPlan &&
@@ -168,44 +171,37 @@ service cloud.firestore {
       // --- Public Showcase & Catalog Subcollections ---
       match /catalog/{itemId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /catalogue/{itemId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /categories/{categoryId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /services/{serviceId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /portfolio/{workId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /testimonials/{testimonialId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /offers/{offerId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       // --- Digital Gift Passes (Counter Redeem) ---
@@ -277,8 +273,7 @@ service cloud.firestore {
 
       match /biolinks/{linkId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       // --- Affiliate & Recommended Products ---
@@ -297,7 +292,13 @@ service cloud.firestore {
 
         match /seat_holds/{holdId} {
           allow read: if true;
-          allow create: if request.resource.data.businessId == businessId;
+          allow create: if isBusinessOwner(businessId) || (
+            request.resource.data.businessId == businessId &&
+            request.resource.data.status == 'active' &&
+            !('customerPhone' in request.resource.data) &&
+            !('customerEmail' in request.resource.data) &&
+            exists(/databases/$(database)/documents/businesses/$(businessId)/events/$(eventId))
+          );
           allow update: if isBusinessOwner(businessId) || (
             isSignedIn() &&
             'holderId' in resource.data &&
@@ -337,8 +338,7 @@ service cloud.firestore {
       // --- Digital Products ---
       match /digital_products/{productId} {
         allow read: if true;
-        allow create: if isBusinessOwner(businessId) || (isSignedIn() && 'ownerId' in request.resource.data && request.resource.data.ownerId == request.auth.uid);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       // --- Orders & Transactional Collections ---
@@ -358,7 +358,22 @@ service cloud.firestore {
 
       match /slot_reservations/{slotId} {
         allow read: if true;
-        allow create: if request.resource.data.businessId == businessId;
+        allow create: if isBusinessOwner(businessId) || (
+          request.resource.data.businessId == businessId &&
+          request.resource.data.status == 'pending' &&
+          request.resource.data.itemId is string &&
+          request.resource.data.itemId.size() > 0 &&
+          request.resource.data.itemId.size() <= 120 &&
+          request.resource.data.bookingDate is string &&
+          request.resource.data.bookingDate.size() >= 8 &&
+          request.resource.data.bookingDate.size() <= 20 &&
+          request.resource.data.bookingTimeSlot is string &&
+          request.resource.data.bookingTimeSlot.size() >= 1 &&
+          request.resource.data.bookingTimeSlot.size() <= 60 &&
+          !('customerPhone' in request.resource.data) &&
+          !('customerEmail' in request.resource.data) &&
+          exists(/databases/$(database)/documents/businesses/$(businessId))
+        );
         allow update, delete: if isBusinessOwner(businessId) || (
           isSignedIn() && (
             ('customerId' in resource.data && resource.data.customerId == request.auth.uid) ||
@@ -399,8 +414,7 @@ service cloud.firestore {
       match /customers/{customerId} {
         allow list: if isBusinessOwner(businessId);
         allow get: if isBusinessOwner(businessId) || (isSignedIn() && request.auth.uid == customerId);
-        allow create: if (request.resource.data.businessId == businessId) || isBusinessOwner(businessId);
-        allow update, delete: if isBusinessOwner(businessId);
+        allow create, update, delete: if isBusinessOwner(businessId);
       }
 
       match /notifications/{notificationId} {
@@ -411,7 +425,7 @@ service cloud.firestore {
           request.resource.data.businessId == businessId &&
           request.resource.data.read == false &&
           request.resource.data.type is string &&
-          request.resource.data.type in ['order', 'booking', 'consultation', 'quote', 'event', 'review', 'digital_product', 'payment', 'lead', 'pass', 'system'] &&
+          request.resource.data.type in ['order', 'booking', 'consultation', 'quote', 'event', 'review', 'digital_product', 'lead', 'pass', 'system'] &&
           request.resource.data.title is string &&
           request.resource.data.title.size() >= 1 &&
           request.resource.data.title.size() <= 160 &&
@@ -670,6 +684,11 @@ service cloud.firestore {
         request.resource.data.pageSlug == resource.data.pageSlug &&
         request.resource.data.phone == resource.data.phone &&
         request.resource.data.createdAt == resource.data.createdAt &&
+        (!('totalRewardsRedeemed' in request.resource.data) ||
+          request.resource.data.totalRewardsRedeemed == resource.data.get('totalRewardsRedeemed', 0) ||
+          request.resource.data.totalRewardsRedeemed == resource.data.get('totalRewardsRedeemed', 0) + 1) &&
+        (!('stampCount' in request.resource.data) ||
+          request.resource.data.stampCount <= resource.data.get('stampCount', 0) + 1) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'source', 'sources', 'tags', 'lastPassCode',
           'stampCount', 'totalRewardsRedeemed', 'lastReelCode',
@@ -727,10 +746,16 @@ service cloud.firestore {
     }
 
     match /platform_support_tickets/{ticketId} {
-      allow create: if true;
+      allow create: if request.resource.data.keys().size() <= 25 &&
+        (!('senderEmail' in request.resource.data) || (request.resource.data.senderEmail is string && request.resource.data.senderEmail.size() <= 160)) &&
+        (!('senderName' in request.resource.data) || (request.resource.data.senderName is string && request.resource.data.senderName.size() <= 120)) &&
+        (!('subject' in request.resource.data) || (request.resource.data.subject is string && request.resource.data.subject.size() <= 200)) &&
+        (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 4000));
       allow read: if isAdmin() || (
         isSignedIn() && (
-          (request.auth.token.email != null && resource.data.senderEmail == request.auth.token.email) ||
+          (request.auth.token.email != null &&
+           request.auth.token.email_verified == true &&
+           resource.data.senderEmail == request.auth.token.email) ||
           ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
         )
       );
@@ -761,8 +786,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && (
         isAdmin() ||
         request.resource.data.userId == request.auth.uid ||
-        request.resource.data.customerId == request.auth.uid ||
-        !('userId' in request.resource.data)
+        request.resource.data.customerId == request.auth.uid
       );
       allow update, delete: if isSignedIn() && (
         isAdmin() ||
@@ -779,7 +803,7 @@ service cloud.firestore {
         resource.data.ownerId == request.auth.uid ||
         ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
       );
-      allow create: if isSignedIn() && (isAdmin() || request.resource.data.userId == request.auth.uid);
+      allow create: if isAdmin();
       allow update, delete: if isAdmin();
     }
 
@@ -822,13 +846,10 @@ service cloud.firestore {
       );
       allow create: if isSignedIn() && (
         isAdmin() ||
-        request.resource.data.userId == request.auth.uid ||
-        request.resource.data.customerId == request.auth.uid ||
         ('businessId' in request.resource.data && isValidClientOrderCreate(request.resource.data.businessId))
       );
       allow update, delete: if isSignedIn() && (
         isAdmin() ||
-        resource.data.ownerId == request.auth.uid ||
         ('businessId' in resource.data && isBusinessOwner(resource.data.businessId))
       );
     }

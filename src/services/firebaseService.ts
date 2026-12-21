@@ -1112,8 +1112,8 @@ export async function ensureBusinessInFirestore(
     throw new Error('Missing or insufficient permissions for this business profile.');
   }
 
-  const allowedPlans = new Set(['free', 'starter', 'trial', 'pro', 'growth']);
-  const allowedStatuses = new Set(['trial', 'inactive', 'pending', 'active']);
+  const allowedPlans = new Set(['free', 'starter', 'trial']);
+  const allowedStatuses = new Set(['trial', 'inactive', 'pending']);
   const now = Date.now();
 
   const payload: BusinessProfile = sanitizeForFirestore({
@@ -1129,6 +1129,7 @@ export async function ensureBusinessInFirestore(
       ? business.subscriptionStatus
       : 'trial',
     isPlatformAdmin: false,
+    isVerified: false,
     createdAt: business.createdAt || now,
     updatedAt: now,
   });
@@ -2167,59 +2168,16 @@ async function safeUpsertCustomer(businessId: string, customerData: {
   if (!cleanPhone || cleanPhone.length < 10) return;
 
   try {
-    const currentUser = auth.currentUser;
-    if (!currentUser || currentUser.uid !== businessId) {
-      await fetch('/api/customers/upsert-public', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          businessId,
-          ...customerData,
-          phone: cleanPhone,
-        }),
-      }).catch(() => {});
-      return;
-    }
-
-    const custId = 'cust_' + cleanPhone;
-    const docRef = doc(db, 'businesses', businessId, 'customers', custId);
-    const snap = await getDoc(docRef);
-    const now = Date.now();
-    if (snap.exists()) {
-      const existing = snap.data() as Customer;
-      const modules = new Set(existing.sourceModules || customerData.sourceModules || []);
-      if (customerData.sourceModule) modules.add(customerData.sourceModule);
-      const updatePayload = sanitizeForFirestore({
-        name: customerData.name || existing.name,
-        whatsapp: customerData.whatsapp || rawPhone || existing.whatsapp,
-        email: customerData.email || existing.email,
-        address: customerData.address || existing.address,
-        totalOrders: (existing.totalOrders || 0) + (customerData.orderDelta || 0),
-        totalBookings: (existing.totalBookings || 0) + (customerData.bookingDelta || 0),
-        totalSpent: (existing.totalSpent || 0) + (customerData.spentDelta || 0),
-        sourceModules: Array.from(modules),
-        lastInteractionAt: now,
-      });
-      await updateDoc(docRef, updatePayload);
-    } else {
-      const newCust: Customer = {
-        id: custId,
+    // Delegate public customer upsert to rate-limited backend endpoint (customers subcollection is owner-only for direct writes)
+    await fetch('/api/customers/upsert-public', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         businessId,
-        name: customerData.name || 'Customer',
-        phone: rawPhone,
-        whatsapp: customerData.whatsapp || rawPhone,
-        email: customerData.email,
-        address: customerData.address,
-        totalOrders: customerData.orderDelta || 0,
-        totalBookings: customerData.bookingDelta || 0,
-        totalSpent: customerData.spentDelta || 0,
-        sourceModule: customerData.sourceModule || 'storefront',
-        sourceModules: customerData.sourceModules || [customerData.sourceModule || 'storefront'],
-        firstInteractionAt: now,
-        lastInteractionAt: now,
-      };
-      await setDoc(docRef, sanitizeForFirestore(newCust));
-    }
+        ...customerData,
+        phone: cleanPhone,
+      }),
+    }).catch(() => {});
     invalidateReadCache(`customers:${businessId}`);
     invalidateReadCache(`analytics:${businessId}`);
   } catch (e) {

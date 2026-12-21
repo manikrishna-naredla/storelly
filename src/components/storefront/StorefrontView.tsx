@@ -136,7 +136,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     const storeTitle = business.seoMetaTitle || `${business.name} - Official Digital Store`;
     const storeDesc = business.seoMetaDescription || business.tagline || business.description || 'Explore catalog, instant WhatsApp checkout & direct bookings.';
     const currentUrl = window.location.href;
-    const ogImage = business.seoMetaImage || `${window.location.origin}/api/og-image/${business.slug || business.id}`;
+    const ogImage = business.seoMetaImage || business.coverImage || business.logo || `${window.location.origin}/og-banner.png`;
 
     document.title = storeTitle;
 

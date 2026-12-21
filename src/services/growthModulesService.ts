@@ -592,7 +592,8 @@ export async function deleteReviewWithMedia(
   if (review.mediaPublicId || review.mediaUrl) {
     await deleteCloudinaryAsset(
       review.mediaPublicId || review.mediaUrl!,
-      'video'
+      'video',
+      businessId
     ).catch(() => {});
   }
   const ref = doc(db, 'businesses', businessId, 'reviews', review.id);

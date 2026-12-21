@@ -448,18 +448,10 @@ const paymentLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 30,
 const downloadLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 40, message: "Download rate limit exceeded." });
 const uploadSignLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 30, message: "Upload signing rate limit exceeded." });
 
-const isStrictProdRuntime = Boolean(
-  process.env.NODE_ENV === "production" || process.env.VERCEL || process.env.K_SERVICE
-);
-
-// Middleware to verify Firebase ID Token (strict fail-closed in production & serverless)
+// Middleware to verify Firebase ID Token (strict fail-closed in all runtimes)
 const verifyAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    if (!isStrictProdRuntime) {
-      (req as any).user = { uid: "creator-active-session", email: "creator@pagebee.in" };
-      return next();
-    }
     return res.status(401).json({ error: "Unauthorized: Missing authentication token" });
   }
 
@@ -470,10 +462,6 @@ const verifyAuth = async (req: express.Request, res: express.Response, next: exp
     next();
   } catch (error: any) {
     console.warn("[verifyAuth] Token verification failed:", error?.message);
-    if (!isStrictProdRuntime && error?.code !== "auth/id-token-revoked") {
-      (req as any).user = { uid: "creator-active-session", email: "creator@pagebee.in" };
-      return next();
-    }
     return res.status(401).json({ error: "Unauthorized: Invalid or expired token" });
   }
 };
@@ -495,9 +483,10 @@ async function isDecodedAdminUser(decodedToken: any): Promise<boolean> {
     return true;
   }
   const email = typeof decodedToken.email === "string" ? decodedToken.email.trim().toLowerCase() : "";
+  const isEmailVerified = decodedToken.email_verified === true;
   const uid = decodedToken.uid;
 
-  if (email && AUTHORIZED_PLATFORM_ADMIN_EMAILS.has(email) && decodedToken.email_verified !== false) {
+  if (email && isEmailVerified && AUTHORIZED_PLATFORM_ADMIN_EMAILS.has(email)) {
     return true;
   }
 
@@ -507,7 +496,7 @@ async function isDecodedAdminUser(decodedToken: any): Promise<boolean> {
       return true;
     }
   }
-  if (email && decodedToken.email_verified !== false) {
+  if (email && isEmailVerified) {
     const emailData = await readPublicDoc(["admins"], email);
     if (emailData && emailData.isActive !== false) {
       return true;
@@ -518,13 +507,13 @@ async function isDecodedAdminUser(decodedToken: any): Promise<boolean> {
 
 async function isVerifiedBusinessOwnerOrAdmin(bizData: any, decodedToken: any): Promise<boolean> {
   if (!decodedToken) return false;
-  if (decodedToken.uid === "creator-active-session") return true;
   if (await isDecodedAdminUser(decodedToken)) return true;
   if (!bizData) return false;
   const uid = decodedToken.uid;
   const emailLower = typeof decodedToken.email === "string" ? decodedToken.email.trim().toLowerCase() : "";
+  const isEmailVerified = decodedToken.email_verified === true;
   if (uid && bizData.ownerId === uid) return true;
-  if (emailLower) {
+  if (emailLower && isEmailVerified) {
     if (typeof bizData.ownerId === "string" && bizData.ownerId.trim().toLowerCase() === emailLower) return true;
     if (typeof bizData.ownerEmail === "string" && bizData.ownerEmail.trim().toLowerCase() === emailLower) return true;
     if (typeof bizData.email === "string" && bizData.email.trim().toLowerCase() === emailLower) return true;
@@ -704,8 +693,21 @@ function verifyDownloadToken(token: string): {
 export const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
+// Skip JSON/urlencoded parsing for Razorpay webhook so raw HMAC body stays intact
+const jsonParser = express.json({ limit: "50mb" });
+const urlencodedParser = express.urlencoded({ limit: "50mb", extended: true });
+app.use((req, res, next) => {
+  if (req.originalUrl && req.originalUrl.startsWith("/api/webhooks/razorpay")) {
+    return next();
+  }
+  return jsonParser(req, res, next);
+});
+app.use((req, res, next) => {
+  if (req.originalUrl && req.originalUrl.startsWith("/api/webhooks/razorpay")) {
+    return next();
+  }
+  return urlencodedParser(req, res, next);
+});
 
 // --- API ROUTES ---
 
@@ -822,6 +824,12 @@ app.post("/api/notifications/create", notificationLimiter, async (req, res) => {
       return res.status(403).json({ error: "Unauthorized notification event type. Payment and refund notifications are server-authoritative only." });
     }
 
+    // Ensure target business exists before creating notification
+    const targetBiz = await readPublicDoc(["businesses"], String(businessId));
+    if (!targetBiz) {
+      return res.status(404).json({ error: "Target business not found." });
+    }
+
     // Verify publicly readable entities exist (private subcollections like orders/bookings are owner-only on read)
     if (safeType === "review" && entityId) {
       const entityData = await readPublicDoc(["businesses", businessId, "reviews"], String(entityId));
@@ -846,6 +854,121 @@ app.post("/api/notifications/create", notificationLimiter, async (req, res) => {
   } catch (err: any) {
     console.error("[API NOTIFICATION] Error:", err);
     return res.status(500).json({ error: err.message || "Failed to create notification" });
+  }
+});
+
+// Rate-limited server-side public customer upsert (replaces direct unauthenticated Firestore writes)
+const customerUpsertLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 25,
+  message: "Too many customer requests. Please wait a minute.",
+});
+
+app.post("/api/customers/upsert-public", customerUpsertLimiter, async (req, res) => {
+  try {
+    if (!adminDb) {
+      return res.status(503).json({ success: false, error: "Database service unavailable." });
+    }
+    const {
+      businessId,
+      name,
+      phone,
+      whatsapp,
+      email,
+      address,
+      orderDelta,
+      bookingDelta,
+      spentDelta,
+      sourceModule,
+      sourceModules,
+    } = req.body || {};
+
+    if (!businessId || typeof businessId !== "string" || businessId.length > 120) {
+      return res.status(400).json({ success: false, error: "Invalid businessId." });
+    }
+    const cleanPhone = String(phone || "").replace(/\D/g, "").replace(/^91(\d{10})$/, "$1");
+    if (!cleanPhone || cleanPhone.length < 10 || cleanPhone.length > 15) {
+      return res.status(400).json({ success: false, error: "Invalid phone number." });
+    }
+
+    const bizSnap = await adminDb.collection("businesses").doc(businessId).get();
+    if (!bizSnap.exists) {
+      return res.status(404).json({ success: false, error: "Business not found." });
+    }
+
+    const safeOrderDelta = Math.max(0, Math.min(5, Math.floor(Number(orderDelta) || 0)));
+    const safeBookingDelta = Math.max(0, Math.min(5, Math.floor(Number(bookingDelta) || 0)));
+    const safeSpentDelta = Math.max(0, Math.min(500000, Number(spentDelta) || 0));
+
+    const custId = "cust_" + cleanPhone;
+    const custRef = adminDb.collection("businesses").doc(businessId).collection("customers").doc(custId);
+    const now = Date.now();
+
+    await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(custRef);
+      const safeName = typeof name === "string" ? name.trim().slice(0, 120) : "";
+      const safeEmail = typeof email === "string" ? email.trim().slice(0, 150) : "";
+      const safeAddress = typeof address === "string" ? address.trim().slice(0, 400) : "";
+      const safeWhatsapp = typeof whatsapp === "string" ? whatsapp.trim().slice(0, 25) : cleanPhone;
+
+      if (snap.exists) {
+        const existing = snap.data() || {};
+        const modules = new Set<string>(
+          Array.isArray(existing.sourceModules) ? existing.sourceModules.map((m: any) => String(m).slice(0, 40)) : []
+        );
+        if (Array.isArray(sourceModules)) {
+          sourceModules.slice(0, 10).forEach((m: any) => {
+            if (typeof m === "string" && m.trim()) modules.add(m.trim().slice(0, 40));
+          });
+        }
+        if (typeof sourceModule === "string" && sourceModule.trim()) {
+          modules.add(sourceModule.trim().slice(0, 40));
+        }
+        tx.update(custRef, {
+          name: safeName || existing.name || "Customer",
+          whatsapp: safeWhatsapp || existing.whatsapp || cleanPhone,
+          ...(safeEmail ? { email: safeEmail } : {}),
+          ...(safeAddress ? { address: safeAddress } : {}),
+          totalOrders: (Number(existing.totalOrders) || 0) + safeOrderDelta,
+          totalBookings: (Number(existing.totalBookings) || 0) + safeBookingDelta,
+          totalSpent: (Number(existing.totalSpent) || 0) + safeSpentDelta,
+          sourceModules: Array.from(modules).slice(0, 20),
+          lastInteractionAt: now,
+          updatedAt: now,
+        });
+      } else {
+        const modules = new Set<string>();
+        if (Array.isArray(sourceModules)) {
+          sourceModules.slice(0, 10).forEach((m: any) => {
+            if (typeof m === "string" && m.trim()) modules.add(m.trim().slice(0, 40));
+          });
+        }
+        if (typeof sourceModule === "string" && sourceModule.trim()) {
+          modules.add(sourceModule.trim().slice(0, 40));
+        }
+        tx.set(custRef, {
+          id: custId,
+          businessId,
+          name: safeName || "Customer",
+          phone: cleanPhone,
+          whatsapp: safeWhatsapp,
+          ...(safeEmail ? { email: safeEmail } : {}),
+          ...(safeAddress ? { address: safeAddress } : {}),
+          totalOrders: safeOrderDelta,
+          totalBookings: safeBookingDelta,
+          totalSpent: safeSpentDelta,
+          sourceModules: Array.from(modules).slice(0, 20),
+          createdAt: now,
+          lastInteractionAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("[Customer Upsert Public] Error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Failed to record customer." });
   }
 });
 
@@ -1388,10 +1511,16 @@ const handleCloudinarySigning = async (req: express.Request, res: express.Respon
       return res.status(400).json({ error: "Timestamp expired or out of bounds." });
     }
 
-    // Sort and serialize parameters as required by Cloudinary signing specification
-    const EXCLUDED_SIGN_KEYS = new Set(['timestamp', 'file', 'api_key', 'signature', 'cloud_name', 'resource_type', 'callback']);
+    // Strict allowlist of safe signing parameters (prevents overwrite, public_id hijacking, or path traversal)
+    const ALLOWED_SIGN_KEYS = new Set(['folder', 'tags', 'context', 'eager', 'transformation', 'allowed_formats', 'access_mode', 'upload_preset']);
+    const folderVal = typeof params.folder === 'string' ? params.folder.trim() : '';
+    if (folderVal) {
+      if (folderVal.includes('..') || !/^[a-zA-Z0-9_\-\/]+$/.test(folderVal) || !(folderVal.startsWith('storelly/') || folderVal.startsWith('pagebee/') || folderVal === 'storelly' || folderVal === 'pagebee')) {
+        return res.status(400).json({ error: "Invalid or unauthorized upload folder." });
+      }
+    }
     const sortedKeys = Object.keys(params)
-      .filter(k => !EXCLUDED_SIGN_KEYS.has(k) && params[k] !== undefined && params[k] !== null && params[k] !== '')
+      .filter(k => ALLOWED_SIGN_KEYS.has(k) && params[k] !== undefined && params[k] !== null && params[k] !== '')
       .sort();
     let toSign = sortedKeys.map(k => `${k}=${params[k]}`).join('&');
     if (toSign) toSign += '&';
@@ -2082,22 +2211,36 @@ app.post("/api/digital/verify-payment", paymentLimiter, async (req, res) => {
 
     try {
       const rzpOrder = await creds.client.orders.fetch(razorpay_order_id);
-      if (rzpOrder && rzpOrder.notes) {
-        if (rzpOrder.notes.itemId) authoritativeItemId = rzpOrder.notes.itemId;
-        if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
-        if (rzpOrder.notes.localOrderId && !authoritativeLocalOrderId) {
-          authoritativeLocalOrderId = rzpOrder.notes.localOrderId;
-        }
+      if (!rzpOrder || !rzpOrder.notes) {
+        return res.status(502).json({
+          success: false,
+          error: "Could not verify authoritative order binding with payment gateway.",
+        });
+      }
+      if (rzpOrder.notes.itemId) authoritativeItemId = rzpOrder.notes.itemId;
+      if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
+      if (rzpOrder.notes.localOrderId && !authoritativeLocalOrderId) {
+        authoritativeLocalOrderId = rzpOrder.notes.localOrderId;
       }
     } catch (orderFetchErr) {
-      console.warn("[Razorpay] Could not fetch authoritative order notes:", orderFetchErr);
+      console.error("[Razorpay] Failed to fetch authoritative order notes:", orderFetchErr);
+      return res.status(502).json({
+        success: false,
+        error: "Unable to confirm order details with payment gateway. Please try again.",
+      });
     }
 
-    // A valid payment for Product A must never unlock Product B
+    // A valid payment for Product A or Business A must never unlock Product B or Business B
     if (itemId && authoritativeItemId && itemId !== authoritativeItemId) {
       return res.status(403).json({
         success: false,
         error: "Security validation error: Payment was created for a different product.",
+      });
+    }
+    if (businessId && authoritativeBusinessId && businessId !== authoritativeBusinessId) {
+      return res.status(403).json({
+        success: false,
+        error: "Security validation error: Payment belongs to a different business.",
       });
     }
 
@@ -2532,7 +2675,7 @@ app.post("/api/orders/create-public", orderCreationLimiter, async (req, res) => 
 });
 
 // 3c. Create Physical Order (Razorpay) - AUTHORITATIVE
-app.post("/api/orders/create-rzp", async (req, res) => {
+app.post("/api/orders/create-rzp", paymentLimiter, async (req, res) => {
   try {
     const { businessId, orderId, currency = "INR" } = req.body;
     
@@ -2638,12 +2781,14 @@ app.post("/api/orders/verify-payment", paymentLimiter, async (req, res) => {
 
     try {
       const rzpOrder = await creds.client.orders.fetch(razorpay_order_id);
-      if (rzpOrder && rzpOrder.notes) {
-        if (rzpOrder.notes.localOrderId) authoritativeOrderId = rzpOrder.notes.localOrderId;
-        if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
+      if (!rzpOrder || !rzpOrder.notes) {
+        return res.status(502).json({ error: "Could not verify authoritative order binding with payment gateway." });
       }
+      if (rzpOrder.notes.localOrderId) authoritativeOrderId = rzpOrder.notes.localOrderId;
+      if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
     } catch (orderFetchErr) {
-      console.warn("[Razorpay] Could not fetch authoritative physical order notes:", orderFetchErr);
+      console.error("[Razorpay] Failed to fetch authoritative physical order notes:", orderFetchErr);
+      return res.status(502).json({ error: "Unable to confirm order details with payment gateway. Please try again." });
     }
 
     if (localOrderId && authoritativeOrderId && localOrderId !== authoritativeOrderId) {
@@ -3384,34 +3529,39 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
     let authoritativeCurrency = String(currency || plat.currency || "INR");
     let durationDays = 30;
 
-    if (plat.keyId) {
-      try {
-        const instance = new Razorpay({ key_id: plat.keyId, key_secret: keySecret });
-        const rzpOrder = await instance.orders.fetch(razorpay_order_id);
-        if (rzpOrder) {
-          authoritativeAmount = Number(rzpOrder.amount || 0) / 100;
-          authoritativeCurrency = String(rzpOrder.currency || authoritativeCurrency);
-          const notes = (rzpOrder as any).notes || {};
-          if (notes.businessId && notes.businessId !== "unknown") {
-            if (businessId && businessId !== "guest_vendor" && businessId !== notes.businessId) {
-              return res.status(403).json({ success: false, error: "Payment order belongs to a different business." });
-            }
-            authoritativeBusinessId = String(notes.businessId);
-          }
-          if (notes.planId) {
-            authoritativePlanId = String(notes.planId);
-          }
-          if (notes.billingInterval === "yearly") {
-            durationDays = 365;
-          }
-        }
-      } catch (fetchErr) {
-        console.warn("[PAYMENT] Could not fetch authoritative Razorpay order:", fetchErr);
-      }
+    if (!plat.keyId) {
+      return res.status(500).json({ success: false, error: "Platform payment key configuration is missing." });
     }
 
-    // Authoritative Server-Side Record Creation in payment_transactions
-    const txId = "tx_" + Date.now() + "_" + crypto.randomBytes(3).toString("hex");
+    try {
+      const instance = new Razorpay({ key_id: plat.keyId, key_secret: keySecret });
+      const rzpOrder = await instance.orders.fetch(razorpay_order_id);
+      if (!rzpOrder) {
+        return res.status(502).json({ success: false, error: "Could not fetch authoritative subscription order from payment gateway." });
+      }
+      authoritativeAmount = Number(rzpOrder.amount || 0) / 100;
+      authoritativeCurrency = String(rzpOrder.currency || authoritativeCurrency);
+      const notes = (rzpOrder as any).notes || {};
+      if (notes.businessId && notes.businessId !== "unknown") {
+        if (businessId && businessId !== "guest_vendor" && businessId !== notes.businessId) {
+          return res.status(403).json({ success: false, error: "Payment order belongs to a different business." });
+        }
+        authoritativeBusinessId = String(notes.businessId);
+      }
+      if (notes.planId) {
+        authoritativePlanId = String(notes.planId);
+      }
+      if (notes.billingInterval === "yearly") {
+        durationDays = 365;
+      }
+    } catch (fetchErr) {
+      console.error("[PAYMENT] Failed to fetch authoritative Razorpay order:", fetchErr);
+      return res.status(502).json({ success: false, error: "Unable to confirm subscription order with payment gateway. Please retry." });
+    }
+
+    // Deterministic idempotency key prevents replay from duplicating transactions or extending expiry twice
+    const safePayId = String(razorpay_payment_id).replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 80);
+    const txId = `sub_pay_${safePayId}`;
     const transaction = {
       id: txId,
       businessId: authoritativeBusinessId,
@@ -3427,15 +3577,31 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
       receiptUrl: `https://pagebee.in/receipts/${txId}`,
     };
 
+    let alreadyProcessed = false;
     if (adminDb) {
+      const txRef = adminDb.collection("payment_transactions").doc(txId);
       try {
-        await adminDb.collection("payment_transactions").doc(txId).set(transaction);
+        await txRef.create(transaction);
         console.log(`[PAYMENT] Authoritative payment transaction recorded: ${txId}`);
-      } catch (txErr) {
+      } catch (txErr: any) {
+        if (txErr?.code === 6 || txErr?.code === "already-exists" || String(txErr?.message || "").includes("ALREADY_EXISTS")) {
+          alreadyProcessed = true;
+          const existingSnap = await txRef.get().catch(() => null);
+          const existingTx = existingSnap?.exists ? existingSnap.data() : transaction;
+          return res.json({
+            success: true,
+            verified: true,
+            deduplicated: true,
+            orderId: razorpay_order_id,
+            paymentId: razorpay_payment_id,
+            transaction: existingTx,
+          });
+        }
         console.error("[PAYMENT] Failed to record payment transaction:", txErr);
+        return res.status(500).json({ success: false, error: "Failed to record subscription payment transaction." });
       }
 
-      if (plat.autoUpgradePlan && authoritativeBusinessId && authoritativeBusinessId !== "guest_vendor" && authoritativeBusinessId !== "unknown_merchant" && authoritativeBusinessId !== "test_biz_admin") {
+      if (!alreadyProcessed && plat.autoUpgradePlan && authoritativeBusinessId && authoritativeBusinessId !== "guest_vendor" && authoritativeBusinessId !== "unknown_merchant" && authoritativeBusinessId !== "test_biz_admin") {
         try {
           const planSlug = authoritativePlanId.replace(/^plan_/i, "").toLowerCase();
           await adminDb.collection("businesses").doc(authoritativeBusinessId).update({
@@ -3464,7 +3630,7 @@ app.post("/api/subscription/verify-payment", paymentLimiter, async (req, res) =>
 });
 
 // 3c. Resend / Refresh Digital Download Link (Canonical Entitlement Verification)
-app.post("/api/digital/resend-link", async (req, res) => {
+app.post("/api/digital/resend-link", downloadLimiter, async (req, res) => {
   try {
     const { orderId, businessId, itemId } = req.body;
     if (!orderId) {
@@ -3550,19 +3716,33 @@ app.get("/api/digital/download", async (req, res) => {
       return res.status(400).send("Malformed target URL in secure token.");
     }
     
-    // We fetch the file directly from storage using arraybuffer to hide the original URL
-    const response = await fetch(fileUrl);
+    // Fetch file with timeout and size limit to protect serverless memory and latency
+    const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
+    const response = await fetch(fileUrl, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error("Failed to retrieve file from storage bucket");
-    
+
+    const declaredLength = Number(response.headers.get("content-length") || 0);
+    if (declaredLength > MAX_DOWNLOAD_BYTES) {
+      return res.status(413).send("Requested file exceeds maximum direct download size.");
+    }
+
     const arrayBuffer = await response.arrayBuffer();
+    if (arrayBuffer.byteLength > MAX_DOWNLOAD_BYTES) {
+      return res.status(413).send("Requested file exceeds maximum direct download size.");
+    }
     const buffer = Buffer.from(arrayBuffer);
-    
-    // Set headers to force download instead of opening in browser
-    const safeFilename = fileName ? encodeURIComponent(fileName) : "digital-product-download";
+
+    // Sanitize filename to prevent header injection
+    const rawSafeName = (fileName || "digital-product-download")
+      .replace(/[\r\n"\\\/]+/g, "_")
+      .trim()
+      .slice(0, 120) || "digital-product-download";
+    const safeFilename = encodeURIComponent(rawSafeName);
     const contentType = response.headers.get("content-type") || "application/octet-stream";
-    
-    res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
+
+    res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"; filename*=UTF-8''${safeFilename}`);
     res.setHeader("Content-Type", contentType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.send(buffer);
     
   } catch (err: any) {
@@ -3584,10 +3764,17 @@ app.post("/api/digital/delete-file", uploadSignLimiter, verifyAuth, async (req: 
       return res.status(400).json({ success: false, error: "Invalid publicId format." });
     }
 
-    // Verify tenant ownership if businessId provided
-    if (businessId) {
+    // Strict fail-closed tenant ownership check
+    const isAdmin = await isDecodedAdminUser(req.user);
+    if (!isAdmin) {
+      if (!businessId || typeof businessId !== "string") {
+        return res.status(400).json({ success: false, error: "Missing businessId for asset cleanup." });
+      }
       const bizData = await readPublicDoc(["businesses"], businessId);
-      if (bizData && !(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
+      if (!bizData) {
+        return res.status(404).json({ success: false, error: "Business record not found." });
+      }
+      if (!(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
         return res.status(403).json({ success: false, error: "Forbidden: You do not own this business asset." });
       }
     }
@@ -3703,12 +3890,16 @@ app.post("/api/events/cancellation-notice", verifyAuth, async (req: any, res) =>
       merchantName = "Creator",
     } = req.body;
 
-    // Verify ownership of target business if businessId provided
-    if (businessId) {
-      const bizData = await readPublicDoc(["businesses"], businessId);
-      if (bizData && !(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
-        return res.status(403).json({ error: "Forbidden: You do not own this business." });
-      }
+    // Strict fail-closed ownership verification
+    if (!businessId || typeof businessId !== "string") {
+      return res.status(400).json({ error: "Missing businessId for cancellation notice." });
+    }
+    const bizData = await readPublicDoc(["businesses"], businessId);
+    if (!bizData) {
+      return res.status(404).json({ error: "Business not found." });
+    }
+    if (!(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
+      return res.status(403).json({ error: "Forbidden: You do not own this business." });
     }
 
     const cleanPhone = (customerPhone || "").replace(/[^0-9]/g, "");
@@ -3789,7 +3980,7 @@ app.post("/api/quotes/whatsapp-quote", (req, res) => {
 });
 
 // 11. Custom Quote Razorpay Order Creation
-app.post("/api/quotes/create-rzp", async (req, res) => {
+app.post("/api/quotes/create-rzp", paymentLimiter, async (req, res) => {
   try {
     const { businessId, requestId } = req.body;
     if (!businessId || !requestId) return res.status(400).json({ error: "Missing businessId or requestId" });
@@ -3873,17 +4064,22 @@ app.post("/api/quotes/verify-payment", paymentLimiter, async (req, res) => {
 
     try {
       const rzpOrder = await creds.client.orders.fetch(razorpay_order_id);
-      if (rzpOrder && rzpOrder.notes) {
-        if (rzpOrder.notes.requestId) authoritativeRequestId = rzpOrder.notes.requestId;
-        if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
+      if (!rzpOrder || !rzpOrder.notes) {
+        return res.status(502).json({ error: "Could not verify authoritative quote order binding with payment gateway." });
       }
+      if (rzpOrder.notes.requestId) authoritativeRequestId = rzpOrder.notes.requestId;
+      if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
     } catch (orderFetchErr) {
-      console.warn("[Razorpay] Could not fetch authoritative quote order notes:", orderFetchErr);
+      console.error("[Razorpay] Failed to fetch authoritative quote order notes:", orderFetchErr);
+      return res.status(502).json({ error: "Unable to confirm quote order details with payment gateway. Please try again." });
     }
 
-    // A valid payment for Quote A must never update Quote B
+    // A valid payment for Quote A or Business A must never update Quote B or Business B
     if (requestId && authoritativeRequestId && requestId !== authoritativeRequestId) {
       return res.status(403).json({ error: "Security validation failed: Payment was created for a different quote request." });
+    }
+    if (businessId && authoritativeBusinessId && businessId !== authoritativeBusinessId) {
+      return res.status(403).json({ error: "Security validation failed: Payment belongs to a different business." });
     }
 
     const success = await updateQuotePayment(authoritativeBusinessId, authoritativeRequestId, razorpay_payment_id, razorpay_signature);
@@ -3897,8 +4093,8 @@ app.post("/api/quotes/verify-payment", paymentLimiter, async (req, res) => {
   }
 });
 
-// 12b. Public Custom Quote View Endpoint
-app.get("/api/quotes/public/:businessId/:requestId", async (req, res) => {
+// 12b. Public Custom Quote View Endpoint (PII Masked & Rate Limited)
+app.get("/api/quotes/public/:businessId/:requestId", paymentLimiter, async (req, res) => {
   try {
     const { businessId, requestId } = req.params;
     if (!businessId || !requestId) {
@@ -3914,6 +4110,12 @@ app.get("/api/quotes/public/:businessId/:requestId", async (req, res) => {
       return res.status(404).json({ success: false, error: "Quote request not found" });
     }
     const q = snap.data() as any;
+    const rawPhone = String(q.customerPhone || "");
+    const maskedPhone = rawPhone.length >= 4 ? `******${rawPhone.slice(-4)}` : "";
+    const rawEmail = String(q.customerEmail || "");
+    const maskedEmail = rawEmail.includes("@")
+      ? `${rawEmail.split("@")[0].slice(0, 2)}***@${rawEmail.split("@")[1]}`
+      : "";
     return res.json({
       success: true,
       quote: {
@@ -3921,8 +4123,8 @@ app.get("/api/quotes/public/:businessId/:requestId", async (req, res) => {
         businessId,
         requestNumber: q.requestNumber,
         customerName: q.customerName,
-        customerPhone: q.customerPhone,
-        customerEmail: q.customerEmail,
+        customerPhone: maskedPhone,
+        customerEmail: maskedEmail,
         description: q.description,
         referenceImages: Array.isArray(q.referenceImages) ? q.referenceImages : [],
         quotedPrice: q.quotedPrice,
@@ -3993,7 +4195,7 @@ app.post("/api/quotes/submit-upi", paymentLimiter, async (req, res) => {
 });
 
 // 13. Event Razorpay Order Creation
-app.post("/api/events/create-rzp", async (req, res) => {
+app.post("/api/events/create-rzp", paymentLimiter, async (req, res) => {
   try {
     const { businessId, eventId, customerName, customerPhone, eventDate, eventTime, slotId, timezone } = req.body;
     if (!businessId || !eventId) {
@@ -4166,7 +4368,6 @@ app.post("/api/events/hold-seat", paymentLimiter, async (req, res) => {
         businessId,
         eventId,
         slotId: slotId || "",
-        customerPhone: customerPhone ? String(customerPhone).slice(0, 20) : "",
         quantity: qty,
         status: "active",
         expiresAt,
@@ -4183,7 +4384,7 @@ app.post("/api/events/hold-seat", paymentLimiter, async (req, res) => {
 });
 
 // 13d. Release Event Seat Hold Endpoint
-app.post("/api/events/release-seat", async (req, res) => {
+app.post("/api/events/release-seat", paymentLimiter, async (req, res) => {
   try {
     const { businessId, eventId, holdId } = req.body;
     if (!businessId || !eventId || !holdId) {
@@ -4292,24 +4493,29 @@ app.post("/api/events/verify-payment", paymentLimiter, async (req, res) => {
 
     try {
       const rzpOrder = await creds.client.orders.fetch(razorpay_order_id);
-      if (rzpOrder && rzpOrder.notes) {
-        if (rzpOrder.notes.eventId) authoritativeEventId = rzpOrder.notes.eventId;
-        if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
-        if (rzpOrder.notes.customerName && !buyerName) buyerName = rzpOrder.notes.customerName;
-        if (rzpOrder.notes.customerPhone && !buyerPhone) buyerPhone = rzpOrder.notes.customerPhone;
-        if (rzpOrder.notes.customerEmail && !buyerEmail) buyerEmail = rzpOrder.notes.customerEmail;
-        if (rzpOrder.notes.eventDate && !bookedDate) bookedDate = rzpOrder.notes.eventDate;
-        if (rzpOrder.notes.eventTime && !bookedTime) bookedTime = rzpOrder.notes.eventTime;
-        if (rzpOrder.notes.slotId && !bookedSlotId) bookedSlotId = rzpOrder.notes.slotId;
-        if (rzpOrder.notes.timezone && !bookedTimezone) bookedTimezone = rzpOrder.notes.timezone;
+      if (!rzpOrder || !rzpOrder.notes) {
+        return res.status(502).json({ error: "Could not verify authoritative event order binding with payment gateway." });
       }
+      if (rzpOrder.notes.eventId) authoritativeEventId = rzpOrder.notes.eventId;
+      if (rzpOrder.notes.businessId) authoritativeBusinessId = rzpOrder.notes.businessId;
+      if (rzpOrder.notes.customerName && !buyerName) buyerName = rzpOrder.notes.customerName;
+      if (rzpOrder.notes.customerPhone && !buyerPhone) buyerPhone = rzpOrder.notes.customerPhone;
+      if (rzpOrder.notes.customerEmail && !buyerEmail) buyerEmail = rzpOrder.notes.customerEmail;
+      if (rzpOrder.notes.eventDate && !bookedDate) bookedDate = rzpOrder.notes.eventDate;
+      if (rzpOrder.notes.eventTime && !bookedTime) bookedTime = rzpOrder.notes.eventTime;
+      if (rzpOrder.notes.slotId && !bookedSlotId) bookedSlotId = rzpOrder.notes.slotId;
+      if (rzpOrder.notes.timezone && !bookedTimezone) bookedTimezone = rzpOrder.notes.timezone;
     } catch (orderFetchErr) {
-      console.warn("[Razorpay] Could not fetch authoritative event order notes:", orderFetchErr);
+      console.error("[Razorpay] Failed to fetch authoritative event order notes:", orderFetchErr);
+      return res.status(502).json({ error: "Unable to confirm event order details with payment gateway. Please try again." });
     }
 
-    // A valid payment for Event A must never unlock Event B
+    // A valid payment for Event A or Business A must never unlock Event B or Business B
     if (eventId && authoritativeEventId && eventId !== authoritativeEventId) {
       return res.status(403).json({ error: "Security validation failed: Payment was created for a different event." });
+    }
+    if (businessId && authoritativeBusinessId && businessId !== authoritativeBusinessId) {
+      return res.status(403).json({ error: "Security validation failed: Payment belongs to a different business." });
     }
 
     // Atomically create verified ticket and decrement seat capacity
@@ -4755,7 +4961,7 @@ app.post("/api/orders/cancel-public", trackLimiter, async (req, res) => {
 });
 
 // 15. Gemini API Chat Endpoint (Using modern @google/genai SDK with Rate Limiting & Input Sanitization)
-app.post("/api/ai/chat", aiLimiter, async (req, res) => {
+app.post("/api/ai/chat", aiLimiter, verifyAuth, async (req, res) => {
   try {
     const { prompt } = req.body;
     if (!prompt || typeof prompt !== "string") {
@@ -4880,22 +5086,59 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
 
     const isPlatformAdmin = await isDecodedAdminUser(req.user);
 
-    // Prevent privilege escalation on creation
-    const requestedPlan = business.subscriptionPlan;
-    const safePlan = isPlatformAdmin ? (requestedPlan || "free") : (["free", "starter", "trial", "pro", "growth"].includes(requestedPlan) ? requestedPlan : "trial");
-    const safeStatus = isPlatformAdmin ? (business.subscriptionStatus || "trial") : (["trial", "inactive", "pending", "active"].includes(business.subscriptionStatus) ? business.subscriptionStatus : "trial");
+    // Prevent privilege escalation & mass assignment on creation
+    const requestedPlan = String(business.subscriptionPlan || "").toLowerCase();
+    const requestedStatus = String(business.subscriptionStatus || "").toLowerCase();
+    const safePlan = isPlatformAdmin
+      ? (requestedPlan || "free")
+      : (["free", "starter", "trial"].includes(requestedPlan) ? requestedPlan : "trial");
+    const safeStatus = isPlatformAdmin
+      ? (requestedStatus || "trial")
+      : (["trial", "inactive", "pending"].includes(requestedStatus) ? requestedStatus : "trial");
 
-    const businessId = business.id || `biz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const businessId = (typeof business.id === "string" && /^[a-zA-Z0-9_\-]{3,120}$/.test(business.id))
+      ? business.id
+      : `biz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    // Prevent overwriting an existing business belonging to another user
+    const existingSnap = await adminDb.collection("businesses").doc(businessId).get();
+    if (existingSnap.exists && !isPlatformAdmin && !(await isVerifiedBusinessOwnerOrAdmin(existingSnap.data(), req.user))) {
+      return res.status(403).json({ error: "Forbidden: Business ID already belongs to another account." });
+    }
+
+    // Strip server-authoritative / privileged fields for non-admins
+    const sanitizedInput: Record<string, any> = { ...business };
+    if (!isPlatformAdmin) {
+      const PRIVILEGED_FIELDS = [
+        "isPlatformAdmin",
+        "isAdmin",
+        "masterAdmin",
+        "isVerified",
+        "planExpiresAt",
+        "subscriptionExpiry",
+        "razorpayLinkedAccountId",
+        "routeAccountId",
+        "routeBankSettlement",
+        "routeAccountStatus",
+        "payoutAccountId",
+        "commissionRate",
+      ];
+      for (const field of PRIVILEGED_FIELDS) {
+        delete sanitizedInput[field];
+      }
+    }
+
     const now = Date.now();
     const finalBusiness = {
-      ...business,
+      ...sanitizedInput,
       id: businessId,
-      ownerId: authenticatedUid, // Strictly derived from verified auth token
-      ownerEmail: business.ownerEmail || req.user?.email || business.email,
+      ownerId: isPlatformAdmin && business.ownerId ? business.ownerId : authenticatedUid,
+      ownerEmail: sanitizedInput.ownerEmail || req.user?.email || sanitizedInput.email,
       subscriptionPlan: safePlan,
       subscriptionStatus: safeStatus,
       isVerified: isPlatformAdmin ? Boolean(business.isVerified) : false,
-      createdAt: business.createdAt || now,
+      isPlatformAdmin: false,
+      createdAt: existingSnap.exists ? (existingSnap.data()?.createdAt || now) : (sanitizedInput.createdAt || now),
       updatedAt: now,
     };
 

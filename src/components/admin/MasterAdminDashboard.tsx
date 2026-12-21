@@ -1263,7 +1263,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                                               {
                                                 key: 'ownerEmail',
                                                 label: 'Owner Email',
-                                                placeholder: 'e.g. maninaredla218@gmail.com',
+                                                placeholder: 'e.g. owner@example.com',
                                                 value: biz.ownerEmail || biz.email || adminEmail,
                                               },
                                             ],

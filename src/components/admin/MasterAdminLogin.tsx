@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Lock, Mail, ArrowRight, Loader2, AlertCircle, ArrowLeft, KeyRound, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup } from 'firebase/auth';
+import { signInWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../../config/firebase';
-import { verifyAdminInFirestore, isUserAuthorizedAdmin } from '../../services/adminService';
+import { verifyAdminInFirestore } from '../../services/adminService';
 import { getAppLogo } from '../../utils/branding';
 import { StorellyLogo } from '../common/StorellyLogo';
 
@@ -49,15 +49,7 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
 
     setIsLoading(true);
     try {
-      // 1. Verify admin role against Firestore / security registry
-      const isAuthorized = await verifyAdminInFirestore(targetEmail);
-      if (!isAuthorized) {
-        setError(`Access Denied: ${targetEmail} is not authorized as a verified Master Admin.`);
-        setIsLoading(false);
-        return;
-      }
-
-      // 2. Attempt authentication with Firebase Auth
+      // 1. Authenticate FIRST (prevents pre-auth admin email enumeration)
       try {
         const cred = await signInWithEmailAndPassword(auth, targetEmail, password);
         const isVerified = await verifyAdminInFirestore(cred.user.email, cred.user.uid);
@@ -70,42 +62,14 @@ export const MasterAdminLogin: React.FC<MasterAdminLoginProps> = ({ onLoginSucce
         onLoginSuccess();
       } catch (signInErr: any) {
         const code = signInErr.code || '';
-
-        // If user account is not created yet in Firebase Auth and this is an authorized super admin,
-        // automatically initialize and bootstrap credentials for them
-        if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
-          if (isUserAuthorizedAdmin(targetEmail)) {
-            try {
-              const newCred = await createUserWithEmailAndPassword(auth, targetEmail, password);
-              const isVerified = await verifyAdminInFirestore(newCred.user.email, newCred.user.uid);
-              if (isVerified) {
-                setSuccessMessage('Admin credentials verified & initialized successfully!');
-                onLoginSuccess();
-                return;
-              }
-            } catch (createErr: any) {
-              if (createErr.code === 'auth/email-already-in-use') {
-                setError('Incorrect password for this admin account. If you forgot your password, click "Reset Password?" below.');
-                return;
-              } else if (createErr.code === 'auth/weak-password') {
-                setError('Password must be at least 6 characters.');
-                return;
-              } else if (createErr.code === 'auth/network-request-failed') {
-                setError('Network request failed. Please check your internet connection.');
-                return;
-              }
-            }
-          }
-        }
-
-        if (code === 'auth/wrong-password') {
-          setError('Incorrect credentials. Please verify your password or use the "Reset Password?" link below.');
+        if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/user-not-found') {
+          setError('Invalid credentials. Please verify your email and password, or use "Reset Password?" below.');
         } else if (code === 'auth/invalid-email') {
           setError('Invalid email address format.');
         } else if (code === 'auth/too-many-requests') {
           setError('Too many failed login attempts. Please try again later or reset your password.');
         } else {
-          setError(signInErr.message || 'Authentication failed. Please verify your credentials.');
+          setError('Authentication failed. Please verify your credentials.');
         }
       }
     } catch (err: any) {

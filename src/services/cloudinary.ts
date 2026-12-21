@@ -293,7 +293,8 @@ export function isValidImageUrl(url: string): boolean {
  */
 export async function deleteCloudinaryAsset(
   urlOrPublicId: string,
-  resourceType: 'image' | 'video' | 'raw' | 'auto' = 'auto'
+  resourceType: 'image' | 'video' | 'raw' | 'auto' = 'auto',
+  businessId?: string
 ): Promise<void> {
   if (!urlOrPublicId || urlOrPublicId.startsWith('data:')) return;
 
@@ -314,7 +315,7 @@ export async function deleteCloudinaryAsset(
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ publicId, resourceType }),
+      body: JSON.stringify({ publicId, resourceType, ...(businessId ? { businessId } : {}) }),
     });
     console.log(`[Cloudinary Cleanup] Deleted asset: ${publicId}`);
   } catch (err) {
