@@ -42,16 +42,21 @@ try {
   // Ignored in non-browser
 }
 
-// Connect strictly to the (default) Firestore database with auto-detect long polling enabled for proxies / iframes
+// Connect strictly to the configured Firestore database with auto-detect long polling enabled for proxies / iframes
+const firestoreDatabaseId = appletConfig.firestoreDatabaseId || '(default)';
 let firestoreInstance: Firestore;
 
 try {
-  firestoreInstance = initializeFirestore(app, {
-    experimentalAutoDetectLongPolling: true,
-  });
+  firestoreInstance = initializeFirestore(
+    app,
+    {
+      experimentalAutoDetectLongPolling: true,
+    },
+    firestoreDatabaseId
+  );
 } catch {
-  // If already initialized, retrieve existing (default) instance
-  firestoreInstance = getFirestore(app);
+  // If already initialized, retrieve existing configured instance
+  firestoreInstance = getFirestore(app, firestoreDatabaseId);
 }
 
 export const db = firestoreInstance;

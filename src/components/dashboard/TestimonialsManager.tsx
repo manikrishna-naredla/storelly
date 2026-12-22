@@ -371,23 +371,24 @@ export const TestimonialsManager: React.FC<TestimonialsManagerProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-700 block">
                   Client Photo or Logo (Optional)
                 </label>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {clientPhoto ? (
                     <img
                       src={clientPhoto}
                       alt="Preview"
-                      className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                      referrerPolicy="no-referrer"
+                      className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
                       <User className="w-5 h-5" />
                     </div>
                   )}
-                  <label className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer transition flex items-center gap-1.5">
+                  <label className="min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer transition flex items-center gap-1.5">
                     {isUploadingPhoto ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
@@ -406,12 +407,19 @@ export const TestimonialsManager: React.FC<TestimonialsManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => setClientPhoto('')}
-                      className="text-xs text-red-500 hover:underline"
+                      className="text-xs text-red-600 font-semibold hover:underline cursor-pointer"
                     >
                       Remove
                     </button>
                   )}
                 </div>
+                <input
+                  type="url"
+                  value={clientPhoto}
+                  onChange={(e) => setClientPhoto(e.target.value)}
+                  placeholder="Or paste direct image URL (https://...)"
+                  className="w-full min-h-[38px] px-3 py-1.5 text-sm sm:text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                />
               </div>
 
               <div>

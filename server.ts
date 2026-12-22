@@ -76,6 +76,25 @@ process.on("unhandledRejection", (reason, promise) => {
   console.error("CRITICAL: Unhandled Rejection at:", promise, "reason:", reason);
 });
 
+// Suppress only the benign Firestore Node.js gRPC idle-stream disconnect notice (keep all real errors visible)
+const isBenignFirestoreIdleDisconnect = (args: unknown[]): boolean => {
+  const joined = args.map((a) => (typeof a === "string" ? a : (a as any)?.message || "")).join(" ");
+  return (
+    joined.includes("GrpcConnection RPC 'Listen' stream") &&
+    joined.includes("CANCELLED: Disconnecting idle stream. Timed out waiting for new targets.")
+  );
+};
+const originalConsoleError = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  if (isBenignFirestoreIdleDisconnect(args)) return;
+  originalConsoleError(...args);
+};
+const originalConsoleWarn = console.warn.bind(console);
+console.warn = (...args: unknown[]) => {
+  if (isBenignFirestoreIdleDisconnect(args)) return;
+  originalConsoleWarn(...args);
+};
+
 // Initialize Firebase Client for canonical server-side data verification (guarded)
 let firebaseApp: any = null;
 let serverDb: any = null;
@@ -90,7 +109,7 @@ try {
           appId: appletConfig.appId,
         })
       : getApp();
-    serverDb = getFirestore(firebaseApp);
+    serverDb = getFirestore(firebaseApp, appletConfig.firestoreDatabaseId || "(default)");
   } else {
     console.warn("[Firebase Client] Missing projectId/apiKey; client fallback DB disabled.");
   }

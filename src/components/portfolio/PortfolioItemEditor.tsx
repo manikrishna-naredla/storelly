@@ -73,6 +73,7 @@ export const PortfolioItemEditor: React.FC<PortfolioItemEditorProps> = ({
   const [coverImage, setCoverImage] = useState(editingItem?.coverImage || '');
   const [mediaType, setMediaType] = useState<PortfolioMediaType>(editingItem?.mediaType || 'image');
   const [mediaUrls, setMediaUrls] = useState<string[]>(editingItem?.mediaUrls || []);
+  const [galleryUrlInput, setGalleryUrlInput] = useState('');
   const [externalUrl, setExternalUrl] = useState(editingItem?.externalUrl || '');
   const [description, setDescription] = useState(editingItem?.description || '');
   const [tags, setTags] = useState<string[]>(editingItem?.tags || []);
@@ -818,6 +819,40 @@ export const PortfolioItemEditor: React.FC<PortfolioItemEditorProps> = ({
                   </label>
                 </div>
 
+                {/* Add Gallery Photo by Direct URL */}
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={galleryUrlInput}
+                    onChange={(e) => setGalleryUrlInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const trimmed = galleryUrlInput.trim();
+                        if (/^(https?:\/\/|data:image\/|\/)/i.test(trimmed)) {
+                          setMediaUrls((prev) => [...prev, trimmed]);
+                          setGalleryUrlInput('');
+                        }
+                      }
+                    }}
+                    placeholder="Or paste gallery image URL (https://...)"
+                    className="flex-1 min-h-[38px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm sm:text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = galleryUrlInput.trim();
+                      if (/^(https?:\/\/|data:image\/|\/)/i.test(trimmed)) {
+                        setMediaUrls((prev) => [...prev, trimmed]);
+                        setGalleryUrlInput('');
+                      }
+                    }}
+                    className="min-h-[38px] px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shrink-0"
+                  >
+                    Add URL
+                  </button>
+                </div>
+
                 {isUploadingGallery && (
                   <div className="p-3 bg-indigo-50 rounded-xl text-indigo-700 text-xs font-semibold flex items-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" /> Uploading photos...
@@ -832,7 +867,7 @@ export const PortfolioItemEditor: React.FC<PortfolioItemEditorProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveMediaUrl(idx)}
-                          className="absolute top-1 right-1 p-1 rounded-md bg-rose-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                          className="absolute top-1 right-1 p-1 rounded-md bg-rose-600 text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -840,8 +875,8 @@ export const PortfolioItemEditor: React.FC<PortfolioItemEditorProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-400">
-                    Upload multiple high-res photos to create an interactive carousel / lightbox showcase.
+                  <p className="text-[11px] text-slate-500">
+                    Upload multiple photos or paste direct image URLs to create an interactive carousel / lightbox showcase.
                   </p>
                 )}
               </div>

@@ -73,6 +73,7 @@ export const PortfolioItemModal: React.FC<PortfolioItemModalProps> = ({
   const [coverImage, setCoverImage] = useState('');
   const [mediaType, setMediaType] = useState<PortfolioMediaType>('image');
   const [mediaUrls, setMediaUrls] = useState<string[]>([]);
+  const [galleryUrlInput, setGalleryUrlInput] = useState('');
   const [externalUrl, setExternalUrl] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -393,6 +394,40 @@ export const PortfolioItemModal: React.FC<PortfolioItemModalProps> = ({
                 </label>
               </div>
 
+              {/* Add Gallery Photo by Direct URL */}
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={galleryUrlInput}
+                  onChange={(e) => setGalleryUrlInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const trimmed = galleryUrlInput.trim();
+                      if (/^(https?:\/\/|data:image\/|\/)/i.test(trimmed)) {
+                        setMediaUrls((prev) => [...prev, trimmed]);
+                        setGalleryUrlInput('');
+                      }
+                    }
+                  }}
+                  placeholder="Or paste gallery image URL (https://...)"
+                  className="flex-1 min-h-[38px] px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-sm sm:text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = galleryUrlInput.trim();
+                    if (/^(https?:\/\/|data:image\/|\/)/i.test(trimmed)) {
+                      setMediaUrls((prev) => [...prev, trimmed]);
+                      setGalleryUrlInput('');
+                    }
+                  }}
+                  className="min-h-[38px] px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shrink-0"
+                >
+                  Add URL
+                </button>
+              </div>
+
               {mediaUrls.length > 0 && (
                 <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                   {mediaUrls.map((url, idx) => (
@@ -404,7 +439,7 @@ export const PortfolioItemModal: React.FC<PortfolioItemModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveGalleryImage(idx)}
-                        className="absolute top-1 right-1 p-1 bg-slate-900/80 text-white rounded-md opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                        className="absolute top-1 right-1 p-1 bg-slate-900/80 text-white rounded-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
