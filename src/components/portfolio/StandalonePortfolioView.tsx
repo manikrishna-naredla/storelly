@@ -246,7 +246,10 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
       return;
     }
     if (settings.primaryCtaUrl) {
-      window.open(settings.primaryCtaUrl, '_blank');
+      const safeUrl = settings.primaryCtaUrl.trim();
+      if (/^https?:\/\//i.test(safeUrl)) {
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     const phone = business.whatsapp || business.phone;
@@ -255,12 +258,15 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
       preset?.whatsappMessage ||
       `Hi ${business.name}, I checked your portfolio and would love to enquire about working together!`;
     const msg = settings.whatsappMessage || defaultMsg;
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleSecondaryCta = () => {
     if (settings.secondaryCtaUrl) {
-      window.open(settings.secondaryCtaUrl, '_blank');
+      const safeUrl = settings.secondaryCtaUrl.trim();
+      if (/^https?:\/\//i.test(safeUrl)) {
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     scrollToSection('contact');
@@ -268,7 +274,10 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
 
   const handleTertiaryCta = () => {
     if (settings.tertiaryCtaUrl) {
-      window.open(settings.tertiaryCtaUrl, '_blank');
+      const safeUrl = settings.tertiaryCtaUrl.trim();
+      if (/^https?:\/\//i.test(safeUrl)) {
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     scrollToSection('services');
@@ -279,7 +288,7 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
     const cleanPhone = phone ? phone.replace(/[^0-9]/g, '') : '';
     const defaultMsg = `Hi ${business.name}, I was checking your portfolio and would love to get in touch!`;
     const msg = customMsg || settings.whatsappMessage || defaultMsg;
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleSendContactMessage = (e: React.FormEvent) => {
@@ -287,7 +296,7 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
     const phone = business.whatsapp || business.phone;
     const cleanPhone = phone ? phone.replace(/[^0-9]/g, '') : '';
     const formattedMsg = `*New Inquiry*\n*Name:* ${contactName || 'Visitor'}\n*Contact:* ${contactPhone || 'Not provided'}\n*Message:* ${contactMessage}`;
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(formattedMsg)}`, '_blank');
+    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(formattedMsg)}`, '_blank', 'noopener,noreferrer');
     setContactSent(true);
     setTimeout(() => {
       setContactSent(false);

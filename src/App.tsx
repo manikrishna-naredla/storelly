@@ -1180,7 +1180,7 @@ function MainContent() {
   };
 
   // Navigate cleanly into Public Storefront or Creator Portfolio
-  const navigateToStorefront = (slug: string, explicitPath?: string) => {
+  const navigateToStorefront = (slug: string, explicitPath?: string, explicitPreview = false) => {
     let targetPath = explicitPath;
     if (!targetPath) {
       if (selectedBusiness && isCreatorProfile(selectedBusiness)) {
@@ -1190,8 +1190,16 @@ function MainContent() {
       }
     }
 
+    if (explicitPreview && !/[?&](preview|mode)=(true|owner)\b/i.test(targetPath)) {
+      targetPath += targetPath.includes('?') ? '&preview=owner' : '?preview=owner';
+    }
+
+    const qIdx = targetPath.indexOf('?');
+    const parsedPathname = qIdx >= 0 ? targetPath.slice(0, qIdx) : targetPath;
+    const parsedSearch = qIdx >= 0 ? targetPath.slice(qIdx) : '';
+
     window.history.pushState({}, '', targetPath);
-    const nextRoute = resolvePublicRouteFromUrl(targetPath);
+    const nextRoute = resolvePublicRouteFromUrl(parsedPathname, parsedSearch);
     setPublicRouteInfo(nextRoute);
     if (selectedBusiness && selectedBusiness.slug === slug) {
       setPublicBusiness(selectedBusiness);
@@ -1347,7 +1355,11 @@ function MainContent() {
   // ==========================================
   // PLATFORM-WIDE MAINTENANCE MODE ENFORCEMENT
   // ==========================================
-  const isAuthorizedAdminUser = Boolean(currentUser?.email && isUserAuthorizedAdmin(currentUser.email));
+  const isAuthorizedAdminUser = Boolean(
+    currentUser?.email &&
+      currentUser.emailVerified === true &&
+      isUserAuthorizedAdmin(currentUser.email)
+  );
   if (platformGlobalSettings?.maintenanceMode && !isAuthorizedAdminUser) {
     return (
       <PlatformMaintenanceView
@@ -1453,7 +1465,7 @@ function MainContent() {
             onBackToDashboard={isExplicitOwnerPreview ? navigateToDashboard : undefined}
             onOpenStorefront={navigateToStorefront}
             onOpenDigitalCard={
-              isVerifiedOwner
+              isExplicitOwnerPreview
                 ? () => {
                     setSelectedBusiness(targetBusiness);
                     setIsShareModalOpen(true);
@@ -1461,7 +1473,7 @@ function MainContent() {
                 : undefined
             }
           />
-          {isVerifiedOwner && (
+          {isExplicitOwnerPreview && (
             <div className="fixed bottom-4 left-4 z-50">
               <button
                 type="button"
@@ -1665,7 +1677,7 @@ function MainContent() {
           business={biz}
           isOpen={isSidebarOpen}
           onClose={() => setIsSidebarOpen(false)}
-          onOpenStorefront={() => navigateToStorefront(biz.slug)}
+          onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
           onLogout={logout}
           onOpenMasterAdmin={() => setIsMasterAdminMode(true)}
         />
@@ -1681,7 +1693,7 @@ function MainContent() {
             onSelectBusiness={handleSelectBusiness}
             onCreateNewBusiness={() => setIsOnboardingOpen(true)}
             onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-            onOpenStorefront={() => navigateToStorefront(biz.slug)}
+            onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
             onOpenShareModal={() => setIsShareModalOpen(true)}
             onNavigateToNotifications={() => {
               setActiveTab('notifications');
@@ -1737,7 +1749,7 @@ function MainContent() {
               <DashboardOverview
                 business={biz}
                 setActiveTab={setActiveTab}
-                onOpenStorefront={() => navigateToStorefront(biz.slug)}
+                onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
                 onOpenShareModal={() => setIsShareModalOpen(true)}
                 onBusinessUpdated={(updated) => {
                   setSelectedBusiness(updated);

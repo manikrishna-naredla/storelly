@@ -94,7 +94,9 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
       title: item.title,
       url: item.affiliateUrl,
     }).catch(() => {});
-    window.open(item.affiliateUrl, '_blank', 'noopener,noreferrer');
+    const rawUrl = (item.affiliateUrl || '').trim();
+    if (!/^https?:\/\//i.test(rawUrl)) return;
+    window.open(rawUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleSharePage = async () => {
@@ -150,8 +152,8 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
               <img
                 src={creatorAvatar}
                 alt={business.name}
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover ring-4 shadow-xl bg-[var(--bg)]"
-                style={{ ringColor: `${primaryThemeColor}40` }}
+                className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover shadow-xl bg-[var(--bg)]"
+                style={{ boxShadow: `0 0 0 4px ${primaryThemeColor}40, 0 20px 25px -5px rgba(0,0,0,0.1)` }}
               />
               <div
                 className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full text-white flex items-center justify-center shadow-lg"

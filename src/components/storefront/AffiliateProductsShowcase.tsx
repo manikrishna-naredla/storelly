@@ -87,7 +87,9 @@ export const AffiliateProductsShowcase: React.FC<AffiliateProductsShowcaseProps>
       title: item.title,
       url: item.affiliateUrl,
     }).catch(() => {});
-    window.open(item.affiliateUrl, '_blank', 'noopener,noreferrer');
+    const rawUrl = (item.affiliateUrl || '').trim();
+    if (!/^https?:\/\//i.test(rawUrl)) return;
+    window.open(rawUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleShareSection = async () => {
