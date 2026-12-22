@@ -129,7 +129,7 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
       {isOwner && (
         <div className="bg-[var(--card)] border-b border-[var(--border)] px-4 py-2 text-center text-xs font-bold text-[var(--t2)] flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-2 mx-auto sm:mx-0">
-            <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: primaryThemeColor }} />
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: primaryThemeColor }} aria-hidden="true" />
             <span>Owner Preview Mode — Recommendations &amp; Affiliate Store</span>
           </div>
           {onBackToDashboard && (
@@ -223,8 +223,9 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
                 />
                 {searchQuery && (
                   <button
+                    type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--t3)] hover:text-[var(--t1)] cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] px-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 rounded-lg cursor-pointer"
                   >
                     Clear
                   </button>

@@ -204,7 +204,7 @@ export const StandaloneConsultationView: React.FC<StandaloneConsultationViewProp
       {isOwner && onBackToDashboard && (
         <div className="sticky top-0 z-50 bg-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="font-bold">Creator Owner Preview Mode</span>
             <span className="text-slate-400">• Standalone 1:1 Consultations Page</span>
           </div>

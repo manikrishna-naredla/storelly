@@ -430,7 +430,7 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
       {isOwner && onBackToDashboard && (
         <div className="bg-slate-950 text-white px-4 py-2.5 sticky top-0 z-50 border-b border-slate-800 flex items-center justify-between text-xs shadow-md">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="font-bold">Live Portfolio Website</span>
             <span className="hidden sm:inline text-slate-400 font-mono">
               (/portfolio/{business.slug || business.id})

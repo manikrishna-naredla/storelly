@@ -95,6 +95,7 @@ const QUICK_PRESET_ITEMS = [
 
 export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated }) => {
   const [activeTab, setActiveTab] = useState<'links' | 'appearance' | 'analytics'>('links');
+  const [themeCategoryFilter, setThemeCategoryFilter] = useState<string>('All');
   const [links, setLinks] = useState<BioLink[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -1585,67 +1586,96 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
               </div>
 
               {/* Curated Theme Presets Grid */}
-              <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-black text-slate-900 text-base">One-Tap Theme Presets</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Select a designer preset or customize colors below.
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                    {theme.themePreset || 'Custom'} Active
-                  </span>
-                </div>
+              {(() => {
+                const allPresets = Object.values(BIO_THEME_PRESETS);
+                const categories = ['All', ...Array.from(new Set(allPresets.map((p) => p.category)))];
+                const visiblePresets =
+                  themeCategoryFilter === 'All'
+                    ? allPresets
+                    : allPresets.filter((p) => p.category === themeCategoryFilter);
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  {Object.values(BIO_THEME_PRESETS).map((p) => {
-                    const isSelected = theme.themePreset === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleApplyPreset(p.id)}
-                        className={`p-3 rounded-2xl border text-left flex flex-col justify-between h-24 transition-all relative overflow-hidden ${
-                          isSelected
-                            ? 'border-emerald-600 ring-2 ring-emerald-500/20 shadow-md'
-                            : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'
-                        }`}
-                        style={{
-                          backgroundColor: p.backgroundColor,
-                          backgroundImage: p.backgroundGradient,
-                        }}
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <span
-                            className="font-black text-xs truncate drop-shadow-sm"
-                            style={{ color: p.textColor }}
-                          >
-                            {p.name}
-                          </span>
-                          {isSelected && (
-                            <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                              <Check className="w-2.5 h-2.5 stroke-[3]" />
-                            </span>
-                          )}
-                        </div>
+                return (
+                  <div className="bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-black text-slate-900 text-base">One-Tap Theme Presets</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Browse {allPresets.length} designer presets or customize colors below.
+                        </p>
+                      </div>
+                      <span className="self-start sm:self-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                        {BIO_THEME_PRESETS[theme.themePreset]?.name || theme.themePreset || 'Custom'} Active
+                      </span>
+                    </div>
 
-                        {/* Mini preview card */}
-                        <div
-                          className="w-full py-1.5 px-2 rounded text-[10px] font-bold text-center truncate shadow-sm mt-auto"
-                          style={{
-                            backgroundColor: p.buttonColor,
-                            color: p.buttonTextColor,
-                            border: `1px solid ${p.buttonBorderColor || 'transparent'}`,
-                          }}
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                      {categories.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setThemeCategoryFilter(cat)}
+                          className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                            themeCategoryFilter === cat
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
                         >
-                          Button Card
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                      {visiblePresets.map((p) => {
+                        const isSelected = theme.themePreset === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => handleApplyPreset(p.id)}
+                            className={`p-3 rounded-2xl border text-left flex flex-col justify-between h-24 transition-all relative overflow-hidden cursor-pointer ${
+                              isSelected
+                                ? 'border-emerald-600 ring-2 ring-emerald-500/20 shadow-md'
+                                : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'
+                            }`}
+                            style={{
+                              backgroundColor: p.backgroundColor,
+                              backgroundImage: p.backgroundGradient,
+                            }}
+                          >
+                            <div className="flex items-center justify-between w-full gap-1">
+                              <span
+                                className="font-black text-xs truncate drop-shadow-sm"
+                                style={{ color: p.textColor }}
+                              >
+                                {p.name}
+                              </span>
+                              {isSelected && (
+                                <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Mini preview card */}
+                            <div
+                              className="w-full py-1.5 px-2 rounded text-[10px] font-bold text-center truncate shadow-sm mt-auto"
+                              style={{
+                                backgroundColor: p.buttonColor,
+                                color: p.buttonTextColor,
+                                border: `1px solid ${p.buttonBorderColor || 'transparent'}`,
+                              }}
+                            >
+                              Button Card
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Profile Card & Info */}
               <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-5">
@@ -3005,86 +3035,111 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         </div>
       </div>
 
-      {/* SECTION 4: "Beautiful Themes for Every Style" (From reference image!) */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h3 className="font-black text-slate-900 text-lg sm:text-xl">
-              Beautiful Themes for Every Style
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Choose from 7 signature themes crafted for creators, professionals, and brands.
-              1-click to apply instantly.
-            </p>
-          </div>
-          <div className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 self-start">
-            Current: {BIO_THEME_PRESETS[theme.themePreset]?.name || 'Classic Green'}
-          </div>
-        </div>
+      {/* SECTION 4: "Beautiful Themes for Every Style" */}
+      {(() => {
+        const allPresets = Object.values(BIO_THEME_PRESETS);
+        const categories = ['All', ...Array.from(new Set(allPresets.map((p) => p.category)))];
+        const visiblePresets =
+          themeCategoryFilter === 'All'
+            ? allPresets
+            : allPresets.filter((p) => p.category === themeCategoryFilter);
 
-        {/* 7 Themes Horizontal/Grid Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-          {Object.values(BIO_THEME_PRESETS).map((p) => {
-            const isSelected = theme.themePreset === p.id;
-            return (
-              <div
-                key={p.id}
-                onClick={() => handleApplyPreset(p.id)}
-                className={`group cursor-pointer rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
-                  isSelected
-                    ? 'border-emerald-500 bg-emerald-50/40 ring-4 ring-emerald-500/10 shadow-md'
-                    : 'border-slate-200 hover:border-slate-400 bg-white hover:shadow-sm'
-                }`}
-              >
-                {/* Visual Palette Preview */}
-                <div
-                  className={`h-24 rounded-xl shadow-inner mb-3 p-2.5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-b ${p.previewClass}`}
-                >
-                  <div className="flex items-center gap-1">
-                    <div className="w-4 h-4 rounded-full bg-white/30" />
-                    <div className="w-10 h-1.5 bg-white/40 rounded-full" />
-                  </div>
+        return (
+          <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="font-black text-slate-900 text-lg sm:text-xl">
+                  Beautiful Themes for Every Style
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  Choose from {allPresets.length} designer themes crafted for creators, professionals, and brands.
+                  1-click to apply instantly.
+                </p>
+              </div>
+              <div className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 self-start">
+                Current: {BIO_THEME_PRESETS[theme.themePreset]?.name || 'Classic Green'}
+              </div>
+            </div>
 
-                  {/* Fake Button */}
-                  <div
-                    className="w-full py-1 px-2 rounded-lg text-[9px] font-bold text-center shadow-xs truncate"
-                    style={{ backgroundColor: p.buttonColor, color: p.buttonTextColor }}
-                  >
-                    Button Preview
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-slate-900">{p.name}</span>
-                    {isSelected && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                    )}
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-medium block mt-0.5 leading-tight">
-                    {p.category}
-                  </span>
-                </div>
-
+            {/* Category Filter Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              {categories.map((cat) => (
                 <button
+                  key={cat}
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleApplyPreset(p.id);
-                  }}
-                  className={`w-full mt-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
-                    isSelected
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'bg-slate-100 group-hover:bg-slate-200 text-slate-700'
+                  onClick={() => setThemeCategoryFilter(cat)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    themeCategoryFilter === cat
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {isSelected ? 'Active Theme' : 'Apply'}
+                  {cat}
                 </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+              ))}
+            </div>
+
+            {/* Balanced Responsive Theme Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+              {visiblePresets.map((p) => {
+                const isSelected = theme.themePreset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleApplyPreset(p.id)}
+                    className={`group text-left cursor-pointer rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
+                      isSelected
+                        ? 'border-emerald-500 bg-emerald-50/40 ring-4 ring-emerald-500/10 shadow-md'
+                        : 'border-slate-200 hover:border-slate-400 bg-white hover:shadow-sm'
+                    }`}
+                  >
+                    {/* Visual Palette Preview */}
+                    <div
+                      className={`h-24 w-full rounded-xl shadow-inner mb-3 p-2.5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-b ${p.previewClass}`}
+                    >
+                      <div className="flex items-center gap-1">
+                        <div className="w-4 h-4 rounded-full bg-white/30" />
+                        <div className="w-10 h-1.5 bg-white/40 rounded-full" />
+                      </div>
+
+                      <div
+                        className="w-full py-1 px-2 rounded-lg text-[9px] font-bold text-center shadow-xs truncate"
+                        style={{ backgroundColor: p.buttonColor, color: p.buttonTextColor }}
+                      >
+                        Button Preview
+                      </div>
+                    </div>
+
+                    <div className="w-full">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-xs text-slate-900 truncate">{p.name}</span>
+                        {isSelected && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-500 font-medium block mt-0.5 leading-tight truncate">
+                        {p.category}
+                      </span>
+                    </div>
+
+                    <span
+                      className={`w-full mt-3 py-2 rounded-lg text-[11px] font-bold text-center transition block ${
+                        isSelected
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-slate-100 group-hover:bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {isSelected ? 'Active Theme' : 'Apply Theme'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SECTION 5: "Why Use PageBee.in Bio Link?" */}
       <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-10 space-y-8 relative overflow-hidden">

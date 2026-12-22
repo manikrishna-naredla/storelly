@@ -62,7 +62,7 @@ export const StandaloneOffersView: React.FC<StandaloneOffersViewProps> = ({
       {isOwner && onBackToDashboard && (
         <div className="sticky top-0 z-50 bg-[#14532D] text-white px-4 py-2 text-xs flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-300" aria-hidden="true" />
             <span className="font-bold">Owner Preview</span>
             <span className="text-emerald-100 hidden sm:inline">
               • Standalone Offers &amp; Gift Passes (/{business.slug}/offers)

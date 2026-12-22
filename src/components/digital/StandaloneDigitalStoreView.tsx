@@ -93,9 +93,9 @@ export const StandaloneDigitalStoreView: React.FC<StandaloneDigitalStoreViewProp
       {isOwner && onBackToDashboard && (
         <div className="sticky top-0 z-50 bg-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="font-bold">Creator Owner Preview Mode</span>
-            <span className="text-slate-400">• Standalone Digital Store &amp; Downloads</span>
+            <span className="text-slate-300">• Standalone Digital Store &amp; Downloads</span>
           </div>
           <button
             type="button"
@@ -235,15 +235,15 @@ export const StandaloneDigitalStoreView: React.FC<StandaloneDigitalStoreViewProp
                       {/* Footer */}
                       <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                         <div>
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
                             Price
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 tabular-nums">
                             <span className="text-base font-black text-slate-900">
                               {isFree ? 'Free' : `${currencySymbol}${price}`}
                             </span>
                             {!isFree && pricing.hasDiscount && pricing.originalPrice && (
-                              <span className="text-xs text-slate-400 line-through">
+                              <span className="text-xs text-slate-500 line-through">
                                 {currencySymbol}{pricing.originalPrice}
                               </span>
                             )}
@@ -253,7 +253,7 @@ export const StandaloneDigitalStoreView: React.FC<StandaloneDigitalStoreViewProp
                         <button
                           type="button"
                           onClick={() => setSelectedItemForPurchase(item)}
-                          className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                          className="min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 transition cursor-pointer shrink-0"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>{isFree ? 'Download Free' : 'Buy & Access'}</span>
@@ -279,7 +279,7 @@ export const StandaloneDigitalStoreView: React.FC<StandaloneDigitalStoreViewProp
       )}
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 mt-16 py-6 text-center text-xs text-slate-400">
+      <footer className="border-t border-slate-200 mt-16 py-6 text-center text-xs text-slate-500">
         <p>© {new Date().getFullYear()} {business.name}. Hosted on PageBee.in.</p>
       </footer>
     </div>

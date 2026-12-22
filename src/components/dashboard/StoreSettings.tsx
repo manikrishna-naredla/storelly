@@ -19,10 +19,17 @@ import {
   RotateCcw,
   ShoppingBag,
   Zap,
+  Palette,
+  Check,
 } from 'lucide-react';
 import { BusinessProfile, BusinessType } from '../../types';
 import { updateBusinessProfile, permanentlyDeleteStoreAccount } from '../../services/firebaseService';
 import { BUSINESS_TYPES } from '../../services/businessConfig';
+import {
+  STOREFRONT_COLOR_PRESETS,
+  getRecommendedPresetForBusinessType,
+  getStorefrontFallbackBannerStyle,
+} from '../../utils/storefrontPresets';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { deleteImageFromStorage } from '../../services/cloudinary';
 import { requestFcmNotificationPermission, showMerchantNotification } from '../../services/fcmPushService';
@@ -101,6 +108,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
   const [description, setDescription] = useState(business.description || '');
   const [logo, setLogo] = useState(business.logo || '');
   const [coverImage, setCoverImage] = useState(business.coverImage || business.banner || '');
+  const [themeColor, setThemeColor] = useState(business.themeColor || '');
   const [phone, setPhone] = useState(business.phone);
   const [whatsapp, setWhatsapp] = useState(business.whatsapp);
   const [email, setEmail] = useState(business.email || '');
@@ -162,6 +170,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
           if (draft.description !== undefined) setDescription(draft.description);
           if (draft.logo !== undefined) setLogo(draft.logo);
           if (draft.coverImage !== undefined) setCoverImage(draft.coverImage);
+          if (draft.themeColor !== undefined) setThemeColor(draft.themeColor);
           if (draft.phone !== undefined) setPhone(draft.phone);
           if (draft.whatsapp !== undefined) setWhatsapp(draft.whatsapp);
           if (draft.email !== undefined) setEmail(draft.email);
@@ -194,6 +203,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       description: business.description || '',
       logo: business.logo || '',
       coverImage: business.coverImage || '',
+      themeColor: business.themeColor || '',
       phone: business.phone,
       whatsapp: business.whatsapp,
       email: business.email || '',
@@ -229,6 +239,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       logo: logo || undefined,
       coverImage: coverImage || undefined,
       banner: coverImage || undefined,
+      themeColor: themeColor.trim() || undefined,
       phone: phone.trim(),
       whatsapp: whatsapp.trim() || phone.trim(),
       email: email.trim() || undefined,
@@ -303,7 +314,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       }
     };
   }, [
-    name, tagline, type, description, logo, coverImage, phone, whatsapp,
+    name, tagline, type, description, logo, coverImage, themeColor, phone, whatsapp,
     email, address, city, currencySymbol, deliveryFee, minOrderValue,
     taxRate, enableCod, enableOnlinePayment, upiId, checkoutMode, socialLinks,
     seoMetaTitle, seoMetaDescription, seoMetaImage, status,
@@ -322,6 +333,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     setDescription(business.description || '');
     setLogo(business.logo || '');
     setCoverImage(business.coverImage || '');
+    setThemeColor(business.themeColor || '');
     setPhone(business.phone);
     setWhatsapp(business.whatsapp);
     setEmail(business.email || '');
@@ -390,6 +402,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
         logo: logo, // pass empty string to clear it in DB
         coverImage: coverImage, // pass empty string to clear it in DB
         banner: coverImage, 
+        themeColor: themeColor.trim() || '',
         phone: phone.trim(),
         whatsapp: whatsapp.trim() || phone.trim(),
         email: email.trim() || undefined,
@@ -584,6 +597,174 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             />
           </div>
         </div>
+
+        {/* Storefront Theme & Brand Color */}
+        {(() => {
+          const recommendedPreset = getRecommendedPresetForBusinessType(type);
+          const effectivePreviewColor = themeColor.trim() || recommendedPreset.color;
+          const bannerPreviewStyle = getStorefrontFallbackBannerStyle(
+            { type, themeColor: themeColor.trim() || undefined },
+            effectivePreviewColor
+          );
+          const verticalLabel = BUSINESS_TYPES[type]?.label || 'Your Store';
+
+          return (
+            <div className="p-6 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-emerald-600" />
+                    Storefront Theme &amp; Brand Color
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Match your storefront accent buttons and fallback hero banner to your brand. Leave untouched to keep your current look.
+                  </p>
+                </div>
+                {themeColor && (
+                  <button
+                    type="button"
+                    onClick={() => setThemeColor('')}
+                    className="self-start sm:self-center min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset to Default
+                  </button>
+                )}
+              </div>
+
+              {/* Vertical recommendation callout */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="w-9 h-9 rounded-xl shrink-0 shadow-xs border border-white"
+                    style={{ backgroundImage: recommendedPreset.bannerGradient }}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      Recommended for {verticalLabel}: {recommendedPreset.name}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {recommendedPreset.bestFor}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setThemeColor(recommendedPreset.color)}
+                  className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
+                    themeColor.toLowerCase() === recommendedPreset.color.toLowerCase()
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  {themeColor.toLowerCase() === recommendedPreset.color.toLowerCase()
+                    ? 'Applied'
+                    : 'Use Recommended'}
+                </button>
+              </div>
+
+              {/* Curated Swatches */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                {STOREFRONT_COLOR_PRESETS.map((preset) => {
+                  const isActive = themeColor.trim().toLowerCase() === preset.color.toLowerCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setThemeColor(preset.color)}
+                      className={`min-h-[56px] p-2.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                        isActive
+                          ? 'border-slate-900 bg-slate-50 ring-2 ring-slate-900/10'
+                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                      }`}
+                    >
+                      <span
+                        className="w-7 h-7 rounded-xl shrink-0 flex items-center justify-center shadow-xs"
+                        style={{ backgroundColor: preset.color }}
+                      >
+                        {isActive && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-bold text-slate-900 truncate">
+                          {preset.name}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 uppercase font-mono">
+                          {preset.color}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Custom Hex Color Picker + Live Header Preview */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                <div className="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-slate-50/70">
+                  <input
+                    type="color"
+                    aria-label="Pick custom storefront brand color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(effectivePreviewColor) ? effectivePreviewColor : '#2d8a45'}
+                    onChange={(e) => setThemeColor(e.target.value)}
+                    className="w-11 h-11 rounded-xl border border-slate-200 bg-white cursor-pointer shrink-0 p-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor="custom-theme-hex"
+                      className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                    >
+                      Custom Brand Hex
+                    </label>
+                    <input
+                      id="custom-theme-hex"
+                      type="text"
+                      value={themeColor}
+                      onChange={(e) => setThemeColor(e.target.value)}
+                      placeholder={recommendedPreset.color}
+                      className="mt-0.5 w-full bg-white px-2.5 py-1.5 text-sm sm:text-xs font-mono border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Mini Preview */}
+                <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white">
+                  <div className="h-10 w-full relative" style={coverImage ? undefined : bannerPreviewStyle}>
+                    {coverImage && (
+                      <img src={coverImage} alt="" className="w-full h-full object-cover" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
+                  </div>
+                  <div className="px-3.5 pb-3 -mt-4 flex items-end justify-between gap-2 relative">
+                    <div className="flex items-end gap-2.5 min-w-0">
+                      <div
+                        className="w-10 h-10 rounded-xl border-2 border-white shadow-sm flex items-center justify-center text-white text-xs font-black uppercase shrink-0 overflow-hidden"
+                        style={{ backgroundColor: effectivePreviewColor }}
+                      >
+                        {logo ? (
+                          <img src={logo} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          (name || 'PB').substring(0, 2)
+                        )}
+                      </div>
+                      <div className="min-w-0 pb-0.5">
+                        <div className="text-xs font-bold text-slate-900 truncate">
+                          {name || 'Your Store Name'}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">{verticalLabel}</div>
+                      </div>
+                    </div>
+                    <span
+                      className="px-3 py-1.5 rounded-lg text-white text-[11px] font-bold shrink-0 shadow-xs"
+                      style={{ backgroundColor: effectivePreviewColor }}
+                    >
+                      WhatsApp
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Basic Business Details */}
         <div className="p-6 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-4">
