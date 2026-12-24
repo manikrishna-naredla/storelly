@@ -167,6 +167,24 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
         ...profileNameSync,
         themeColor: payload.theme.accentColor,
         accentColor: payload.theme.accentColor,
+        isPublished: true,
+        storefrontActive: true,
+        publicProfileStatus: 'published',
+        status: 'active',
+        ...(payload.socialLinks
+          ? {
+              socials: {
+                ...(business.socials || {}),
+                instagram: payload.socialLinks.instagram || undefined,
+                youtube: payload.socialLinks.youtube || undefined,
+                facebook: payload.socialLinks.facebook || undefined,
+                twitter: payload.socialLinks.twitter || undefined,
+                website: payload.socialLinks.website || undefined,
+              },
+              whatsapp: payload.socialLinks.whatsapp || business.whatsapp,
+              phone: payload.socialLinks.phone || business.phone,
+            }
+          : {}),
         specializedTemplate: templateId,
         specializedData: payload,
       };
@@ -2152,22 +2170,65 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
 
       {/* Tab Body */}
       {sectionTab === 'content' && (
-        <>
+        <div className="space-y-5">
           {templateId === 'wedding' && renderWeddingEditor()}
           {templateId === 'real_estate' && renderRealEstateEditor()}
           {templateId === 'printing_agency' && renderPrintingAgencyEditor()}
           {templateId === 'coaching' && renderCoachingEditor()}
           {templateId === 'restaurant' && renderRestaurantEditor()}
           {templateId === 'leader_trust' && renderLeaderTrustEditor()}
-        </>
+
+          {/* Social Media & Direct Contact Links (All 6 Templates) */}
+          <div className={SECTION_CARD_CLASS}>
+            <div className="mb-4">
+              <h3 className="text-base font-bold text-[#0F172A]">
+                Social Media & Direct Contact Links
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Interactive social and contact buttons displayed inside your public page hero card.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[
+                { key: 'instagram' as const, label: 'Instagram URL', placeholder: 'https://instagram.com/yourhandle' },
+                { key: 'youtube' as const, label: 'YouTube URL', placeholder: 'https://youtube.com/@yourchannel' },
+                { key: 'facebook' as const, label: 'Facebook URL', placeholder: 'https://facebook.com/yourpage' },
+                { key: 'twitter' as const, label: 'X / Twitter URL', placeholder: 'https://x.com/yourhandle' },
+                { key: 'whatsapp' as const, label: 'WhatsApp Number', placeholder: '10-digit WhatsApp number' },
+                { key: 'phone' as const, label: 'Phone Call Number', placeholder: '10-digit calling number' },
+                { key: 'website' as const, label: 'Website / Location Link', placeholder: 'https://yourwebsite.com' },
+              ].map((field) => (
+                <div key={field.key} className={field.key === 'website' ? 'sm:col-span-2' : ''}>
+                  <label className={LABEL_CLASS}>{field.label}</label>
+                  <input
+                    className={INPUT_CLASS}
+                    value={data.socialLinks?.[field.key] || ''}
+                    placeholder={field.placeholder}
+                    onChange={(e) =>
+                      mutate((prev) => ({
+                        ...prev,
+                        socialLinks: {
+                          ...(prev.socialLinks || {}),
+                          [field.key]: e.target.value,
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {sectionTab === 'theme' && (
         <div className={SECTION_CARD_CLASS + ' space-y-6'}>
           <div>
-            <h3 className="text-base font-bold text-[#0F172A]">Background Style</h3>
+            <h3 className="text-base font-bold text-[#0F172A]">
+              Curated Themes & Backgrounds ({SPECIALIZED_BG_PRESETS.length} Options)
+            </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Choose a clean preset or upload your own full-bleed cover background.
+              Select a curated gradient theme or upload a custom wallpaper via Cloudinary with adjustable overlay & blur.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
               {SPECIALIZED_BG_PRESETS.map((preset) => {
@@ -2179,7 +2240,11 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
                     onClick={() =>
                       mutate((prev) => ({
                         ...prev,
-                        theme: { ...prev.theme, bgPreset: preset.id },
+                        theme: {
+                          ...prev.theme,
+                          bgPreset: preset.id,
+                          accentColor: preset.defaultAccent || prev.theme.accentColor,
+                        },
                       }))
                     }
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
@@ -2188,7 +2253,10 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
                         : 'border-slate-200 hover:border-slate-300 bg-white'
                     }`}
                   >
-                    <div className={`w-full h-10 rounded-lg border mb-2 ${preset.swatchClass}`} />
+                    <div
+                      className="w-full h-11 rounded-lg border border-black/10 mb-2"
+                      style={{ background: preset.swatchStyle }}
+                    />
                     <p className="text-xs font-semibold text-[#0F172A] leading-tight">
                       {preset.label}
                     </p>
@@ -2199,9 +2267,9 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
           </div>
 
           {data.theme.bgPreset === 'custom_image' && (
-            <div className="pt-2 border-t border-slate-100">
+            <div className="pt-4 border-t border-slate-100 space-y-4">
               <ImageUploadInput
-                label="Custom Background Cover Image"
+                label="Custom Background Wallpaper (Upload via Cloudinary or URL)"
                 value={data.theme.customCoverImage || ''}
                 onChange={(url) =>
                   mutate((prev) => ({
@@ -2211,6 +2279,68 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
                 }
                 aspectRatio="landscape"
               />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                <div>
+                  <label className={LABEL_CLASS}>Overlay Tone</label>
+                  <div className="flex gap-2">
+                    {(['dark', 'light'] as const).map((tone) => (
+                      <button
+                        key={tone}
+                        type="button"
+                        onClick={() =>
+                          mutate((prev) => ({
+                            ...prev,
+                            theme: { ...prev.theme, overlayTone: tone },
+                          }))
+                        }
+                        className={`flex-1 py-2 rounded-xl border text-xs font-semibold capitalize cursor-pointer ${
+                          (data.theme.overlayTone || 'dark') === tone
+                            ? 'bg-[#14532D] text-white border-[#14532D]'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {tone}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>
+                    Overlay Strength ({data.theme.overlayOpacity ?? 55}%)
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={90}
+                    value={data.theme.overlayOpacity ?? 55}
+                    onChange={(e) =>
+                      mutate((prev) => ({
+                        ...prev,
+                        theme: { ...prev.theme, overlayOpacity: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-[#14532D] mt-2"
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>
+                    Background Blur ({data.theme.bgBlur ?? 0}px)
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={16}
+                    value={data.theme.bgBlur ?? 0}
+                    onChange={(e) =>
+                      mutate((prev) => ({
+                        ...prev,
+                        theme: { ...prev.theme, bgBlur: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-[#14532D] mt-2"
+                  />
+                </div>
+              </div>
             </div>
           )}
 

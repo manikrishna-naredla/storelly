@@ -104,15 +104,30 @@ export function evaluatePublicAvailability(
   const isDraftOrInactive =
     business.status === 'inactive' ||
     business.status === 'draft' ||
-    business.publicProfileStatus === 'draft';
+    business.publicProfileStatus === 'draft' ||
+    business.isPublished === false;
 
   if (isDraftOrInactive && !isExplicitOwnerPreview) {
     return {
       status: 'UNPUBLISHED',
       isAvailable: false,
-      title: 'Page currently unavailable',
-      message: 'This PageBee.in profile is in draft mode and has not yet been published.',
-      helperNote: 'Please check back soon once the owner publishes their page.',
+      title: 'This page is currently private or offline',
+      message: 'The owner has temporarily set this page offline. Please check back later.',
+      helperNote: undefined,
+      business,
+    };
+  }
+
+  // 6b. Dedicated Specialized Templates (6 markets) — never fall into digital_products checks
+  if (
+    business.specializedTemplate &&
+    (targetView === 'store' || targetView === 'bio' || targetView === 'portfolio' || targetView === null)
+  ) {
+    return {
+      status: 'ACTIVE',
+      isAvailable: true,
+      title: 'Active',
+      message: 'Profile is publicly active.',
       business,
     };
   }
@@ -389,9 +404,13 @@ export function evaluatePublicAvailability(
         return {
           status: 'DISABLED',
           isAvailable: false,
-          title: 'Digital Store Inactive',
-          message: `The digital store for ${business.name} has not been enabled.`,
-          helperNote: 'You can enable the Digital Store & Downloads module from your Creator Modules dashboard.',
+          title: isExplicitOwnerPreview ? 'Your page is currently in Draft mode' : 'This page is currently private or offline',
+          message: isExplicitOwnerPreview
+            ? `Your store section for ${business.name} is not enabled yet.`
+            : 'The owner has temporarily set this page offline. Please check back later.',
+          helperNote: isExplicitOwnerPreview
+            ? 'Publish this page or open the editor to enable it.'
+            : undefined,
           business,
         };
       }
@@ -399,9 +418,9 @@ export function evaluatePublicAvailability(
         return {
           status: 'UNPUBLISHED',
           isAvailable: false,
-          title: 'Digital Store Unpublished',
-          message: `The digital store for ${business.name} is currently in draft mode.`,
-          helperNote: 'You can publish your digital store from the Creator Modules dashboard.',
+          title: 'This page is currently private or offline',
+          message: 'The owner has temporarily set this page offline. Please check back later.',
+          helperNote: undefined,
           business,
         };
       }
@@ -409,6 +428,7 @@ export function evaluatePublicAvailability(
       // Vendors
       const isStoreEnabled =
         !business.modules ||
+        business.storefrontActive === true ||
         Boolean(
           modules.products ||
             modules.services ||
@@ -428,9 +448,9 @@ export function evaluatePublicAvailability(
         return {
           status: 'DISABLED',
           isAvailable: false,
-          title: 'Storefront Unavailable',
-          message: `The storefront for ${business.name} is currently unavailable or disabled.`,
-          helperNote: 'You can enable catalog & storefront modules from your Store Settings.',
+          title: 'This page is currently private or offline',
+          message: 'The owner has temporarily set this page offline. Please check back later.',
+          helperNote: undefined,
           business,
         };
       }

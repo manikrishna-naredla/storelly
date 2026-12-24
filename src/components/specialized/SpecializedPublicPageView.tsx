@@ -1,22 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
-  ArrowLeft,
   Award,
-  BookOpen,
-  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
   Download,
   ExternalLink,
+  Facebook,
   FileText,
-  Film,
+  Globe,
   Image as ImageIcon,
+  Instagram,
   Layers,
   Loader2,
   MapPin,
   MessageCircle,
+  Pencil,
   Phone,
   PlayCircle,
   Printer,
@@ -24,9 +24,11 @@ import {
   ShieldCheck,
   Sparkles,
   Tag,
+  Twitter,
   UserCheck,
-  UtensilsCrossed,
   X,
+  Youtube,
+  Calendar,
 } from 'lucide-react';
 import type { BusinessProfile } from '../../types';
 import type {
@@ -42,6 +44,7 @@ import {
 import { getCanonicalPageBeeUrl } from '../../services/firebaseService';
 import { upsertPageLead } from '../../services/growthModulesService';
 import { notifyCrmUpdated } from '../../services/crmSyncService';
+import { useAuth } from '../../context/AuthContext';
 
 interface SpecializedPublicPageViewProps {
   business: BusinessProfile;
@@ -61,13 +64,22 @@ type ActiveModalState =
 
 export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps> = ({
   business,
-  isOwner = false,
   onBackToDashboard,
 }) => {
+  const { authLoading, resolved, currentUser } = useAuth();
+  const authReady = !authLoading && resolved;
+  const isStrictVerifiedOwner = Boolean(
+    authReady &&
+      currentUser?.uid &&
+      business.ownerId &&
+      currentUser.uid === business.ownerId &&
+      business.status !== 'deleted'
+  );
+
   const templateId = business.specializedTemplate as SpecializedTemplateId;
   const data = useMemo(() => resolveSpecializedData(business), [business]);
   const bgMeta = getBgPresetMeta(data.theme.bgPreset);
-  const accent = data.theme.accentColor || '#14532D';
+  const accent = data.theme.accentColor || bgMeta.defaultAccent || '#14532D';
   const liveUrl = getCanonicalPageBeeUrl(business);
 
   const [modal, setModal] = useState<ActiveModalState>(null);
@@ -133,7 +145,7 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
       });
       notifyCrmUpdated(business.id);
     } catch {
-      // Non-blocking so user confirmation always succeeds smoothly
+      // Non-blocking so user confirmation always completes smoothly
     }
   };
 
@@ -248,6 +260,14 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     a.click();
   };
 
+  const handleEditPage = () => {
+    if (onBackToDashboard) {
+      onBackToDashboard();
+      return;
+    }
+    window.location.href = '/dashboard?tab=overview';
+  };
+
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -266,145 +286,196 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     }
   };
 
-  const isCustomCover =
-    data.theme.bgPreset === 'custom_image' && Boolean(data.theme.customCoverImage);
+  // Social Media & Direct Contact Links Bar (rendered inside Hero card across ALL 6 templates)
+  const renderSocialLinksBar = (fallbackPhone?: string, fallbackMaps?: string) => {
+    const s = data.socialLinks || {};
+    const waDigits = buildCleanPhoneDigits(s.whatsapp || fallbackPhone || business.whatsapp || business.phone);
+    const callDigits = (s.phone || fallbackPhone || business.phone || '').replace(/\D/g, '');
+    const items: Array<{ label: string; href: string; icon: React.ReactNode }> = [];
 
-  // Subtle top bar for verified owner ONLY (never rendered for guests!)
-  const ownerBar = isOwner && onBackToDashboard && (
-    <div className="sticky top-0 z-40 bg-[#0F172A]/95 backdrop-blur-md text-white px-4 py-2.5 flex items-center justify-between border-b border-white/10">
-      <button
-        type="button"
-        onClick={onBackToDashboard}
-        className="inline-flex items-center gap-2 text-xs font-semibold hover:text-emerald-300 cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" /> Edit Page
-      </button>
-      <span className="text-[11px] text-slate-300 font-mono truncate max-w-[200px]">
-        pagebee.in/{business.slug}
-      </span>
-    </div>
-  );
+    const ig = safeExternalUrl(s.instagram);
+    if (ig) items.push({ label: 'Instagram', href: ig, icon: <Instagram className="w-4 h-4" /> });
+    const yt = safeExternalUrl(s.youtube);
+    if (yt) items.push({ label: 'YouTube', href: yt, icon: <Youtube className="w-4 h-4" /> });
+    const fb = safeExternalUrl(s.facebook);
+    if (fb) items.push({ label: 'Facebook', href: fb, icon: <Facebook className="w-4 h-4" /> });
+    const tw = safeExternalUrl(s.twitter);
+    if (tw) items.push({ label: 'X', href: tw, icon: <Twitter className="w-4 h-4" /> });
+    if (waDigits) {
+      items.push({
+        label: 'WhatsApp',
+        href: `https://wa.me/${waDigits}`,
+        icon: <MessageCircle className="w-4 h-4" />,
+      });
+    }
+    if (callDigits.length >= 10) {
+      items.push({
+        label: 'Call',
+        href: `tel:${callDigits}`,
+        icon: <Phone className="w-4 h-4" />,
+      });
+    }
+    const web = safeExternalUrl(s.website || fallbackMaps || business.locationUrl);
+    if (web) {
+      items.push({
+        label: s.website ? 'Website' : 'Location',
+        href: web,
+        icon: s.website ? <Globe className="w-4 h-4" /> : <MapPin className="w-4 h-4" />,
+      });
+    }
+
+    if (items.length === 0) return null;
+
+    return (
+      <div className={`flex flex-wrap items-center gap-2 pt-3 border-t ${bgMeta.borderClass}`}>
+        {items.map((item) => (
+          <a
+            key={item.label}
+            href={item.href}
+            target={item.href.startsWith('tel:') ? undefined : '_blank'}
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold border transition-colors hover:opacity-85 ${bgMeta.borderClass}`}
+            style={{ color: bgMeta.isDark ? '#F8FAFC' : '#0F172A' }}
+          >
+            <span style={{ color: accent }}>{item.icon}</span>
+            <span>{item.label}</span>
+          </a>
+        ))}
+      </div>
+    );
+  };
 
   // =========================================================================
-  // 1. WEDDINGS & FUNCTIONS PUBLIC PAGE
+  // 1. WEDDINGS & FUNCTIONS — Full-Width Responsive Website
   // =========================================================================
   const renderWedding = () => {
     const w = data.wedding!;
     const mapsLink = safeExternalUrl(w.mapsUrl);
     return (
-      <div className="space-y-5">
-        <div className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-64 sm:h-72 bg-slate-200">
+      <div className="space-y-6">
+        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
+          <div className="relative h-64 sm:h-80 lg:h-96 bg-slate-200">
             <img
               src={w.bannerImage}
               alt={w.coupleNames}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-            <div className="absolute bottom-5 left-5 right-5 text-white">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-amber-200">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-6 left-6 right-6 text-white">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">
                 Wedding Invitation
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold mt-1">{w.coupleNames}</h1>
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold mt-1.5 tracking-tight">
+                {w.coupleNames}
+              </h1>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-4">
-            <p className={`text-sm leading-relaxed ${bgMeta.textMutedClass}`}>{w.invitationLine}</p>
-
-            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t ${bgMeta.borderClass}`}>
-              <div className="flex items-start gap-2.5">
-                <Calendar className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accent }} />
-                <div>
-                  <p className="font-semibold tabular-nums">{w.eventDate}</p>
-                  <p className={bgMeta.textMutedClass}>{w.eventTime}</p>
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-3 max-w-2xl">
+                <p className={`text-sm sm:text-base leading-relaxed ${bgMeta.textMutedClass}`}>
+                  {w.invitationLine}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm">
+                  <span className="inline-flex items-center gap-2 font-semibold tabular-nums">
+                    <Calendar className="w-4 h-4" style={{ color: accent }} />
+                    {w.eventDate} · {w.eventTime}
+                  </span>
+                  <span className={`inline-flex items-center gap-2 ${bgMeta.textMutedClass}`}>
+                    <MapPin className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                    {w.venueName}, {w.venueAddress}
+                  </span>
                 </div>
               </div>
-              <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accent }} />
-                <div>
-                  <p className="font-semibold">{w.venueName}</p>
-                  <p className={bgMeta.textMutedClass}>{w.venueAddress}</p>
-                </div>
+
+              <div className="flex flex-wrap gap-3 shrink-0">
+                {w.rsvpEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => openModal({ type: 'rsvp' })}
+                    className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity whitespace-nowrap"
+                    style={{ backgroundColor: accent }}
+                  >
+                    RSVP Now (Free QR Pass)
+                  </button>
+                )}
+                {mapsLink && (
+                  <a
+                    href={mapsLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border whitespace-nowrap ${bgMeta.borderClass}`}
+                  >
+                    <MapPin className="w-4 h-4" /> Venue Map
+                  </a>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-              {w.rsvpEnabled && (
-                <button
-                  type="button"
-                  onClick={() => openModal({ type: 'rsvp' })}
-                  className="flex-1 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
-                  style={{ backgroundColor: accent }}
-                >
-                  RSVP Now (Free QR Pass)
-                </button>
-              )}
-              {mapsLink && (
-                <a
-                  href={mapsLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-3 rounded-xl text-sm font-semibold border ${bgMeta.borderClass}`}
-                >
-                  <MapPin className="w-4 h-4" /> Venue Map
-                </a>
-              )}
-            </div>
+            {renderSocialLinksBar(w.hostPhone, w.mapsUrl)}
           </div>
-        </div>
+        </section>
 
-        {/* Function Schedule */}
+        {/* Function Schedule — 2-column desktop */}
         {w.schedule.length > 0 && (
-          <div className={`rounded-3xl border p-5 sm:p-6 shadow-xs ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold mb-4">Function Schedule</h2>
-            <div className="space-y-4">
+          <section className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Function Schedule
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {w.schedule.map((ev) => (
                 <div
                   key={ev.id}
-                  className={`pb-4 last:pb-0 border-b last:border-b-0 ${bgMeta.borderClass}`}
+                  className={`rounded-2xl border p-5 shadow-xs space-y-1.5 ${bgMeta.cardClass}`}
                 >
-                  <p className="text-sm font-bold">{ev.title}</p>
-                  <p className={`text-xs mt-1 tabular-nums ${bgMeta.textMutedClass}`}>
-                    {ev.date} · {ev.time} · {ev.venue}
+                  <p className="text-xs font-bold uppercase tracking-wider tabular-nums" style={{ color: accent }}>
+                    {ev.date} · {ev.time}
                   </p>
-                  {ev.notes && <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>{ev.notes}</p>}
+                  <h3 className="text-base font-bold">{ev.title}</h3>
+                  <p className={`text-sm flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
+                    <MapPin className="w-3.5 h-3.5 shrink-0" /> {ev.venue}
+                  </p>
+                  {ev.notes && <p className={`text-xs pt-1 ${bgMeta.textMutedClass}`}>{ev.notes}</p>}
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Photo Gallery */}
+        {/* Photo Gallery — 2-col mobile, 3-col desktop */}
         {w.gallery.length > 0 && (
-          <div className={`rounded-3xl border p-5 sm:p-6 shadow-xs ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold mb-4">Photo Gallery</h2>
-            <div className="grid grid-cols-2 gap-3">
+          <section className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Photo Gallery
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {w.gallery.filter((g) => g.url).map((g) => (
-                <div key={g.id} className="rounded-xl overflow-hidden bg-slate-200">
+                <div key={g.id} className={`rounded-2xl overflow-hidden border shadow-xs ${bgMeta.cardClass}`}>
                   <img
                     src={g.url}
                     alt={g.caption || 'Wedding moment'}
                     referrerPolicy="no-referrer"
-                    className="w-full h-36 sm:h-44 object-cover"
+                    className="w-full h-44 sm:h-52 object-cover bg-slate-200"
                   />
                   {g.caption && (
-                    <p className={`text-[11px] font-medium p-2 ${bgMeta.textMutedClass}`}>
+                    <p className={`text-xs font-medium px-3.5 py-2.5 ${bgMeta.textMutedClass}`}>
                       {g.caption}
                     </p>
                   )}
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Shareable QR */}
-        <div className={`rounded-3xl border p-5 flex items-center justify-between gap-4 ${bgMeta.cardClass}`}>
+        <section className={`rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgMeta.cardClass}`}>
           <div>
-            <p className="text-sm font-bold">Share Invite QR</p>
-            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>Save or print on invitation cards</p>
+            <p className="text-sm font-bold">Share Invitation QR</p>
+            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>
+              Print on wedding cards or share digitally on WhatsApp
+            </p>
           </div>
           <button
             type="button"
@@ -415,17 +486,17 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
                 subtitle: 'Guests can scan to view schedule, venue map & RSVP.',
               })
             }
-            className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer ${bgMeta.borderClass}`}
+            className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${bgMeta.borderClass}`}
           >
-            <QrCode className="w-4 h-4" /> View QR
+            <QrCode className="w-4 h-4" /> View Invite QR
           </button>
-        </div>
+        </section>
       </div>
     );
   };
 
   // =========================================================================
-  // 2. REAL ESTATE AGENTS & DEVELOPERS PUBLIC PAGE
+  // 2. REAL ESTATE AGENTS & DEVELOPERS — Full-Width Responsive Website
   // =========================================================================
   const renderRealEstate = () => {
     const r = data.real_estate!;
@@ -434,263 +505,268 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     const waDigits = buildCleanPhoneDigits(r.agentPhone || business.whatsapp || business.phone);
 
     return (
-      <div className="space-y-5">
-        <div className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-64 sm:h-72 bg-slate-200">
+      <div className="space-y-6">
+        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
+          <div className="relative h-64 sm:h-80 lg:h-96 bg-slate-200">
             <img
               src={r.heroImage}
               alt={r.heroTitle}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-            <div className="absolute bottom-5 left-5 right-5 text-white">
-              <p className="text-xs font-medium text-emerald-200">{r.agencyName}</p>
-              <h1 className="text-2xl font-bold mt-0.5 leading-tight">{r.heroTitle}</h1>
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+            <div className="absolute bottom-6 left-6 right-6 text-white">
+              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">
+                {r.agencyName}
+              </p>
+              <h1 className="text-2xl sm:text-4xl font-bold mt-1 leading-tight">{r.heroTitle}</h1>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-baseline justify-between gap-3 flex-wrap">
-              <span className="text-2xl sm:text-3xl font-extrabold tabular-nums" style={{ color: accent }}>
-                {r.heroPrice}
-              </span>
-              <span className={`text-sm font-semibold tabular-nums ${bgMeta.textMutedClass}`}>
-                {r.heroArea} · {r.heroLocation}
-              </span>
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <span className="text-3xl font-extrabold tabular-nums" style={{ color: accent }}>
+                    {r.heroPrice}
+                  </span>
+                  <span className={`text-sm font-semibold tabular-nums ${bgMeta.textMutedClass}`}>
+                    {r.heroArea} · {r.heroLocation}
+                  </span>
+                </div>
+                <p className={`text-sm ${bgMeta.textMutedClass}`}>{r.tagline}</p>
+              </div>
+
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openModal({ type: 'site_visit', propertyTitle: r.heroTitle })}
+                  className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: accent }}
+                >
+                  Book Free Site Visit
+                </button>
+                {waDigits && (
+                  <a
+                    href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
+                      `Hi, I am interested in ${r.heroTitle} (${r.heroPrice}). Please share details.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border whitespace-nowrap ${bgMeta.borderClass}`}
+                  >
+                    <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
+                  </a>
+                )}
+              </div>
             </div>
 
-            <div className={`grid grid-cols-3 gap-2 pt-2 border-t ${bgMeta.borderClass}`}>
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => scrollToSection('re-gallery')}
-                className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
               >
-                <ImageIcon className="w-4 h-4" style={{ color: accent }} />
-                Photos
+                <ImageIcon className="w-4 h-4" style={{ color: accent }} /> Photos
               </button>
-              {videoLink ? (
+              {videoLink && (
                 <a
                   href={videoLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl border text-xs font-semibold ${bgMeta.borderClass}`}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold ${bgMeta.borderClass}`}
                 >
-                  <PlayCircle className="w-4 h-4" style={{ color: accent }} />
-                  Video
+                  <PlayCircle className="w-4 h-4" style={{ color: accent }} /> Video Tour
                 </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('re-listings')}
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
-                >
-                  <Layers className="w-4 h-4" style={{ color: accent }} />
-                  Listings
-                </button>
               )}
-              {mapsLink ? (
+              {mapsLink && (
                 <a
                   href={mapsLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl border text-xs font-semibold ${bgMeta.borderClass}`}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold ${bgMeta.borderClass}`}
                 >
-                  <MapPin className="w-4 h-4" style={{ color: accent }} />
-                  Location
+                  <MapPin className="w-4 h-4" style={{ color: accent }} /> Google Maps
                 </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openModal({ type: 'site_visit', propertyTitle: r.heroTitle })}
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
-                >
-                  <MapPin className="w-4 h-4" style={{ color: accent }} />
-                  Visit
-                </button>
               )}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={() => openModal({ type: 'site_visit', propertyTitle: r.heroTitle })}
-                className="flex-1 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: accent }}
-              >
-                Book Site Visit
-              </button>
-              {waDigits && (
-                <a
-                  href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
-                    `Hi, I am interested in ${r.heroTitle} (${r.heroPrice}). Please share details.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-3 rounded-xl text-sm font-semibold border ${bgMeta.borderClass}`}
-                >
-                  <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
-                </a>
-              )}
-            </div>
+            {renderSocialLinksBar(r.agentPhone, r.mapsUrl)}
           </div>
-        </div>
+        </section>
 
-        {/* Property Listings */}
+        {/* Property Listings — 2-column desktop */}
         {r.properties.length > 0 && (
-          <div id="re-listings" className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold">Available Properties</h2>
-            {r.properties.map((prop) => (
-              <div
-                key={prop.id}
-                className={`border rounded-2xl overflow-hidden flex flex-col sm:flex-row ${bgMeta.borderClass}`}
-              >
-                <img
-                  src={prop.image}
-                  alt={prop.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full sm:w-44 h-40 sm:h-auto object-cover bg-slate-200 shrink-0"
-                />
-                <div className="p-4 flex-1 flex flex-col justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold" style={{ color: accent }}>
-                      {prop.propertyType} · {prop.areaLabel}
-                    </p>
-                    <h3 className="text-sm font-bold mt-0.5">{prop.title}</h3>
-                    <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>
-                      {prop.location}
-                      {prop.highlights ? ` · ${prop.highlights}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-2">
-                    <span className="text-base font-extrabold tabular-nums">{prop.priceLabel}</span>
-                    <button
-                      type="button"
-                      onClick={() => openModal({ type: 'site_visit', propertyTitle: prop.title })}
-                      className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer"
-                      style={{ backgroundColor: accent }}
-                    >
-                      Book Visit
-                    </button>
+          <section id="re-listings" className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Available Properties
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {r.properties.map((prop) => (
+                <div
+                  key={prop.id}
+                  className={`border rounded-2xl overflow-hidden flex flex-col shadow-xs ${bgMeta.cardClass}`}
+                >
+                  <img
+                    src={prop.image}
+                    alt={prop.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-48 sm:h-52 object-cover bg-slate-200"
+                  />
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                        {prop.propertyType} · {prop.areaLabel}
+                      </p>
+                      <h3 className="text-base font-bold mt-1">{prop.title}</h3>
+                      <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>
+                        {prop.location}
+                        {prop.highlights ? ` · ${prop.highlights}` : ''}
+                      </p>
+                    </div>
+                    <div className={`flex items-center justify-between gap-2 pt-3 border-t ${bgMeta.borderClass}`}>
+                      <span className="text-lg font-extrabold tabular-nums">{prop.priceLabel}</span>
+                      <button
+                        type="button"
+                        onClick={() => openModal({ type: 'site_visit', propertyTitle: prop.title })}
+                        className="px-4 py-2 min-h-[38px] rounded-lg text-xs font-semibold text-white cursor-pointer"
+                        style={{ backgroundColor: accent }}
+                      >
+                        Book Visit
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {r.gallery.length > 0 && (
-          <div id="re-gallery" className={`rounded-3xl border p-5 sm:p-6 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold mb-4">Project Gallery</h2>
-            <div className="grid grid-cols-2 gap-3">
+          <section id="re-gallery" className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Project Gallery
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {r.gallery.filter((g) => g.url).map((g) => (
                 <img
                   key={g.id}
                   src={g.url}
                   alt={g.caption || 'Property photo'}
                   referrerPolicy="no-referrer"
-                  className="w-full h-36 sm:h-44 object-cover rounded-xl bg-slate-200"
+                  className="w-full h-44 sm:h-52 object-cover rounded-2xl bg-slate-200 shadow-xs"
                 />
               ))}
             </div>
-          </div>
+          </section>
         )}
       </div>
     );
   };
 
   // =========================================================================
-  // 3. PRINTING SHOPS & DESIGN AGENCIES PUBLIC PAGE
+  // 3. PRINTING SHOPS & DESIGN AGENCIES — Full-Width Responsive Website
   // =========================================================================
   const renderPrintingAgency = () => {
     const p = data.printing_agency!;
     const phoneDigits = p.phone.replace(/\D/g, '');
     return (
-      <div className="space-y-5">
-        <div className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-52 sm:h-60 bg-slate-200">
+      <div className="space-y-6">
+        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
+          <div className="relative h-60 sm:h-72 lg:h-80 bg-slate-200">
             <img
               src={p.bannerImage}
               alt={p.studioName}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-            <div className="absolute bottom-5 left-5 right-5 text-white">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-200">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-6 left-6 right-6 text-white">
+              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">
                 Print & Design Studio
               </p>
-              <h1 className="text-2xl font-bold mt-0.5">{p.studioName}</h1>
+              <h1 className="text-2xl sm:text-4xl font-bold mt-1">{p.studioName}</h1>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-4">
-            <p className={`text-sm ${bgMeta.textMutedClass}`}>{p.tagline}</p>
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={() => openModal({ type: 'quote' })}
-                className="flex-1 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: accent }}
-              >
-                Get Quote
-              </button>
-              {phoneDigits && (
-                <a
-                  href={`tel:${phoneDigits}`}
-                  className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border ${bgMeta.borderClass}`}
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-2xl">
+                <p className={`text-sm sm:text-base ${bgMeta.textMutedClass}`}>{p.tagline}</p>
+                <p className={`text-xs flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
+                  <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {p.address}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openModal({ type: 'quote' })}
+                  className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: accent }}
                 >
-                  <Phone className="w-4 h-4" /> Call Now
-                </a>
-              )}
+                  Get Quote
+                </button>
+                {phoneDigits && (
+                  <a
+                    href={`tel:${phoneDigits}`}
+                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border whitespace-nowrap ${bgMeta.borderClass}`}
+                  >
+                    <Phone className="w-4 h-4" /> Call Now
+                  </a>
+                )}
+              </div>
             </div>
+            {renderSocialLinksBar(p.phone, p.mapsUrl)}
           </div>
-        </div>
+        </section>
 
-        {/* 4-Icon Services Grid */}
-        <div className={`rounded-3xl border p-5 sm:p-6 ${bgMeta.cardClass}`}>
-          <h2 className="text-base font-bold mb-4">Our Services</h2>
-          <div className="grid grid-cols-2 gap-3">
+        {/* Services Grid — 2-col mobile, 4-col desktop */}
+        <section className="space-y-4">
+          <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>Our Services</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {p.services.map((srv) => (
-              <div key={srv.id} className={`p-4 rounded-2xl border ${bgMeta.borderClass}`}>
-                <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center mb-2.5">
+              <div key={srv.id} className={`p-5 rounded-2xl border shadow-xs ${bgMeta.cardClass}`}>
+                <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center mb-3">
                   {renderServiceIcon(srv.iconKey)}
                 </div>
                 <p className="text-sm font-bold">{srv.title}</p>
-                <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{srv.subtitle}</p>
+                <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>{srv.subtitle}</p>
               </div>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Samples */}
+        {/* Samples — 2-col desktop, 3-col wide */}
         {p.samples.length > 0 && (
-          <div className={`rounded-3xl border p-5 sm:p-6 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold mb-4">Recent Work Samples</h2>
-            <div className="grid grid-cols-2 gap-3">
+          <section className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Portfolio Samples
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {p.samples.map((s) => (
-                <div key={s.id} className={`rounded-xl overflow-hidden border ${bgMeta.borderClass}`}>
+                <div key={s.id} className={`rounded-2xl overflow-hidden border shadow-xs ${bgMeta.cardClass}`}>
                   <img
                     src={s.image}
                     alt={s.title}
                     referrerPolicy="no-referrer"
-                    className="w-full h-36 object-cover bg-slate-200"
+                    className="w-full h-48 object-cover bg-slate-200"
                   />
-                  <div className="p-2.5">
-                    <p className="text-xs font-bold truncate">{s.title}</p>
-                    <p className={`text-[11px] ${bgMeta.textMutedClass}`}>{s.category}</p>
+                  <div className="p-4">
+                    <p className="text-sm font-bold truncate">{s.title}</p>
+                    <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{s.category}</p>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Print QR */}
-        <div className={`rounded-3xl border p-5 flex items-center justify-between gap-4 ${bgMeta.cardClass}`}>
+        <section className={`rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgMeta.cardClass}`}>
           <div>
             <p className="text-sm font-bold">Studio Print QR</p>
-            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{p.address}</p>
+            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>
+              High-res QR for visiting cards, flex banners & counter standees
+            </p>
           </div>
           <button
             type="button"
@@ -698,120 +774,131 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
               openModal({
                 type: 'qr_modal',
                 title: `${p.studioName} Print QR`,
-                subtitle: 'High-resolution QR for visiting cards, flex banners & counter standees.',
+                subtitle: 'Scan or download high-resolution PNG for printing.',
               })
             }
-            className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer ${bgMeta.borderClass}`}
+            className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${bgMeta.borderClass}`}
           >
             <QrCode className="w-4 h-4" /> Print QR
           </button>
-        </div>
+        </section>
       </div>
     );
   };
 
   // =========================================================================
-  // 4. COLLEGES, COACHING & TEACHERS PUBLIC PAGE
+  // 4. COLLEGES, COACHING & TEACHERS — Full-Width Responsive Website
   // =========================================================================
   const renderCoaching = () => {
     const c = data.coaching!;
     return (
-      <div className="space-y-5">
-        <div className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-56 bg-slate-200">
+      <div className="space-y-6">
+        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
+          <div className="relative h-60 sm:h-72 bg-slate-200">
             <img
               src={c.photo}
               alt={c.educatorName}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-            <div className="absolute bottom-5 left-5 right-5 text-white">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-200">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-6 left-6 right-6 text-white">
+              <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">
                 Educator & Study Hub
               </p>
-              <h1 className="text-2xl font-bold mt-0.5">{c.educatorName}</h1>
+              <h1 className="text-2xl sm:text-4xl font-bold mt-1">{c.educatorName}</h1>
             </div>
           </div>
-          <div className="p-5 sm:p-6">
-            <p className={`text-sm ${bgMeta.textMutedClass}`}>{c.courseTagline}</p>
+          <div className="p-6 sm:p-8 space-y-4">
+            <p className={`text-sm sm:text-base max-w-2xl ${bgMeta.textMutedClass}`}>{c.courseTagline}</p>
             {c.instituteAddress && (
-              <p className={`text-xs mt-2 flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
-                <MapPin className="w-3.5 h-3.5" /> {c.instituteAddress}
+              <p className={`text-xs flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
+                <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {c.instituteAddress}
               </p>
             )}
+            {renderSocialLinksBar(c.phone)}
           </div>
-        </div>
+        </section>
 
-        {/* Free PDF Lead-Magnet Cards */}
-        <div className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${bgMeta.cardClass}`}>
+        {/* Free PDFs — 2-column desktop */}
+        <section className="space-y-4">
           <div>
-            <h2 className="text-base font-bold">Free Study Notes & Mock Tests</h2>
-            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>
-              Enter your Name & WhatsApp for instant free download — no payment required.
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Free Study Notes & Mock Tests
+            </h2>
+            <p className={`text-xs mt-1 ${isCustomCover ? 'text-slate-200' : bgMeta.textMutedClass}`}>
+              Enter your Name & WhatsApp for instant free download — zero payment required.
             </p>
           </div>
-          {c.pdfs.map((pdf) => (
-            <div
-              key={pdf.id}
-              className={`border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgMeta.borderClass}`}
-            >
-              <div className="flex items-start gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                  <FileText className="w-5 h-5" style={{ color: accent }} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold">{pdf.title}</p>
-                  <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>
-                    {pdf.subject} · {pdf.pagesLabel || 'Free PDF'}
-                  </p>
-                  {pdf.description && (
-                    <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>{pdf.description}</p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => openModal({ type: 'pdf_gate', pdf })}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
-                style={{ backgroundColor: accent }}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {c.pdfs.map((pdf) => (
+              <div
+                key={pdf.id}
+                className={`border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs ${bgMeta.cardClass}`}
               >
-                <Download className="w-4 h-4" /> Get PDF
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {/* Online Class Links */}
-        {c.classLinks.length > 0 && (
-          <div className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold">Online Class Links</h2>
-            {c.classLinks.map((cls) => {
-              const link = safeExternalUrl(cls.url);
-              return (
-                <a
-                  key={cls.id}
-                  href={link || '#'}
-                  target={link ? '_blank' : undefined}
-                  rel="noopener noreferrer"
-                  className={`flex items-center justify-between gap-3 p-4 rounded-2xl border hover:opacity-90 ${bgMeta.borderClass}`}
-                >
-                  <div>
-                    <p className="text-sm font-bold">{cls.title}</p>
-                    <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{cls.schedule}</p>
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                    <FileText className="w-6 h-6" style={{ color: accent }} />
                   </div>
-                  <ExternalLink className="w-4 h-4 shrink-0" style={{ color: accent }} />
-                </a>
-              );
-            })}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold" style={{ color: accent }}>
+                      {pdf.subject} · {pdf.pagesLabel || 'Free PDF'}
+                    </p>
+                    <h3 className="text-base font-bold mt-0.5">{pdf.title}</h3>
+                    {pdf.description && (
+                      <p className={`text-xs mt-1.5 leading-relaxed ${bgMeta.textMutedClass}`}>
+                        {pdf.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openModal({ type: 'pdf_gate', pdf })}
+                  className="inline-flex items-center justify-center gap-2 w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
+                  style={{ backgroundColor: accent }}
+                >
+                  <Download className="w-4 h-4" /> Get Free PDF
+                </button>
+              </div>
+            ))}
           </div>
+        </section>
+
+        {/* Online Class Links — 2-column desktop */}
+        {c.classLinks.length > 0 && (
+          <section className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Online Class Links
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {c.classLinks.map((cls) => {
+                const link = safeExternalUrl(cls.url);
+                return (
+                  <a
+                    key={cls.id}
+                    href={link || '#'}
+                    target={link ? '_blank' : undefined}
+                    rel="noopener noreferrer"
+                    className={`flex items-center justify-between gap-3 p-5 rounded-2xl border shadow-xs hover:opacity-90 ${bgMeta.cardClass}`}
+                  >
+                    <div>
+                      <p className="text-sm font-bold">{cls.title}</p>
+                      <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>{cls.schedule}</p>
+                    </div>
+                    <ExternalLink className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                  </a>
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
     );
   };
 
   // =========================================================================
-  // 5. HOTELS, RESTAURANTS & DHABAS PUBLIC PAGE (Pay at Counter — No Cart!)
+  // 5. HOTELS, RESTAURANTS & DHABAS — Full-Width Responsive Website
   // =========================================================================
   const renderRestaurant = () => {
     const rest = data.restaurant!;
@@ -821,36 +908,54 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     );
 
     return (
-      <div className="space-y-5">
-        <div className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-56 sm:h-64 bg-slate-200">
+      <div className="space-y-6">
+        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
+          <div className="relative h-60 sm:h-72 lg:h-80 bg-slate-200">
             <img
               src={rest.bannerImage}
               alt={rest.restaurantName}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-            <div className="absolute bottom-5 left-5 right-5 text-white">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-amber-200">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+            <div className="absolute bottom-6 left-6 right-6 text-white">
+              <p className="text-xs font-semibold uppercase tracking-widest text-amber-200">
                 Digital Table Menu
               </p>
-              <h1 className="text-2xl font-bold mt-0.5">{rest.restaurantName}</h1>
+              <h1 className="text-2xl sm:text-4xl font-bold mt-1">{rest.restaurantName}</h1>
             </div>
           </div>
-          <div className="p-5 space-y-2">
-            <p className={`text-sm ${bgMeta.textMutedClass}`}>{rest.tagline}</p>
-            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${bgMeta.textMutedClass}`}>
-              <span className="inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" /> {rest.timing}
-              </span>
-              <span>·</span>
-              <span className="font-semibold" style={{ color: accent }}>
-                Pay at Counter
-              </span>
+          <div className="p-6 sm:p-8 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className={`text-sm sm:text-base ${bgMeta.textMutedClass}`}>{rest.tagline}</p>
+                <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${bgMeta.textMutedClass}`}>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" /> {rest.timing}
+                  </span>
+                  <span>·</span>
+                  <span className="font-semibold" style={{ color: accent }}>
+                    Pay at Counter
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  openModal({
+                    type: 'qr_modal',
+                    title: `${rest.restaurantName} Table QR`,
+                    subtitle: 'Print and place on tables for instant menu scanning.',
+                  })
+                }
+                className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${bgMeta.borderClass}`}
+              >
+                <QrCode className="w-4 h-4" /> Table QR
+              </button>
             </div>
+            {renderSocialLinksBar(rest.phone, rest.mapsUrl)}
           </div>
-        </div>
+        </section>
 
         {/* Category Filter Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -861,7 +966,7 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
                 key={cat}
                 type="button"
                 onClick={() => setMenuCategory(cat)}
-                className={`px-4 py-2 min-h-[38px] rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                className={`px-4 py-2 min-h-[40px] rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                   active ? 'text-white border-transparent' : `${bgMeta.cardClass}`
                 }`}
                 style={active ? { backgroundColor: accent } : undefined}
@@ -872,20 +977,25 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
           })}
         </div>
 
-        {/* Menu List */}
-        <div className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${bgMeta.cardClass}`}>
+        {/* Dishes Grid — 2-column desktop */}
+        <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold">Our Menu</h2>
-            <span className={`text-xs ${bgMeta.textMutedClass}`}>Pay at Counter</span>
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>Our Menu</h2>
+            <span className={`text-xs font-medium ${isCustomCover ? 'text-slate-200' : bgMeta.textMutedClass}`}>
+              {rest.payAtCounterNote}
+            </span>
           </div>
-          <div className="divide-y divide-slate-200/70">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleItems.map((dish) => (
-              <div key={dish.id} className="py-3.5 first:pt-0 last:pb-0 flex items-center gap-3.5">
+              <div
+                key={dish.id}
+                className={`rounded-2xl border p-4 flex items-center gap-4 shadow-xs ${bgMeta.cardClass}`}
+              >
                 <img
                   src={dish.image}
                   alt={dish.name}
                   referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-xl object-cover bg-slate-200 shrink-0"
+                  className="w-20 h-20 rounded-xl object-cover bg-slate-200 shrink-0"
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
@@ -903,13 +1013,16 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
                     <p className="text-sm font-bold truncate">{dish.name}</p>
                   </div>
                   {dish.description && (
-                    <p className={`text-xs mt-0.5 line-clamp-2 ${bgMeta.textMutedClass}`}>
+                    <p className={`text-xs mt-1 line-clamp-2 ${bgMeta.textMutedClass}`}>
                       {dish.description}
                     </p>
                   )}
+                  <p className="text-[11px] mt-1 font-medium" style={{ color: accent }}>
+                    {dish.category}
+                  </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-sm font-extrabold tabular-nums">₹{dish.price}</p>
+                  <p className="text-base font-extrabold tabular-nums">₹{dish.price}</p>
                   {!dish.isAvailable && (
                     <p className="text-[10px] font-semibold text-rose-600">Sold out</p>
                   )}
@@ -917,129 +1030,115 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
               </div>
             ))}
           </div>
-          <p className={`text-xs pt-3 border-t ${bgMeta.borderClass} ${bgMeta.textMutedClass}`}>
-            {rest.payAtCounterNote}
-          </p>
-        </div>
-
-        {/* Table QR */}
-        <div className={`rounded-3xl border p-5 flex items-center justify-between gap-4 ${bgMeta.cardClass}`}>
-          <div>
-            <p className="text-sm font-bold">Table QR Code</p>
-            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>Print & place on every table</p>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              openModal({
-                type: 'qr_modal',
-                title: `${rest.restaurantName} Menu QR`,
-                subtitle: 'Scan at the table to browse live ₹ prices anytime.',
-              })
-            }
-            className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer ${bgMeta.borderClass}`}
-          >
-            <QrCode className="w-4 h-4" /> Table QR
-          </button>
-        </div>
+        </section>
       </div>
     );
   };
 
   // =========================================================================
-  // 6. LEADERS, PUBLIC FIGURES, TRUSTS & TEMPLES PUBLIC PAGE
+  // 6. LEADERS, PUBLIC FIGURES, TRUSTS & TEMPLES — Full-Width Responsive Website
   // =========================================================================
   const renderLeaderTrust = () => {
     const l = data.leader_trust!;
     return (
-      <div className="space-y-5">
-        {/* Portrait & Designation Header */}
-        <div className={`rounded-3xl border p-6 text-center shadow-sm ${bgMeta.cardClass}`}>
-          <img
-            src={l.photo}
-            alt={l.name}
-            referrerPolicy="no-referrer"
-            className="w-28 h-28 rounded-full object-cover mx-auto border-4 border-white shadow-md bg-slate-200"
-          />
-          <h1 className="text-2xl font-bold mt-4">{l.name}</h1>
-          <p className="text-sm font-semibold mt-1" style={{ color: accent }}>
-            {l.designation}
-          </p>
-          <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{l.constituency}</p>
-          <p className={`text-sm mt-3 max-w-md mx-auto leading-relaxed ${bgMeta.textMutedClass}`}>
-            {l.bio}
-          </p>
+      <div className="space-y-6">
+        <section className={`rounded-3xl border p-6 sm:p-8 shadow-sm ${bgMeta.cardClass}`}>
+          <div className="flex flex-col md:flex-row items-center md:items-start gap-6 text-center md:text-left">
+            <img
+              src={l.photo}
+              alt={l.name}
+              referrerPolicy="no-referrer"
+              className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl object-cover border-4 border-white shadow-md bg-slate-200 shrink-0"
+            />
+            <div className="flex-1 min-w-0 space-y-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: accent }}>
+                  {l.designation}
+                </p>
+                <h1 className="text-2xl sm:text-4xl font-bold mt-1">{l.name}</h1>
+                <p className={`text-sm mt-0.5 flex items-center justify-center md:justify-start gap-1.5 ${bgMeta.textMutedClass}`}>
+                  <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {l.constituency}
+                </p>
+              </div>
+              <p className={`text-sm sm:text-base max-w-2xl leading-relaxed ${bgMeta.textMutedClass}`}>
+                {l.bio}
+              </p>
 
-          {/* 4 Quick-Action Icon Buttons */}
-          <div className="grid grid-cols-4 gap-2 mt-5">
+              <div className="flex flex-wrap justify-center md:justify-start gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openModal({ type: 'grievance' })}
+                  className="min-h-[44px] px-6 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
+                  style={{ backgroundColor: accent }}
+                >
+                  Submit Your Request
+                </button>
+                {l.volunteerPassEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => openModal({ type: 'volunteer_id' })}
+                    className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold border cursor-pointer ${bgMeta.borderClass}`}
+                  >
+                    <UserCheck className="w-4 h-4" /> Volunteer QR ID
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Quick-Action Jump Bar */}
+          <div className="grid grid-cols-4 gap-2.5 mt-6">
             <button
               type="button"
               onClick={() => scrollToSection('lt-works')}
-              className={`flex flex-col items-center justify-center gap-1.5 py-3 px-1 rounded-2xl border text-[11px] font-semibold cursor-pointer ${bgMeta.borderClass}`}
+              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
             >
-              <Sparkles className="w-4 h-4" style={{ color: accent }} />
-              Works
+              <Sparkles className="w-4 h-4 shrink-0" style={{ color: accent }} />
+              <span className="truncate">Works / Seva</span>
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('lt-awards')}
-              className={`flex flex-col items-center justify-center gap-1.5 py-3 px-1 rounded-2xl border text-[11px] font-semibold cursor-pointer ${bgMeta.borderClass}`}
+              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
             >
-              <Award className="w-4 h-4" style={{ color: accent }} />
-              Awards
+              <Award className="w-4 h-4 shrink-0" style={{ color: accent }} />
+              <span className="truncate">Awards</span>
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('lt-gallery')}
-              className={`flex flex-col items-center justify-center gap-1.5 py-3 px-1 rounded-2xl border text-[11px] font-semibold cursor-pointer ${bgMeta.borderClass}`}
+              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
             >
-              <ImageIcon className="w-4 h-4" style={{ color: accent }} />
-              Gallery
+              <ImageIcon className="w-4 h-4 shrink-0" style={{ color: accent }} />
+              <span className="truncate">Gallery</span>
             </button>
             <button
               type="button"
               onClick={() => openModal({ type: 'grievance' })}
-              className={`flex flex-col items-center justify-center gap-1.5 py-3 px-1 rounded-2xl border text-[11px] font-semibold cursor-pointer ${bgMeta.borderClass}`}
+              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
             >
-              <ShieldCheck className="w-4 h-4" style={{ color: accent }} />
-              Grievance
+              <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: accent }} />
+              <span className="truncate">Grievance</span>
             </button>
           </div>
 
-          {/* Highlighted Submit Request Button */}
-          <div className="flex flex-col sm:flex-row gap-2.5 mt-5">
-            <button
-              type="button"
-              onClick={() => openModal({ type: 'grievance' })}
-              className="flex-1 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer"
-              style={{ backgroundColor: accent }}
-            >
-              Submit Your Request
-            </button>
-            {l.volunteerPassEnabled && (
-              <button
-                type="button"
-                onClick={() => openModal({ type: 'volunteer_id' })}
-                className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-3 rounded-xl text-sm font-semibold border cursor-pointer ${bgMeta.borderClass}`}
-              >
-                <UserCheck className="w-4 h-4" /> Volunteer QR ID
-              </button>
-            )}
-          </div>
-        </div>
+          <div className="mt-5">{renderSocialLinksBar(l.phone, l.mapsUrl)}</div>
+        </section>
 
-        {/* Achievements & Awards Timeline */}
+        {/* Awards & Achievements Timeline — 2-column desktop */}
         {l.awards.length > 0 && (
-          <div id="lt-awards" className={`rounded-3xl border p-5 sm:p-6 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold mb-4">Achievements & Awards</h2>
-            <div className="space-y-4">
+          <section id="lt-awards" className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Achievements & Awards Timeline
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {l.awards.map((awd) => (
                 <div
                   key={awd.id}
-                  className={`flex items-start gap-3.5 pb-4 last:pb-0 border-b last:border-b-0 ${bgMeta.borderClass}`}
+                  className={`rounded-2xl border p-5 flex items-start gap-4 shadow-xs ${bgMeta.cardClass}`}
                 >
                   <span
-                    className="text-xs font-extrabold tabular-nums px-2.5 py-1 rounded-lg bg-slate-100 shrink-0"
+                    className="text-xs font-extrabold tabular-nums px-3 py-1.5 rounded-lg bg-slate-100 shrink-0"
                     style={{ color: accent }}
                   >
                     {awd.year}
@@ -1055,78 +1154,96 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Completed Works & Initiatives */}
+        {/* Completed Works & Initiatives — 2-column desktop */}
         {l.works.length > 0 && (
-          <div id="lt-works" className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold">Completed Works & Initiatives</h2>
-            <div className="space-y-3">
+          <section id="lt-works" className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Completed Works & Initiatives
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {l.works.map((w) => (
                 <div
                   key={w.id}
-                  className={`rounded-2xl overflow-hidden border ${bgMeta.borderClass}`}
+                  className={`rounded-2xl overflow-hidden border shadow-xs ${bgMeta.cardClass}`}
                 >
                   <img
                     src={w.image}
                     alt={w.title}
                     referrerPolicy="no-referrer"
-                    className="w-full h-44 object-cover bg-slate-200"
+                    className="w-full h-52 object-cover bg-slate-200"
                   />
-                  <div className="p-4">
-                    <p className="text-sm font-bold">{w.title}</p>
-                    <p className={`text-xs mt-0.5 flex items-center gap-1 ${bgMeta.textMutedClass}`}>
-                      <MapPin className="w-3.5 h-3.5" /> {w.location}
+                  <div className="p-5">
+                    <p className="text-base font-bold">{w.title}</p>
+                    <p className={`text-xs mt-1 flex items-center gap-1 ${bgMeta.textMutedClass}`}>
+                      <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {w.location}
                     </p>
                     {w.description && (
-                      <p className={`text-xs mt-1.5 ${bgMeta.textMutedClass}`}>{w.description}</p>
+                      <p className={`text-xs mt-2 leading-relaxed ${bgMeta.textMutedClass}`}>
+                        {w.description}
+                      </p>
                     )}
                   </div>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Photo Gallery */}
+        {/* Photo Gallery — 2-col mobile, 3-col desktop */}
         {l.gallery.length > 0 && (
-          <div id="lt-gallery" className={`rounded-3xl border p-5 sm:p-6 ${bgMeta.cardClass}`}>
-            <h2 className="text-base font-bold mb-4">Photo Gallery</h2>
-            <div className="grid grid-cols-2 gap-3">
+          <section id="lt-gallery" className="space-y-4">
+            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
+              Photo Gallery
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {l.gallery.filter((g) => g.url).map((g) => (
                 <img
                   key={g.id}
                   src={g.url}
                   alt={g.caption || 'Community photo'}
                   referrerPolicy="no-referrer"
-                  className="w-full h-36 sm:h-44 object-cover rounded-xl bg-slate-200"
+                  className="w-full h-44 sm:h-52 object-cover rounded-2xl bg-slate-200 shadow-xs"
                 />
               ))}
             </div>
-          </div>
+          </section>
         )}
       </div>
     );
   };
 
+  const isCustomCover =
+    data.theme.bgPreset === 'custom_image' && Boolean(data.theme.customCoverImage);
+  const overlayOpacity = Math.max(0, Math.min(90, data.theme.overlayOpacity ?? 55)) / 100;
+  const bgBlurPx = Math.max(0, Math.min(16, data.theme.bgBlur ?? 0));
+  const overlayColor =
+    data.theme.overlayTone === 'light'
+      ? `rgba(255,255,255,${overlayOpacity})`
+      : `rgba(15,23,42,${overlayOpacity})`;
+
   return (
     <div
-      className={`min-h-screen relative ${bgMeta.pageClass}`}
-      style={
-        isCustomCover
-          ? {
-              backgroundImage: `linear-gradient(rgba(15,23,42,0.72), rgba(15,23,42,0.82)), url(${data.theme.customCoverImage})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              backgroundAttachment: 'fixed',
-            }
-          : undefined
-      }
+      className={`min-h-screen relative ${bgMeta.isDark && !isCustomCover ? 'text-slate-50' : 'text-[#0F172A]'}`}
+      style={!isCustomCover ? { background: bgMeta.pageStyle } : undefined}
     >
-      {ownerBar}
+      {/* Custom Background Wallpaper with adjustable overlay & blur */}
+      {isCustomCover && (
+        <div className="fixed inset-0 -z-10 overflow-hidden">
+          <div
+            className="absolute inset-[-20px] bg-cover bg-center"
+            style={{
+              backgroundImage: `url(${data.theme.customCoverImage})`,
+              filter: bgBlurPx > 0 ? `blur(${bgBlurPx}px)` : undefined,
+            }}
+          />
+          <div className="absolute inset-0" style={{ backgroundColor: overlayColor }} />
+        </div>
+      )}
 
-      <main className="max-w-xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
         {templateId === 'wedding' && renderWedding()}
         {templateId === 'real_estate' && renderRealEstate()}
         {templateId === 'printing_agency' && renderPrintingAgency()}
@@ -1134,19 +1251,33 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
         {templateId === 'restaurant' && renderRestaurant()}
         {templateId === 'leader_trust' && renderLeaderTrust()}
 
-        <footer className="text-center pt-4 pb-6">
+        <footer className="text-center pt-6 pb-16">
           <a
             href="https://pagebee.in"
             target="_blank"
             rel="noopener noreferrer"
-            className={`text-[11px] font-medium hover:underline ${
-              bgMeta.isDark || isCustomCover ? 'text-slate-300' : 'text-slate-500'
+            className={`text-xs font-medium hover:underline ${
+              bgMeta.isDark || (isCustomCover && data.theme.overlayTone !== 'light')
+                ? 'text-slate-300'
+                : 'text-slate-500'
             }`}
           >
             pagebee.in/{business.slug}
           </a>
         </footer>
       </main>
+
+      {/* STRICT Owner-Only Floating "Edit Page" Pill (bottom-left) */}
+      {authReady && isStrictVerifiedOwner && (
+        <button
+          type="button"
+          onClick={handleEditPage}
+          className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold shadow-xl border border-white/15 cursor-pointer transition-colors"
+        >
+          <Pencil className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Edit Page</span>
+        </button>
+      )}
 
       {/* Interactive Modal (Free RSVP, Site Visit, Quote, PDF Gate, Grievance, Volunteer ID, QR) */}
       {modal && (

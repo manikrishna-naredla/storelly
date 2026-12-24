@@ -198,6 +198,8 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         primaryDestination: preset?.primaryDestination || (isCreator ? 'biolink' : 'store'),
         status: 'active',
         publicProfileStatus: 'published',
+        isPublished: true,
+        storefrontActive: true,
         subscriptionStatus: 'trial',
         subscriptionPlan: 'trial',
         modules: preset

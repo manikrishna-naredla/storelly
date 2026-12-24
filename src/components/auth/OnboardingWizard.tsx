@@ -746,18 +746,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           showVipClub: isVipClub,
         };
 
-        // Enabling a module in onboarding MUST NOT automatically publish it.
-        // New module state must be enabled=true and published=false so Creator can configure before publishing.
+        // Auto-publish enabled modules on creation so https://pagebee.in/{slug} works immediately without draft errors.
         const now = Date.now();
         creatorModulesConfig = {
-          portfolio: { enabled: isPort, published: false, updatedAt: now },
-          universal_links: { enabled: isBio, published: true, updatedAt: now },
-          digital_products: { enabled: isDigital, published: false, updatedAt: now },
-          booking_appointments: { enabled: isConsult, published: false, updatedAt: now },
-          custom_quotes: { enabled: isQuotes, published: false, updatedAt: now },
-          events_tickets: { enabled: isEvents, published: false, updatedAt: now },
-          reviews: { enabled: isReviews, published: false, updatedAt: now },
-          affiliate_products: { enabled: isAffiliate, published: false, updatedAt: now },
+          portfolio: { enabled: isPort, published: isPort, updatedAt: now },
+          universal_links: { enabled: isBio, published: isBio, updatedAt: now },
+          digital_products: { enabled: isDigital, published: isDigital, updatedAt: now },
+          booking_appointments: { enabled: isConsult, published: isConsult, updatedAt: now },
+          custom_quotes: { enabled: isQuotes, published: isQuotes, updatedAt: now },
+          events_tickets: { enabled: isEvents, published: isEvents, updatedAt: now },
+          reviews: { enabled: isReviews, published: isReviews, updatedAt: now },
+          affiliate_products: { enabled: isAffiliate, published: isAffiliate, updatedAt: now },
         };
       } else {
         // Strict Vendor module saving:
@@ -914,6 +913,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               : 'biolink')
           : undefined,
         status: 'active',
+        publicProfileStatus: 'published',
+        isPublished: true,
+        storefrontActive: true,
         socials: {
           instagram: cleanInstagram || undefined,
           youtube: cleanYouTube || undefined,

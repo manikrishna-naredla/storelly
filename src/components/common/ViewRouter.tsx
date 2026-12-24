@@ -151,12 +151,16 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     return <PublicPageSkeleton />;
   }
 
-  // Enforce preview separation: owner preview controls ONLY show when isExplicitPreview is true, authenticated owner is verified, and business is not deleted
-  const activePreview = Boolean(
-    isExplicitPreview &&
-    isOwner &&
-    targetBusiness.status !== 'deleted'
+  // Enforce preview separation: owner preview controls ONLY show when auth is fully resolved, authenticated owner matches business.ownerId, and business is not deleted
+  const authReady = !authLoading && resolved;
+  const strictVerifiedOwner = Boolean(
+    authReady &&
+      currentUser?.uid &&
+      targetBusiness.ownerId &&
+      currentUser.uid === targetBusiness.ownerId &&
+      targetBusiness.status !== 'deleted'
   );
+  const activePreview = Boolean(isExplicitPreview && isOwner && strictVerifiedOwner);
 
   // Normalize canonical target view
   const canonicalTargetView: CanonicalPublicView =
@@ -205,6 +209,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!specializedAvail.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={specializedAvail.status}
           title={specializedAvail.title}
           message={specializedAvail.message}
@@ -235,6 +240,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -270,6 +276,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -301,6 +308,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -337,6 +345,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -368,6 +377,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -399,6 +409,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -430,6 +441,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}
@@ -461,6 +473,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     if (!result.isAvailable) {
       return (
         <PublicStatusView
+          business={targetBusiness}
           status={result.status}
           title={result.title}
           message={result.message}

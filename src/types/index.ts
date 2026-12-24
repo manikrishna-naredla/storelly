@@ -261,6 +261,8 @@ export interface BusinessProfile {
   moduleStates?: Record<string, CreatorModuleState>;
   trustCardSettings?: StoreTrustCardSettings;
   autoApproveReviews?: boolean;
+  isPublished?: boolean;
+  storefrontActive?: boolean;
   specializedTemplate?: import('./specializedTemplates').SpecializedTemplateId;
   specializedData?: import('./specializedTemplates').SpecializedTemplateData;
   createdAt: number;

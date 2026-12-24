@@ -1,5 +1,6 @@
 import type {
   SpecializedBgPreset,
+  SpecializedSocialLinks,
   SpecializedTemplateData,
   SpecializedTemplateId,
   SpecializedThemeConfig,
@@ -20,80 +21,148 @@ import clinicImg from '../assets/images/vendor_clinic_healthcare_1797329476874.j
 export interface BgPresetMeta {
   id: SpecializedBgPreset;
   label: string;
-  swatchClass: string;
-  pageClass: string;
+  swatchStyle: string;
+  pageStyle: string;
   cardClass: string;
   textPrimaryClass: string;
   textMutedClass: string;
   borderClass: string;
+  defaultAccent: string;
   isDark: boolean;
 }
 
 export const SPECIALIZED_BG_PRESETS: BgPresetMeta[] = [
   {
-    id: 'clean_white',
-    label: 'Clean White',
-    swatchClass: 'bg-white border-slate-300',
-    pageClass: 'bg-[#F8FAFC] text-[#0F172A]',
-    cardClass: 'bg-white border-slate-200/90 text-[#0F172A]',
-    textPrimaryClass: 'text-[#0F172A]',
-    textMutedClass: 'text-slate-600',
-    borderClass: 'border-slate-200',
-    isDark: false,
-  },
-  {
-    id: 'soft_mint',
-    label: 'Soft Mint',
-    swatchClass: 'bg-[#ECFDF3] border-emerald-300',
-    pageClass: 'bg-[#F1F8F4] text-[#0F172A]',
-    cardClass: 'bg-white border-emerald-100 text-[#0F172A]',
+    id: 'forest_emerald',
+    label: 'Forest Emerald',
+    swatchStyle: 'linear-gradient(135deg, #ECFDF3 0%, #D1FAE5 50%, #14532D 100%)',
+    pageStyle: 'linear-gradient(180deg, #F0FAF4 0%, #E6F4EC 55%, #F8FCF9 100%)',
+    cardClass: 'bg-white border-emerald-200/80 text-[#0F172A]',
     textPrimaryClass: 'text-[#0F172A]',
     textMutedClass: 'text-slate-600',
     borderClass: 'border-emerald-200/80',
+    defaultAccent: '#14532D',
     isDark: false,
   },
   {
-    id: 'warm_cream',
-    label: 'Warm Festive Cream',
-    swatchClass: 'bg-[#FBF6EA] border-amber-300',
-    pageClass: 'bg-[#FAF5E9] text-[#1F1A12]',
-    cardClass: 'bg-[#FFFDF8] border-amber-200/70 text-[#1F1A12]',
-    textPrimaryClass: 'text-[#1F1A12]',
+    id: 'royal_wedding_gold',
+    label: 'Royal Wedding Gold',
+    swatchStyle: 'linear-gradient(135deg, #FFFBEB 0%, #FDE68A 50%, #92400E 100%)',
+    pageStyle: 'linear-gradient(180deg, #FFF9EB 0%, #FBF0D5 55%, #FFFDF8 100%)',
+    cardClass: 'bg-[#FFFDF8] border-amber-300/70 text-[#231B0E]',
+    textPrimaryClass: 'text-[#231B0E]',
     textMutedClass: 'text-stone-600',
-    borderClass: 'border-amber-200/80',
+    borderClass: 'border-amber-200/90',
+    defaultAccent: '#B45309',
     isDark: false,
   },
   {
-    id: 'royal_navy',
-    label: 'Royal Navy',
-    swatchClass: 'bg-[#0F172A] border-slate-600',
-    pageClass: 'bg-[#0B1426] text-slate-50',
-    cardClass: 'bg-[#12203A] border-slate-700/80 text-slate-50',
+    id: 'saffron_tiranga',
+    label: 'Saffron & Tiranga Heritage',
+    swatchStyle: 'linear-gradient(180deg, #FF9933 0%, #FFFFFF 50%, #138808 100%)',
+    pageStyle: 'linear-gradient(180deg, #FFF3E6 0%, #FFFFFF 48%, #EAF6EC 100%)',
+    cardClass: 'bg-white/95 border-orange-200/80 text-[#0F172A]',
+    textPrimaryClass: 'text-[#0F172A]',
+    textMutedClass: 'text-slate-600',
+    borderClass: 'border-orange-200/70',
+    defaultAccent: '#C2410C',
+    isDark: false,
+  },
+  {
+    id: 'midnight_executive',
+    label: 'Midnight Executive',
+    swatchStyle: 'linear-gradient(135deg, #0F172A 0%, #1E293B 60%, #334155 100%)',
+    pageStyle: 'linear-gradient(180deg, #090F1D 0%, #0F172A 55%, #111C33 100%)',
+    cardClass: 'bg-[#132038] border-slate-700/80 text-slate-50',
     textPrimaryClass: 'text-white',
     textMutedClass: 'text-slate-300',
-    borderClass: 'border-slate-700',
+    borderClass: 'border-slate-700/80',
+    defaultAccent: '#10B981',
     isDark: true,
   },
   {
+    id: 'rose_silk',
+    label: 'Rose Silk',
+    swatchStyle: 'linear-gradient(135deg, #FFF1F2 0%, #FECDD3 55%, #9F1239 100%)',
+    pageStyle: 'linear-gradient(180deg, #FFF5F6 0%, #FFE8EC 55%, #FFF9FA 100%)',
+    cardClass: 'bg-white border-rose-200/80 text-[#1F1218]',
+    textPrimaryClass: 'text-[#1F1218]',
+    textMutedClass: 'text-rose-950/70',
+    borderClass: 'border-rose-200/80',
+    defaultAccent: '#9F1239',
+    isDark: false,
+  },
+  {
+    id: 'oceanic_teal',
+    label: 'Oceanic Teal',
+    swatchStyle: 'linear-gradient(135deg, #F0FDFA 0%, #99F6E4 55%, #0F766E 100%)',
+    pageStyle: 'linear-gradient(180deg, #EFFCF9 0%, #DCF5F0 55%, #F7FDFB 100%)',
+    cardClass: 'bg-white border-teal-200/80 text-[#0F172A]',
+    textPrimaryClass: 'text-[#0F172A]',
+    textMutedClass: 'text-slate-600',
+    borderClass: 'border-teal-200/80',
+    defaultAccent: '#0F766E',
+    isDark: false,
+  },
+  {
+    id: 'warm_sand',
+    label: 'Warm Sand',
+    swatchStyle: 'linear-gradient(135deg, #FAF6F0 0%, #EADBC8 60%, #9A7B56 100%)',
+    pageStyle: 'linear-gradient(180deg, #F8F3EC 0%, #EFE6D8 55%, #FBF8F3 100%)',
+    cardClass: 'bg-[#FFFDF9] border-stone-300/70 text-[#1F1A14]',
+    textPrimaryClass: 'text-[#1F1A14]',
+    textMutedClass: 'text-stone-600',
+    borderClass: 'border-stone-300/70',
+    defaultAccent: '#7C5A34',
+    isDark: false,
+  },
+  {
+    id: 'minimal_white',
+    label: 'Minimal White',
+    swatchStyle: 'linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%)',
+    pageStyle: '#F8FAFC',
+    cardClass: 'bg-white border-slate-200 text-[#0F172A]',
+    textPrimaryClass: 'text-[#0F172A]',
+    textMutedClass: 'text-slate-600',
+    borderClass: 'border-slate-200',
+    defaultAccent: '#14532D',
+    isDark: false,
+  },
+  {
+    id: 'slate_pro',
+    label: 'Slate Pro',
+    swatchStyle: 'linear-gradient(135deg, #E2E8F0 0%, #94A3B8 55%, #1E293B 100%)',
+    pageStyle: 'linear-gradient(180deg, #E8EEF5 0%, #F1F5F9 60%, #E2E8F0 100%)',
+    cardClass: 'bg-white border-slate-300/80 text-[#0F172A]',
+    textPrimaryClass: 'text-[#0F172A]',
+    textMutedClass: 'text-slate-600',
+    borderClass: 'border-slate-300/80',
+    defaultAccent: '#1E3A8A',
+    isDark: false,
+  },
+  {
     id: 'custom_image',
-    label: 'Custom Cover',
-    swatchClass: 'bg-gradient-to-br from-emerald-800 to-slate-900 border-emerald-600',
-    pageClass: 'bg-[#0F172A] text-slate-50',
-    cardClass: 'bg-white/95 backdrop-blur-md border-white/60 text-[#0F172A]',
+    label: 'Custom Wallpaper',
+    swatchStyle: 'linear-gradient(135deg, #14532D 0%, #0F172A 100%)',
+    pageStyle: '#0F172A',
+    cardClass: 'bg-white/92 backdrop-blur-md border-white/60 text-[#0F172A]',
     textPrimaryClass: 'text-[#0F172A]',
     textMutedClass: 'text-slate-600',
     borderClass: 'border-slate-200/80',
+    defaultAccent: '#14532D',
     isDark: false,
   },
 ];
 
 export const SPECIALIZED_ACCENT_SWATCHES: { hex: string; name: string }[] = [
   { hex: '#14532D', name: 'Forest Green' },
-  { hex: '#B45309', name: 'Festive Gold' },
+  { hex: '#B45309', name: 'Royal Gold' },
+  { hex: '#C2410C', name: 'Saffron' },
   { hex: '#1E3A8A', name: 'Royal Blue' },
-  { hex: '#9F1239', name: 'Crimson' },
-  { hex: '#0F766E', name: 'Teal' },
+  { hex: '#9F1239', name: 'Rose Crimson' },
+  { hex: '#0F766E', name: 'Ocean Teal' },
   { hex: '#4338CA', name: 'Indigo' },
+  { hex: '#0F172A', name: 'Obsidian' },
 ];
 
 export const SPECIALIZED_TEMPLATE_META: Record<
@@ -113,7 +182,7 @@ export const SPECIALIZED_TEMPLATE_META: Record<
     title: 'Weddings & Functions',
     shortTitle: 'Wedding Invite',
     description: 'Couple header, schedule, Google Maps venue, photo gallery & Free Guest RSVP QR Pass.',
-    defaultBg: 'warm_cream',
+    defaultBg: 'royal_wedding_gold',
     defaultAccent: '#B45309',
     previewImage: weddingImg,
   },
@@ -122,7 +191,7 @@ export const SPECIALIZED_TEMPLATE_META: Record<
     title: 'Real Estate & Developers',
     shortTitle: 'Real Estate',
     description: 'Property showcase, ₹ price & specs, video tour, Maps pin & Free Site Visit form.',
-    defaultBg: 'clean_white',
+    defaultBg: 'minimal_white',
     defaultAccent: '#14532D',
     previewImage: realEstateImg,
   },
@@ -131,7 +200,7 @@ export const SPECIALIZED_TEMPLATE_META: Record<
     title: 'Printing Shops & Design Agencies',
     shortTitle: 'Printing Agency',
     description: 'Services grid, samples, Get Quote form, plus Client Page Creator & Print QR Studio.',
-    defaultBg: 'soft_mint',
+    defaultBg: 'forest_emerald',
     defaultAccent: '#14532D',
     previewImage: printingImg,
   },
@@ -140,7 +209,7 @@ export const SPECIALIZED_TEMPLATE_META: Record<
     title: 'Colleges, Coaching & Teachers',
     shortTitle: 'Coaching & PDFs',
     description: 'Educator banner, Free PDF notes with Name + WhatsApp lead gate & online class links.',
-    defaultBg: 'clean_white',
+    defaultBg: 'slate_pro',
     defaultAccent: '#1E3A8A',
     previewImage: educatorImg,
   },
@@ -149,7 +218,7 @@ export const SPECIALIZED_TEMPLATE_META: Record<
     title: 'Hotels, Restaurants & Dhabas',
     shortTitle: 'QR Table Menu',
     description: 'Visual food menu with Veg/Non-Veg badges, ₹ prices, Pay at Counter & Table QR.',
-    defaultBg: 'warm_cream',
+    defaultBg: 'warm_sand',
     defaultAccent: '#9F1239',
     previewImage: foodImg,
   },
@@ -158,15 +227,24 @@ export const SPECIALIZED_TEMPLATE_META: Record<
     title: 'Leaders, Public Figures & Trusts',
     shortTitle: 'Leader / Trust',
     description: 'Profile & role, Awards timeline, Completed Works gallery, Grievance box & Volunteer QR ID.',
-    defaultBg: 'soft_mint',
+    defaultBg: 'saffron_tiranga',
     defaultAccent: '#14532D',
     previewImage: leaderImg,
   },
 };
 
+const LEGACY_BG_MAP: Record<string, SpecializedBgPreset> = {
+  clean_white: 'minimal_white',
+  soft_mint: 'forest_emerald',
+  warm_cream: 'warm_sand',
+  royal_navy: 'midnight_executive',
+};
+
 export function getBgPresetMeta(preset?: SpecializedBgPreset): BgPresetMeta {
+  const normalized = (preset && LEGACY_BG_MAP[preset]) || preset || 'minimal_white';
   return (
-    SPECIALIZED_BG_PRESETS.find((p) => p.id === preset) || SPECIALIZED_BG_PRESETS[0]
+    SPECIALIZED_BG_PRESETS.find((p) => p.id === normalized) ||
+    SPECIALIZED_BG_PRESETS.find((p) => p.id === 'minimal_white')!
   );
 }
 
@@ -196,6 +274,22 @@ export function getFutureDateIso(daysAhead: number): string {
   return d.toISOString().split('T')[0];
 }
 
+function extractInitialSocials(business?: Partial<BusinessProfile>): SpecializedSocialLinks {
+  const dict =
+    business?.socials ||
+    (!Array.isArray(business?.socialLinks) ? business?.socialLinks : undefined) ||
+    {};
+  return {
+    instagram: dict.instagram || '',
+    youtube: dict.youtube || '',
+    facebook: dict.facebook || '',
+    twitter: dict.twitter || '',
+    whatsapp: business?.whatsapp || business?.phone || '',
+    phone: business?.phone || business?.whatsapp || '',
+    website: dict.website || '',
+  };
+}
+
 export function buildDefaultSpecializedData(
   templateId: SpecializedTemplateId,
   business?: Partial<BusinessProfile>
@@ -211,11 +305,17 @@ export function buildDefaultSpecializedData(
     bgPreset: meta.defaultBg,
     accentColor: meta.defaultAccent,
     customCoverImage: '',
+    overlayTone: 'dark',
+    overlayOpacity: 55,
+    bgBlur: 0,
   };
+
+  const socialLinks = extractInitialSocials(business);
 
   if (templateId === 'wedding') {
     return {
       theme,
+      socialLinks,
       wedding: {
         coupleNames: business?.name || 'Ananya & Rohan',
         invitationLine:
@@ -267,6 +367,7 @@ export function buildDefaultSpecializedData(
   if (templateId === 'real_estate') {
     return {
       theme,
+      socialLinks,
       real_estate: {
         agencyName: name || 'GreenLeaf Estates & Plots',
         tagline:
@@ -314,6 +415,7 @@ export function buildDefaultSpecializedData(
   if (templateId === 'printing_agency') {
     return {
       theme,
+      socialLinks,
       printing_agency: {
         studioName: name || 'Sri Sai Print & Design Studio',
         tagline:
@@ -370,6 +472,7 @@ export function buildDefaultSpecializedData(
   if (templateId === 'coaching') {
     return {
       theme,
+      socialLinks,
       coaching: {
         educatorName: name || 'Apex Academy & Notes Hub',
         courseTagline:
@@ -411,6 +514,7 @@ export function buildDefaultSpecializedData(
   if (templateId === 'restaurant') {
     return {
       theme,
+      socialLinks,
       restaurant: {
         restaurantName: name || 'Royal Spice Dhaba & Kitchen',
         tagline:
@@ -471,6 +575,7 @@ export function buildDefaultSpecializedData(
   // leader_trust
   return {
     theme,
+    socialLinks,
     leader_trust: {
       name: name || 'Suresh Kumar Reddy',
       designation: 'Ward Member & Seva Trust Chairperson',
@@ -532,11 +637,25 @@ export function resolveSpecializedData(
   const existing = business.specializedData;
   if (!existing) return defaults;
 
+  const rawPreset = existing.theme?.bgPreset || defaults.theme.bgPreset;
+  const normalizedPreset = LEGACY_BG_MAP[rawPreset] || rawPreset;
+
   return {
     theme: {
-      bgPreset: existing.theme?.bgPreset || defaults.theme.bgPreset,
+      bgPreset: normalizedPreset,
       accentColor: existing.theme?.accentColor || defaults.theme.accentColor,
       customCoverImage: existing.theme?.customCoverImage || '',
+      overlayTone: existing.theme?.overlayTone || 'dark',
+      overlayOpacity:
+        typeof existing.theme?.overlayOpacity === 'number'
+          ? existing.theme.overlayOpacity
+          : 55,
+      bgBlur:
+        typeof existing.theme?.bgBlur === 'number' ? existing.theme.bgBlur : 0,
+    },
+    socialLinks: {
+      ...defaults.socialLinks,
+      ...(existing.socialLinks || {}),
     },
     wedding: existing.wedding ? { ...defaults.wedding!, ...existing.wedding } : defaults.wedding,
     real_estate: existing.real_estate

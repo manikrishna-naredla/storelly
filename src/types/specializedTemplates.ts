@@ -7,16 +7,39 @@ export type SpecializedTemplateId =
   | 'leader_trust';
 
 export type SpecializedBgPreset =
+  | 'forest_emerald'
+  | 'royal_wedding_gold'
+  | 'saffron_tiranga'
+  | 'midnight_executive'
+  | 'rose_silk'
+  | 'oceanic_teal'
+  | 'warm_sand'
+  | 'minimal_white'
+  | 'slate_pro'
+  | 'custom_image'
+  // Legacy aliases kept for seamless backward compatibility
   | 'clean_white'
   | 'soft_mint'
   | 'warm_cream'
-  | 'royal_navy'
-  | 'custom_image';
+  | 'royal_navy';
 
 export interface SpecializedThemeConfig {
   bgPreset: SpecializedBgPreset;
   accentColor: string;
   customCoverImage?: string;
+  overlayTone?: 'dark' | 'light';
+  overlayOpacity?: number; // 0 to 90 (%)
+  bgBlur?: number; // 0 to 16 (px)
+}
+
+export interface SpecializedSocialLinks {
+  instagram?: string;
+  youtube?: string;
+  facebook?: string;
+  twitter?: string;
+  whatsapp?: string;
+  phone?: string;
+  website?: string;
 }
 
 export interface WeddingScheduleItem {
@@ -184,6 +207,7 @@ export interface LeaderTrustData {
 
 export interface SpecializedTemplateData {
   theme: SpecializedThemeConfig;
+  socialLinks?: SpecializedSocialLinks;
   wedding?: WeddingData;
   real_estate?: RealEstateData;
   printing_agency?: PrintingAgencyData;

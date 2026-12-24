@@ -1308,6 +1308,13 @@ export function verifyModuleAvailability(
 
     case 'store':
     default: {
+      if (business.specializedTemplate) {
+        return {
+          isAvailable: true,
+          title: 'Active',
+          message: 'Profile is publicly active.',
+        };
+      }
       let isEnabled = false;
       let isPublished = false;
       if (isCreator) {
@@ -1316,6 +1323,7 @@ export function verifyModuleAvailability(
       } else {
         isEnabled =
           !business.modules ||
+          business.storefrontActive === true ||
           Boolean(
             modules.products ||
               modules.services ||
@@ -1335,12 +1343,12 @@ export function verifyModuleAvailability(
 
       return {
         isAvailable: (isEnabled && isPublished) || isExplicitOwnerPreview,
-        title: !isEnabled
-          ? isCreator ? 'Digital Store Inactive' : 'Storefront Inactive'
-          : isCreator ? 'Digital Store Unpublished' : 'Storefront Unpublished',
-        message: !isEnabled
-          ? (isCreator ? `The digital store for ${business.name} has not been enabled.` : `The storefront for ${business.name} is currently unavailable or disabled.`)
-          : (isCreator ? `The digital store for ${business.name} is currently in draft mode.` : `The storefront for ${business.name} is currently unpublished.`),
+        title: isExplicitOwnerPreview
+          ? 'Your page is currently in Draft mode'
+          : 'This page is currently private or offline',
+        message: isExplicitOwnerPreview
+          ? `Publish ${business.name} to make it visible to visitors.`
+          : 'The owner has temporarily set this page offline. Please check back later.',
       };
     }
   }
