@@ -4,6 +4,7 @@ import {
   Settings, CreditCard, Box, CalendarClock, Phone, MapPin, 
   Smartphone, Share2, Download, QrCode, CheckCircle2
 } from 'lucide-react';
+import standeeCounterImg from '../../../assets/images/standee_shop_counter_1797215346407.jpg';
 
 export const FeaturesSection: React.FC = () => {
   return (
@@ -54,14 +55,12 @@ export const FeaturesSection: React.FC = () => {
           <div className="relative flex items-center justify-center">
              <div className="w-full max-w-md transform hover:scale-105 transition-transform duration-500">
                <img 
-                 src="/storelly2.jpg.jpeg" 
-                 alt="Digital Storefront Showcase" 
+                 src={standeeCounterImg} 
+                 alt="PageBee Digital Storefront Showcase" 
                  loading="lazy"
                  decoding="async"
+                 referrerPolicy="no-referrer"
                  className="w-full h-80 object-cover rounded-2xl shadow-xl border border-slate-200" 
-                 onError={(e) => {
-                   (e.currentTarget as HTMLImageElement).src = '/storelly.jpg.jpeg';
-                 }}
                />
              </div>
           </div>

@@ -61,6 +61,7 @@ interface DashboardOverviewProps {
   onOpenStorefront: () => void;
   onOpenShareModal: () => void;
   onBusinessUpdated?: (updated: BusinessProfile) => void;
+  initialSectionTab?: 'content' | 'theme' | 'qr';
 }
 
 interface WeeklyTrendItem {
@@ -80,6 +81,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = (props) => {
         setActiveTab={props.setActiveTab}
         onOpenStorefront={props.onOpenStorefront}
         onBusinessUpdated={props.onBusinessUpdated}
+        initialSectionTab={props.initialSectionTab}
       />
     );
   }

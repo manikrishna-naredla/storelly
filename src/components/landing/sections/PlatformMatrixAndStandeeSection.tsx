@@ -180,7 +180,7 @@ const VENDOR_OS_MODULES: MatrixItem[] = [
   },
   {
     title: 'WhatsApp Catalog & Live Cart Drawer',
-    detail: 'Structured itemized WhatsApp orders with 0% commission.',
+    detail: 'Structured itemized WhatsApp orders with 0% PageBee commission.',
     moduleKey: 'vendor',
     intent: 'storefront',
   },
@@ -279,24 +279,24 @@ export const PlatformMatrixAndStandeeSection: React.FC<
       className="scroll-mt-24 py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E2ECE5] overflow-hidden"
     >
       <style>{`
-        @keyframes storellyStep3Marquee {
+        @keyframes pagebeeStep3Marquee {
           0% { transform: translate3d(0, 0, 0); }
           100% { transform: translate3d(-50%, 0, 0); }
         }
-        .storelly-step3-marquee {
+        .pagebee-step3-marquee {
           display: flex;
           width: max-content;
-          animation: storellyStep3Marquee 38s linear infinite;
+          animation: pagebeeStep3Marquee 38s linear infinite;
           will-change: transform;
         }
-        .storelly-step3-wrap:hover .storelly-step3-marquee {
+        .pagebee-step3-wrap:hover .pagebee-step3-marquee {
           animation-play-state: paused;
         }
-        .storelly-step3-paused {
+        .pagebee-step3-paused {
           animation-play-state: paused !important;
         }
         @media (prefers-reduced-motion: reduce) {
-          .storelly-step3-marquee {
+          .pagebee-step3-marquee {
             animation: none !important;
           }
         }
@@ -372,7 +372,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
         </div>
 
         {/* Continuous 9:16 Vertical Portrait Slider for Step 03 */}
-        <div className="storelly-step3-wrap relative w-full overflow-hidden py-2">
+        <div className="pagebee-step3-wrap relative w-full overflow-hidden py-2">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-20 bg-gradient-to-r from-white to-transparent z-10"
@@ -383,8 +383,8 @@ export const PlatformMatrixAndStandeeSection: React.FC<
           />
 
           <div
-            className={`storelly-step3-marquee gap-5 px-4 ${
-              growthPaused ? 'storelly-step3-paused' : ''
+            className={`pagebee-step3-marquee gap-5 px-4 ${
+              growthPaused ? 'pagebee-step3-paused' : ''
             }`}
           >
             {growthTrack.map((card, idx) => (

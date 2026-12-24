@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Award,
+  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -16,7 +17,6 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
-  Pencil,
   Phone,
   PlayCircle,
   Printer,
@@ -28,7 +28,6 @@ import {
   UserCheck,
   X,
   Youtube,
-  Calendar,
 } from 'lucide-react';
 import type { BusinessProfile } from '../../types';
 import type {
@@ -44,7 +43,10 @@ import {
 import { getCanonicalPageBeeUrl } from '../../services/firebaseService';
 import { upsertPageLead } from '../../services/growthModulesService';
 import { notifyCrmUpdated } from '../../services/crmSyncService';
-import { useAuth } from '../../context/AuthContext';
+import {
+  getDesignFontCss,
+  resolveEffectiveBackgroundState,
+} from '../../utils/designStudio';
 
 interface SpecializedPublicPageViewProps {
   business: BusinessProfile;
@@ -62,25 +64,39 @@ type ActiveModalState =
   | { type: 'volunteer_id' }
   | { type: 'qr_modal'; title: string; subtitle: string };
 
-export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps> = ({
-  business,
-  onBackToDashboard,
-}) => {
-  const { authLoading, resolved, currentUser } = useAuth();
-  const authReady = !authLoading && resolved;
-  const isStrictVerifiedOwner = Boolean(
-    authReady &&
-      currentUser?.uid &&
-      business.ownerId &&
-      currentUser.uid === business.ownerId &&
-      business.status !== 'deleted'
-  );
+const INNER_CONTAINER = 'w-full max-w-6xl mx-auto px-4 sm:px-8';
 
+const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> = ({
+  business,
+}) => {
   const templateId = business.specializedTemplate as SpecializedTemplateId;
   const data = useMemo(() => resolveSpecializedData(business), [business]);
-  const bgMeta = getBgPresetMeta(data.theme.bgPreset);
-  const accent = data.theme.accentColor || bgMeta.defaultAccent || '#14532D';
-  const liveUrl = getCanonicalPageBeeUrl(business);
+  const bgMeta = useMemo(() => getBgPresetMeta(data.theme.bgPreset), [data.theme.bgPreset]);
+  const ds = business.designStudio;
+  const dsEffectiveBg = resolveEffectiveBackgroundState(ds);
+  const accent = ds?.primaryColor || data.theme.accentColor || bgMeta.defaultAccent || '#14532D';
+  const liveUrl = useMemo(() => getCanonicalPageBeeUrl(business), [business]);
+
+  const customCoverUrl =
+    (dsEffectiveBg.hasImage ? ds?.backgroundImage : undefined) ||
+    (data.theme.bgPreset === 'custom_image' ? data.theme.customCoverImage : undefined);
+  const isCustomCover = Boolean(customCoverUrl);
+  const overlayTone = data.theme.overlayTone || 'dark';
+  const rawOverlay = ds?.backgroundOverlayOpacity ?? data.theme.overlayOpacity ?? 55;
+  const overlayOpacity = Math.max(0, Math.min(90, rawOverlay)) / 100;
+  const bgBlurPx = Math.max(0, Math.min(16, data.theme.bgBlur ?? 0));
+  const overlayColor =
+    overlayTone === 'light'
+      ? `rgba(255,255,255,${overlayOpacity})`
+      : `rgba(15,23,42,${overlayOpacity})`;
+  const isDarkPage = bgMeta.isDark || (isCustomCover && overlayTone !== 'light');
+
+  const sectionHeadingClass = `text-2xl sm:text-3xl font-bold tracking-tight ${
+    isDarkPage ? 'text-white' : 'text-[#0F172A]'
+  }`;
+  const sectionSubClass = `text-sm mt-1 ${
+    isDarkPage ? 'text-slate-300' : 'text-slate-600'
+  }`;
 
   const [modal, setModal] = useState<ActiveModalState>(null);
   const [formName, setFormName] = useState('');
@@ -145,7 +161,7 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
       });
       notifyCrmUpdated(business.id);
     } catch {
-      // Non-blocking so user confirmation always completes smoothly
+      // Non-blocking so user confirmation always succeeds
     }
   };
 
@@ -260,14 +276,6 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     a.click();
   };
 
-  const handleEditPage = () => {
-    if (onBackToDashboard) {
-      onBackToDashboard();
-      return;
-    }
-    window.location.href = '/dashboard?tab=overview';
-  };
-
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -286,10 +294,15 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     }
   };
 
-  // Social Media & Direct Contact Links Bar (rendered inside Hero card across ALL 6 templates)
-  const renderSocialLinksBar = (fallbackPhone?: string, fallbackMaps?: string) => {
+  const renderSocialLinksBar = (
+    fallbackPhone?: string,
+    fallbackMaps?: string,
+    onDarkSurface = false
+  ) => {
     const s = data.socialLinks || {};
-    const waDigits = buildCleanPhoneDigits(s.whatsapp || fallbackPhone || business.whatsapp || business.phone);
+    const waDigits = buildCleanPhoneDigits(
+      s.whatsapp || fallbackPhone || business.whatsapp || business.phone
+    );
     const callDigits = (s.phone || fallbackPhone || business.phone || '').replace(/\D/g, '');
     const items: Array<{ label: string; href: string; icon: React.ReactNode }> = [];
 
@@ -327,17 +340,20 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     if (items.length === 0) return null;
 
     return (
-      <div className={`flex flex-wrap items-center gap-2 pt-3 border-t ${bgMeta.borderClass}`}>
+      <div className="flex flex-wrap items-center gap-2.5 pt-4">
         {items.map((item) => (
           <a
             key={item.label}
             href={item.href}
             target={item.href.startsWith('tel:') ? undefined : '_blank'}
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold border transition-colors hover:opacity-85 ${bgMeta.borderClass}`}
-            style={{ color: bgMeta.isDark ? '#F8FAFC' : '#0F172A' }}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold border transition-opacity hover:opacity-85 ${
+              onDarkSurface
+                ? 'bg-white/15 backdrop-blur-md border-white/25 text-white'
+                : `${bgMeta.borderClass} bg-white/80 text-[#0F172A]`
+            }`}
           >
-            <span style={{ color: accent }}>{item.icon}</span>
+            <span style={onDarkSurface ? undefined : { color: accent }}>{item.icon}</span>
             <span>{item.label}</span>
           </a>
         ))}
@@ -346,157 +362,150 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
   };
 
   // =========================================================================
-  // 1. WEDDINGS & FUNCTIONS — Full-Width Responsive Website
+  // 1. WEDDINGS & FUNCTIONS — Full-Width Edge-to-Edge Website
   // =========================================================================
   const renderWedding = () => {
     const w = data.wedding!;
     const mapsLink = safeExternalUrl(w.mapsUrl);
     return (
-      <div className="space-y-6">
-        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-64 sm:h-80 lg:h-96 bg-slate-200">
-            <img
-              src={w.bannerImage}
-              alt={w.coupleNames}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-            <div className="absolute bottom-6 left-6 right-6 text-white">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">
-                Wedding Invitation
-              </p>
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold mt-1.5 tracking-tight">
-                {w.coupleNames}
-              </h1>
-            </div>
-          </div>
-
-          <div className="p-6 sm:p-8 space-y-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-              <div className="space-y-3 max-w-2xl">
-                <p className={`text-sm sm:text-base leading-relaxed ${bgMeta.textMutedClass}`}>
-                  {w.invitationLine}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm">
-                  <span className="inline-flex items-center gap-2 font-semibold tabular-nums">
-                    <Calendar className="w-4 h-4" style={{ color: accent }} />
-                    {w.eventDate} · {w.eventTime}
-                  </span>
-                  <span className={`inline-flex items-center gap-2 ${bgMeta.textMutedClass}`}>
-                    <MapPin className="w-4 h-4 shrink-0" style={{ color: accent }} />
-                    {w.venueName}, {w.venueAddress}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-3 shrink-0">
-                {w.rsvpEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => openModal({ type: 'rsvp' })}
-                    className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity whitespace-nowrap"
-                    style={{ backgroundColor: accent }}
-                  >
-                    RSVP Now (Free QR Pass)
-                  </button>
-                )}
-                {mapsLink && (
-                  <a
-                    href={mapsLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border whitespace-nowrap ${bgMeta.borderClass}`}
-                  >
-                    <MapPin className="w-4 h-4" /> Venue Map
-                  </a>
-                )}
-              </div>
-            </div>
-
-            {renderSocialLinksBar(w.hostPhone, w.mapsUrl)}
-          </div>
-        </section>
-
-        {/* Function Schedule — 2-column desktop */}
-        {w.schedule.length > 0 && (
-          <section className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Function Schedule
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {w.schedule.map((ev) => (
-                <div
-                  key={ev.id}
-                  className={`rounded-2xl border p-5 shadow-xs space-y-1.5 ${bgMeta.cardClass}`}
-                >
-                  <p className="text-xs font-bold uppercase tracking-wider tabular-nums" style={{ color: accent }}>
-                    {ev.date} · {ev.time}
-                  </p>
-                  <h3 className="text-base font-bold">{ev.title}</h3>
-                  <p className={`text-sm flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
-                    <MapPin className="w-3.5 h-3.5 shrink-0" /> {ev.venue}
-                  </p>
-                  {ev.notes && <p className={`text-xs pt-1 ${bgMeta.textMutedClass}`}>{ev.notes}</p>}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Photo Gallery — 2-col mobile, 3-col desktop */}
-        {w.gallery.length > 0 && (
-          <section className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Photo Gallery
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {w.gallery.filter((g) => g.url).map((g) => (
-                <div key={g.id} className={`rounded-2xl overflow-hidden border shadow-xs ${bgMeta.cardClass}`}>
-                  <img
-                    src={g.url}
-                    alt={g.caption || 'Wedding moment'}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-44 sm:h-52 object-cover bg-slate-200"
-                  />
-                  {g.caption && (
-                    <p className={`text-xs font-medium px-3.5 py-2.5 ${bgMeta.textMutedClass}`}>
-                      {g.caption}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className={`rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgMeta.cardClass}`}>
-          <div>
-            <p className="text-sm font-bold">Share Invitation QR</p>
-            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>
-              Print on wedding cards or share digitally on WhatsApp
+      <div className="w-full">
+        {/* Full-Width Edge-to-Edge Hero */}
+        <section className="relative w-full min-h-[380px] sm:min-h-[460px] flex items-end bg-slate-900">
+          <img
+            src={w.bannerImage}
+            alt={w.coupleNames}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/20" />
+          <div className={`relative z-10 py-10 sm:py-14 text-white ${INNER_CONTAINER}`}>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-200">
+              Wedding Invitation
             </p>
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold mt-2 tracking-tight leading-tight">
+              {w.coupleNames}
+            </h1>
+            <p className="text-sm sm:text-lg text-white/90 mt-3 max-w-2xl leading-relaxed">
+              {w.invitationLine}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 text-xs sm:text-sm text-white/90">
+              <span className="inline-flex items-center gap-2 font-semibold tabular-nums">
+                <Calendar className="w-4 h-4 text-amber-300" />
+                {w.eventDate} · {w.eventTime}
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
+                {w.venueName}, {w.venueAddress}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-3 mt-6">
+              {w.rsvpEnabled && (
+                <button
+                  type="button"
+                  onClick={() => openModal({ type: 'rsvp' })}
+                  className="min-h-[48px] px-7 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity whitespace-nowrap"
+                  style={{ backgroundColor: accent }}
+                >
+                  RSVP Now (Free QR Pass)
+                </button>
+              )}
+              {mapsLink && (
+                <a
+                  href={mapsLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 whitespace-nowrap"
+                >
+                  <MapPin className="w-4 h-4" /> Venue Map
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openModal({
+                    type: 'qr_modal',
+                    title: `${w.coupleNames} Invite QR`,
+                    subtitle: 'Print on invitation cards or share on WhatsApp.',
+                  })
+                }
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 cursor-pointer whitespace-nowrap"
+              >
+                <QrCode className="w-4 h-4" /> Invite QR
+              </button>
+            </div>
+            {renderSocialLinksBar(w.hostPhone, w.mapsUrl, true)}
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              openModal({
-                type: 'qr_modal',
-                title: `${w.coupleNames} Invite QR`,
-                subtitle: 'Guests can scan to view schedule, venue map & RSVP.',
-              })
-            }
-            className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${bgMeta.borderClass}`}
-          >
-            <QrCode className="w-4 h-4" /> View Invite QR
-          </button>
         </section>
+
+        {/* Function Schedule */}
+        {w.schedule.length > 0 && (
+          <section className="w-full py-12 sm:py-16">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Function Schedule</h2>
+              <p className={sectionSubClass}>Join us for every ceremony and celebration.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+                {w.schedule.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className={`rounded-2xl border p-6 shadow-xs h-auto ${bgMeta.cardClass}`}
+                  >
+                    <p
+                      className="text-xs font-bold uppercase tracking-wider tabular-nums"
+                      style={{ color: accent }}
+                    >
+                      {ev.date} · {ev.time}
+                    </p>
+                    <h3 className="text-lg font-bold mt-2">{ev.title}</h3>
+                    <p className={`text-sm mt-1.5 flex items-start gap-1.5 ${bgMeta.textMutedClass}`}>
+                      <MapPin className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accent }} />
+                      <span>{ev.venue}</span>
+                    </p>
+                    {ev.notes && (
+                      <p className={`text-xs mt-2.5 leading-relaxed ${bgMeta.textMutedClass}`}>
+                        {ev.notes}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Photo Gallery */}
+        {w.gallery.length > 0 && (
+          <section className="w-full py-10 sm:py-14">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Photo Gallery</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+                {w.gallery.filter((g) => g.url).map((g) => (
+                  <div
+                    key={g.id}
+                    className={`rounded-2xl border shadow-xs h-auto ${bgMeta.cardClass}`}
+                  >
+                    <img
+                      src={g.url}
+                      alt={g.caption || 'Wedding moment'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-60 object-cover rounded-t-2xl bg-slate-200"
+                    />
+                    {g.caption && (
+                      <p className={`text-sm font-medium px-4 py-3 ${bgMeta.textMutedClass}`}>
+                        {g.caption}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
       </div>
     );
   };
 
   // =========================================================================
-  // 2. REAL ESTATE AGENTS & DEVELOPERS — Full-Width Responsive Website
+  // 2. REAL ESTATE AGENTS & DEVELOPERS — Full-Width Edge-to-Edge Website
   // =========================================================================
   const renderRealEstate = () => {
     const r = data.real_estate!;
@@ -505,78 +514,61 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     const waDigits = buildCleanPhoneDigits(r.agentPhone || business.whatsapp || business.phone);
 
     return (
-      <div className="space-y-6">
-        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-64 sm:h-80 lg:h-96 bg-slate-200">
-            <img
-              src={r.heroImage}
-              alt={r.heroTitle}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-            <div className="absolute bottom-6 left-6 right-6 text-white">
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">
-                {r.agencyName}
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-bold mt-1 leading-tight">{r.heroTitle}</h1>
+      <div className="w-full">
+        <section className="relative w-full min-h-[380px] sm:min-h-[460px] flex items-end bg-slate-900">
+          <img
+            src={r.heroImage}
+            alt={r.heroTitle}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/20" />
+          <div className={`relative z-10 py-10 sm:py-14 text-white ${INNER_CONTAINER}`}>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200">
+              {r.agencyName}
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-bold mt-2 tracking-tight leading-tight">
+              {r.heroTitle}
+            </h1>
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-3">
+              <span className="text-2xl sm:text-4xl font-extrabold tabular-nums text-emerald-300">
+                {r.heroPrice}
+              </span>
+              <span className="text-sm sm:text-base font-medium text-white/90 tabular-nums">
+                {r.heroArea} · {r.heroLocation}
+              </span>
             </div>
-          </div>
+            <p className="text-sm sm:text-base text-white/85 mt-2 max-w-2xl">{r.tagline}</p>
 
-          <div className="p-6 sm:p-8 space-y-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <span className="text-3xl font-extrabold tabular-nums" style={{ color: accent }}>
-                    {r.heroPrice}
-                  </span>
-                  <span className={`text-sm font-semibold tabular-nums ${bgMeta.textMutedClass}`}>
-                    {r.heroArea} · {r.heroLocation}
-                  </span>
-                </div>
-                <p className={`text-sm ${bgMeta.textMutedClass}`}>{r.tagline}</p>
-              </div>
-
-              <div className="flex flex-wrap gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openModal({ type: 'site_visit', propertyTitle: r.heroTitle })}
-                  className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
-                  style={{ backgroundColor: accent }}
-                >
-                  Book Free Site Visit
-                </button>
-                {waDigits && (
-                  <a
-                    href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
-                      `Hi, I am interested in ${r.heroTitle} (${r.heroPrice}). Please share details.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border whitespace-nowrap ${bgMeta.borderClass}`}
-                  >
-                    <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3 mt-6">
               <button
                 type="button"
-                onClick={() => scrollToSection('re-gallery')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
+                onClick={() => openModal({ type: 'site_visit', propertyTitle: r.heroTitle })}
+                className="min-h-[48px] px-7 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: accent }}
               >
-                <ImageIcon className="w-4 h-4" style={{ color: accent }} /> Photos
+                Book Free Site Visit
               </button>
+              {waDigits && (
+                <a
+                  href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
+                    `Hi, I am interested in ${r.heroTitle} (${r.heroPrice}). Please share details.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
+                </a>
+              )}
               {videoLink && (
                 <a
                   href={videoLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold ${bgMeta.borderClass}`}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 whitespace-nowrap"
                 >
-                  <PlayCircle className="w-4 h-4" style={{ color: accent }} /> Video Tour
+                  <PlayCircle className="w-4 h-4" /> Video Tour
                 </a>
               )}
               {mapsLink && (
@@ -584,79 +576,78 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
                   href={mapsLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold ${bgMeta.borderClass}`}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 whitespace-nowrap"
                 >
-                  <MapPin className="w-4 h-4" style={{ color: accent }} /> Google Maps
+                  <MapPin className="w-4 h-4" /> Location Map
                 </a>
               )}
             </div>
-
-            {renderSocialLinksBar(r.agentPhone, r.mapsUrl)}
+            {renderSocialLinksBar(r.agentPhone, r.mapsUrl, true)}
           </div>
         </section>
 
-        {/* Property Listings — 2-column desktop */}
         {r.properties.length > 0 && (
-          <section id="re-listings" className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Available Properties
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {r.properties.map((prop) => (
-                <div
-                  key={prop.id}
-                  className={`border rounded-2xl overflow-hidden flex flex-col shadow-xs ${bgMeta.cardClass}`}
-                >
-                  <img
-                    src={prop.image}
-                    alt={prop.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-48 sm:h-52 object-cover bg-slate-200"
-                  />
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
-                        {prop.propertyType} · {prop.areaLabel}
-                      </p>
-                      <h3 className="text-base font-bold mt-1">{prop.title}</h3>
-                      <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>
-                        {prop.location}
-                        {prop.highlights ? ` · ${prop.highlights}` : ''}
-                      </p>
-                    </div>
-                    <div className={`flex items-center justify-between gap-2 pt-3 border-t ${bgMeta.borderClass}`}>
-                      <span className="text-lg font-extrabold tabular-nums">{prop.priceLabel}</span>
-                      <button
-                        type="button"
-                        onClick={() => openModal({ type: 'site_visit', propertyTitle: prop.title })}
-                        className="px-4 py-2 min-h-[38px] rounded-lg text-xs font-semibold text-white cursor-pointer"
-                        style={{ backgroundColor: accent }}
-                      >
-                        Book Visit
-                      </button>
+          <section id="re-listings" className="w-full py-12 sm:py-16">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Available Properties</h2>
+              <p className={sectionSubClass}>Transparent pricing with zero-fee guided site visits.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6">
+                {r.properties.map((prop) => (
+                  <div
+                    key={prop.id}
+                    className={`rounded-2xl border shadow-xs flex flex-col h-auto ${bgMeta.cardClass}`}
+                  >
+                    <img
+                      src={prop.image}
+                      alt={prop.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-52 object-cover rounded-t-2xl bg-slate-200"
+                    />
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                          {prop.propertyType} · {prop.areaLabel}
+                        </p>
+                        <h3 className="text-lg font-bold mt-1">{prop.title}</h3>
+                        <p className={`text-xs mt-1.5 ${bgMeta.textMutedClass}`}>
+                          {prop.location}
+                          {prop.highlights ? ` · ${prop.highlights}` : ''}
+                        </p>
+                      </div>
+                      <div className={`flex items-center justify-between gap-2 pt-3 border-t ${bgMeta.borderClass}`}>
+                        <span className="text-lg font-extrabold tabular-nums">{prop.priceLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() => openModal({ type: 'site_visit', propertyTitle: prop.title })}
+                          className="px-4 py-2 min-h-[40px] rounded-lg text-xs font-semibold text-white cursor-pointer"
+                          style={{ backgroundColor: accent }}
+                        >
+                          Book Visit
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </section>
         )}
 
         {r.gallery.length > 0 && (
-          <section id="re-gallery" className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Project Gallery
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {r.gallery.filter((g) => g.url).map((g) => (
-                <img
-                  key={g.id}
-                  src={g.url}
-                  alt={g.caption || 'Property photo'}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-44 sm:h-52 object-cover rounded-2xl bg-slate-200 shadow-xs"
-                />
-              ))}
+          <section id="re-gallery" className="w-full py-10 sm:py-14">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Project Gallery</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+                {r.gallery.filter((g) => g.url).map((g) => (
+                  <img
+                    key={g.id}
+                    src={g.url}
+                    alt={g.caption || 'Property photo'}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-56 object-cover rounded-2xl bg-slate-200 shadow-xs"
+                  />
+                ))}
+              </div>
             </div>
           </section>
         )}
@@ -665,231 +656,205 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
   };
 
   // =========================================================================
-  // 3. PRINTING SHOPS & DESIGN AGENCIES — Full-Width Responsive Website
+  // 3. PRINTING SHOPS & DESIGN AGENCIES — Full-Width Edge-to-Edge Website
   // =========================================================================
   const renderPrintingAgency = () => {
     const p = data.printing_agency!;
     const phoneDigits = p.phone.replace(/\D/g, '');
     return (
-      <div className="space-y-6">
-        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-60 sm:h-72 lg:h-80 bg-slate-200">
-            <img
-              src={p.bannerImage}
-              alt={p.studioName}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-            <div className="absolute bottom-6 left-6 right-6 text-white">
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">
-                Print & Design Studio
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-bold mt-1">{p.studioName}</h1>
-            </div>
-          </div>
-
-          <div className="p-6 sm:p-8 space-y-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-1 max-w-2xl">
-                <p className={`text-sm sm:text-base ${bgMeta.textMutedClass}`}>{p.tagline}</p>
-                <p className={`text-xs flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
-                  <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {p.address}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openModal({ type: 'quote' })}
-                  className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
-                  style={{ backgroundColor: accent }}
+      <div className="w-full">
+        <section className="relative w-full min-h-[340px] sm:min-h-[420px] flex items-end bg-slate-900">
+          <img
+            src={p.bannerImage}
+            alt={p.studioName}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/25" />
+          <div className={`relative z-10 py-10 sm:py-14 text-white ${INNER_CONTAINER}`}>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200">
+              Print & Design Studio
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-bold mt-2 tracking-tight">{p.studioName}</h1>
+            <p className="text-sm sm:text-lg text-white/90 mt-2.5 max-w-2xl">{p.tagline}</p>
+            <p className="text-xs sm:text-sm text-white/80 mt-2 flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-emerald-300" /> {p.address}
+            </p>
+            <div className="flex flex-wrap gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => openModal({ type: 'quote' })}
+                className="min-h-[48px] px-7 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: accent }}
+              >
+                Get Quote
+              </button>
+              {phoneDigits && (
+                <a
+                  href={`tel:${phoneDigits}`}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 whitespace-nowrap"
                 >
-                  Get Quote
-                </button>
-                {phoneDigits && (
-                  <a
-                    href={`tel:${phoneDigits}`}
-                    className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-3 rounded-xl text-sm font-semibold border whitespace-nowrap ${bgMeta.borderClass}`}
-                  >
-                    <Phone className="w-4 h-4" /> Call Now
-                  </a>
-                )}
-              </div>
+                  <Phone className="w-4 h-4" /> Call Now
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openModal({
+                    type: 'qr_modal',
+                    title: `${p.studioName} Print QR`,
+                    subtitle: 'High-resolution PNG for visiting cards, standees & banners.',
+                  })
+                }
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 cursor-pointer whitespace-nowrap"
+              >
+                <QrCode className="w-4 h-4" /> Print QR
+              </button>
             </div>
-            {renderSocialLinksBar(p.phone, p.mapsUrl)}
+            {renderSocialLinksBar(p.phone, p.mapsUrl, true)}
           </div>
         </section>
 
-        {/* Services Grid — 2-col mobile, 4-col desktop */}
-        <section className="space-y-4">
-          <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>Our Services</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {p.services.map((srv) => (
-              <div key={srv.id} className={`p-5 rounded-2xl border shadow-xs ${bgMeta.cardClass}`}>
-                <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center mb-3">
-                  {renderServiceIcon(srv.iconKey)}
-                </div>
-                <p className="text-sm font-bold">{srv.title}</p>
-                <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>{srv.subtitle}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Samples — 2-col desktop, 3-col wide */}
-        {p.samples.length > 0 && (
-          <section className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Portfolio Samples
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {p.samples.map((s) => (
-                <div key={s.id} className={`rounded-2xl overflow-hidden border shadow-xs ${bgMeta.cardClass}`}>
-                  <img
-                    src={s.image}
-                    alt={s.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-48 object-cover bg-slate-200"
-                  />
-                  <div className="p-4">
-                    <p className="text-sm font-bold truncate">{s.title}</p>
-                    <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{s.category}</p>
+        <section className="w-full py-12 sm:py-16">
+          <div className={INNER_CONTAINER}>
+            <h2 className={sectionHeadingClass}>Our Services</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-6">
+              {p.services.map((srv) => (
+                <div key={srv.id} className={`p-6 rounded-2xl border shadow-xs h-auto ${bgMeta.cardClass}`}>
+                  <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center mb-3.5">
+                    {renderServiceIcon(srv.iconKey)}
                   </div>
+                  <h3 className="text-base font-bold">{srv.title}</h3>
+                  <p className={`text-sm mt-1 ${bgMeta.textMutedClass}`}>{srv.subtitle}</p>
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        {p.samples.length > 0 && (
+          <section className="w-full py-10 sm:py-14">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Portfolio Samples</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+                {p.samples.map((s) => (
+                  <div key={s.id} className={`rounded-2xl border shadow-xs h-auto ${bgMeta.cardClass}`}>
+                    <img
+                      src={s.image}
+                      alt={s.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-56 object-cover rounded-t-2xl bg-slate-200"
+                    />
+                    <div className="p-4">
+                      <p className="text-base font-bold">{s.title}</p>
+                      <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>{s.category}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </section>
         )}
-
-        <section className={`rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgMeta.cardClass}`}>
-          <div>
-            <p className="text-sm font-bold">Studio Print QR</p>
-            <p className={`text-xs mt-0.5 ${bgMeta.textMutedClass}`}>
-              High-res QR for visiting cards, flex banners & counter standees
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              openModal({
-                type: 'qr_modal',
-                title: `${p.studioName} Print QR`,
-                subtitle: 'Scan or download high-resolution PNG for printing.',
-              })
-            }
-            className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${bgMeta.borderClass}`}
-          >
-            <QrCode className="w-4 h-4" /> Print QR
-          </button>
-        </section>
       </div>
     );
   };
 
   // =========================================================================
-  // 4. COLLEGES, COACHING & TEACHERS — Full-Width Responsive Website
+  // 4. COLLEGES, COACHING & TEACHERS — Full-Width Edge-to-Edge Website
   // =========================================================================
   const renderCoaching = () => {
     const c = data.coaching!;
     return (
-      <div className="space-y-6">
-        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-60 sm:h-72 bg-slate-200">
-            <img
-              src={c.photo}
-              alt={c.educatorName}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-            <div className="absolute bottom-6 left-6 right-6 text-white">
-              <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">
-                Educator & Study Hub
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-bold mt-1">{c.educatorName}</h1>
-            </div>
-          </div>
-          <div className="p-6 sm:p-8 space-y-4">
-            <p className={`text-sm sm:text-base max-w-2xl ${bgMeta.textMutedClass}`}>{c.courseTagline}</p>
+      <div className="w-full">
+        <section className="relative w-full min-h-[340px] sm:min-h-[420px] flex items-end bg-slate-900">
+          <img
+            src={c.photo}
+            alt={c.educatorName}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/25" />
+          <div className={`relative z-10 py-10 sm:py-14 text-white ${INNER_CONTAINER}`}>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-200">
+              Educator & Study Hub
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-bold mt-2 tracking-tight">{c.educatorName}</h1>
+            <p className="text-sm sm:text-lg text-white/90 mt-2.5 max-w-2xl">{c.courseTagline}</p>
             {c.instituteAddress && (
-              <p className={`text-xs flex items-center gap-1.5 ${bgMeta.textMutedClass}`}>
-                <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {c.instituteAddress}
+              <p className="text-xs sm:text-sm text-white/80 mt-2 flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-blue-300" /> {c.instituteAddress}
               </p>
             )}
-            {renderSocialLinksBar(c.phone)}
+            {renderSocialLinksBar(c.phone, undefined, true)}
           </div>
         </section>
 
-        {/* Free PDFs — 2-column desktop */}
-        <section className="space-y-4">
-          <div>
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Free Study Notes & Mock Tests
-            </h2>
-            <p className={`text-xs mt-1 ${isCustomCover ? 'text-slate-200' : bgMeta.textMutedClass}`}>
+        <section className="w-full py-12 sm:py-16">
+          <div className={INNER_CONTAINER}>
+            <h2 className={sectionHeadingClass}>Free Study Notes & Mock Tests</h2>
+            <p className={sectionSubClass}>
               Enter your Name & WhatsApp for instant free download — zero payment required.
             </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {c.pdfs.map((pdf) => (
-              <div
-                key={pdf.id}
-                className={`border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs ${bgMeta.cardClass}`}
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                    <FileText className="w-6 h-6" style={{ color: accent }} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold" style={{ color: accent }}>
-                      {pdf.subject} · {pdf.pagesLabel || 'Free PDF'}
-                    </p>
-                    <h3 className="text-base font-bold mt-0.5">{pdf.title}</h3>
-                    {pdf.description && (
-                      <p className={`text-xs mt-1.5 leading-relaxed ${bgMeta.textMutedClass}`}>
-                        {pdf.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openModal({ type: 'pdf_gate', pdf })}
-                  className="inline-flex items-center justify-center gap-2 w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: accent }}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+              {c.pdfs.map((pdf) => (
+                <div
+                  key={pdf.id}
+                  className={`border rounded-2xl p-6 flex flex-col justify-between gap-5 shadow-xs h-auto ${bgMeta.cardClass}`}
                 >
-                  <Download className="w-4 h-4" /> Get Free PDF
-                </button>
-              </div>
-            ))}
+                  <div className="space-y-3">
+                    <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center">
+                      <FileText className="w-6 h-6" style={{ color: accent }} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                        {pdf.subject} · {pdf.pagesLabel || 'Free PDF'}
+                      </p>
+                      <h3 className="text-lg font-bold mt-1">{pdf.title}</h3>
+                      {pdf.description && (
+                        <p className={`text-sm mt-1.5 leading-relaxed ${bgMeta.textMutedClass}`}>
+                          {pdf.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openModal({ type: 'pdf_gate', pdf })}
+                    className="inline-flex items-center justify-center gap-2 w-full min-h-[46px] px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
+                    style={{ backgroundColor: accent }}
+                  >
+                    <Download className="w-4 h-4" /> Get Free PDF
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* Online Class Links — 2-column desktop */}
         {c.classLinks.length > 0 && (
-          <section className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Online Class Links
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {c.classLinks.map((cls) => {
-                const link = safeExternalUrl(cls.url);
-                return (
-                  <a
-                    key={cls.id}
-                    href={link || '#'}
-                    target={link ? '_blank' : undefined}
-                    rel="noopener noreferrer"
-                    className={`flex items-center justify-between gap-3 p-5 rounded-2xl border shadow-xs hover:opacity-90 ${bgMeta.cardClass}`}
-                  >
-                    <div>
-                      <p className="text-sm font-bold">{cls.title}</p>
-                      <p className={`text-xs mt-1 ${bgMeta.textMutedClass}`}>{cls.schedule}</p>
-                    </div>
-                    <ExternalLink className="w-4 h-4 shrink-0" style={{ color: accent }} />
-                  </a>
-                );
-              })}
+          <section className="w-full py-10 sm:py-14">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Online Class Links</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
+                {c.classLinks.map((cls) => {
+                  const link = safeExternalUrl(cls.url);
+                  return (
+                    <a
+                      key={cls.id}
+                      href={link || '#'}
+                      target={link ? '_blank' : undefined}
+                      rel="noopener noreferrer"
+                      className={`flex items-center justify-between gap-4 p-6 rounded-2xl border shadow-xs hover:opacity-90 h-auto ${bgMeta.cardClass}`}
+                    >
+                      <div>
+                        <p className="text-base font-bold">{cls.title}</p>
+                        <p className={`text-sm mt-1 ${bgMeta.textMutedClass}`}>{cls.schedule}</p>
+                      </div>
+                      <ExternalLink className="w-5 h-5 shrink-0" style={{ color: accent }} />
+                    </a>
+                  );
+                })}
+              </div>
             </div>
           </section>
         )}
@@ -898,7 +863,7 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
   };
 
   // =========================================================================
-  // 5. HOTELS, RESTAURANTS & DHABAS — Full-Width Responsive Website
+  // 5. HOTELS, RESTAURANTS & DHABAS — Full-Width Edge-to-Edge Website
   // =========================================================================
   const renderRestaurant = () => {
     const rest = data.restaurant!;
@@ -908,127 +873,119 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     );
 
     return (
-      <div className="space-y-6">
-        <section className={`rounded-3xl overflow-hidden border shadow-sm ${bgMeta.cardClass}`}>
-          <div className="relative h-60 sm:h-72 lg:h-80 bg-slate-200">
-            <img
-              src={rest.bannerImage}
-              alt={rest.restaurantName}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-            <div className="absolute bottom-6 left-6 right-6 text-white">
-              <p className="text-xs font-semibold uppercase tracking-widest text-amber-200">
-                Digital Table Menu
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-bold mt-1">{rest.restaurantName}</h1>
+      <div className="w-full">
+        <section className="relative w-full min-h-[340px] sm:min-h-[420px] flex items-end bg-slate-900">
+          <img
+            src={rest.bannerImage}
+            alt={rest.restaurantName}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/25" />
+          <div className={`relative z-10 py-10 sm:py-14 text-white ${INNER_CONTAINER}`}>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">
+              Digital Table Menu · Pay at Counter
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-bold mt-2 tracking-tight">
+              {rest.restaurantName}
+            </h1>
+            <p className="text-sm sm:text-lg text-white/90 mt-2 max-w-2xl">{rest.tagline}</p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 text-xs sm:text-sm text-white/85">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-amber-300" /> {rest.timing}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-amber-300" /> {rest.address}
+              </span>
             </div>
-          </div>
-          <div className="p-6 sm:p-8 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className={`text-sm sm:text-base ${bgMeta.textMutedClass}`}>{rest.tagline}</p>
-                <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${bgMeta.textMutedClass}`}>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> {rest.timing}
-                  </span>
-                  <span>·</span>
-                  <span className="font-semibold" style={{ color: accent }}>
-                    Pay at Counter
-                  </span>
-                </div>
-              </div>
+            <div className="flex flex-wrap gap-3 mt-5">
               <button
                 type="button"
                 onClick={() =>
                   openModal({
                     type: 'qr_modal',
                     title: `${rest.restaurantName} Table QR`,
-                    subtitle: 'Print and place on tables for instant menu scanning.',
+                    subtitle: 'Print and place on tables for instant scanning.',
                   })
                 }
-                className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${bgMeta.borderClass}`}
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-2.5 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 cursor-pointer"
               >
-                <QrCode className="w-4 h-4" /> Table QR
+                <QrCode className="w-4 h-4" /> Table QR Code
               </button>
             </div>
-            {renderSocialLinksBar(rest.phone, rest.mapsUrl)}
+            {renderSocialLinksBar(rest.phone, rest.mapsUrl, true)}
           </div>
         </section>
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {categories.map((cat) => {
-            const active = menuCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setMenuCategory(cat)}
-                className={`px-4 py-2 min-h-[40px] rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
-                  active ? 'text-white border-transparent' : `${bgMeta.cardClass}`
-                }`}
-                style={active ? { backgroundColor: accent } : undefined}
-              >
-                {cat}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Dishes Grid — 2-column desktop */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>Our Menu</h2>
-            <span className={`text-xs font-medium ${isCustomCover ? 'text-slate-200' : bgMeta.textMutedClass}`}>
-              {rest.payAtCounterNote}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visibleItems.map((dish) => (
-              <div
-                key={dish.id}
-                className={`rounded-2xl border p-4 flex items-center gap-4 shadow-xs ${bgMeta.cardClass}`}
-              >
-                <img
-                  src={dish.image}
-                  alt={dish.name}
-                  referrerPolicy="no-referrer"
-                  className="w-20 h-20 rounded-xl object-cover bg-slate-200 shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`w-3.5 h-3.5 rounded-xs border flex items-center justify-center shrink-0 ${
-                        dish.isVeg ? 'border-emerald-700' : 'border-rose-700'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          dish.isVeg ? 'bg-emerald-700' : 'bg-rose-700'
-                        }`}
-                      />
-                    </span>
-                    <p className="text-sm font-bold truncate">{dish.name}</p>
-                  </div>
-                  {dish.description && (
-                    <p className={`text-xs mt-1 line-clamp-2 ${bgMeta.textMutedClass}`}>
-                      {dish.description}
-                    </p>
-                  )}
-                  <p className="text-[11px] mt-1 font-medium" style={{ color: accent }}>
-                    {dish.category}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-base font-extrabold tabular-nums">₹{dish.price}</p>
-                  {!dish.isAvailable && (
-                    <p className="text-[10px] font-semibold text-rose-600">Sold out</p>
-                  )}
-                </div>
+        <section className="w-full py-12 sm:py-16">
+          <div className={`${INNER_CONTAINER} space-y-6`}>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <h2 className={sectionHeadingClass}>Our Menu</h2>
+                <p className={sectionSubClass}>{rest.payAtCounterNote}</p>
               </div>
-            ))}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {categories.map((cat) => {
+                  const active = menuCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setMenuCategory(cat)}
+                      className={`px-4 py-2 min-h-[40px] rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                        active ? 'text-white border-transparent' : `${bgMeta.cardClass}`
+                      }`}
+                      style={active ? { backgroundColor: accent } : undefined}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visibleItems.map((dish) => (
+                <div
+                  key={dish.id}
+                  className={`rounded-2xl border p-4 flex items-start gap-4 shadow-xs h-auto ${bgMeta.cardClass}`}
+                >
+                  <img
+                    src={dish.image}
+                    alt={dish.name}
+                    referrerPolicy="no-referrer"
+                    className="w-20 h-20 rounded-xl object-cover bg-slate-200 shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-3.5 h-3.5 rounded-xs border flex items-center justify-center shrink-0 ${
+                          dish.isVeg ? 'border-emerald-700' : 'border-rose-700'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            dish.isVeg ? 'bg-emerald-700' : 'bg-rose-700'
+                          }`}
+                        />
+                      </span>
+                      <p className="text-sm font-bold">{dish.name}</p>
+                    </div>
+                    {dish.description && (
+                      <p className={`text-xs mt-1 leading-relaxed ${bgMeta.textMutedClass}`}>
+                        {dish.description}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between gap-2 mt-2.5">
+                      <span className="text-base font-extrabold tabular-nums">₹{dish.price}</span>
+                      <span className="text-[11px] font-medium" style={{ color: accent }}>
+                        {dish.isAvailable ? dish.category : 'Sold out'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       </div>
@@ -1036,178 +993,164 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
   };
 
   // =========================================================================
-  // 6. LEADERS, PUBLIC FIGURES, TRUSTS & TEMPLES — Full-Width Responsive Website
+  // 6. LEADERS, PUBLIC FIGURES, TRUSTS & TEMPLES — Full-Width Edge-to-Edge Website
   // =========================================================================
   const renderLeaderTrust = () => {
     const l = data.leader_trust!;
     return (
-      <div className="space-y-6">
-        <section className={`rounded-3xl border p-6 sm:p-8 shadow-sm ${bgMeta.cardClass}`}>
-          <div className="flex flex-col md:flex-row items-center md:items-start gap-6 text-center md:text-left">
-            <img
-              src={l.photo}
-              alt={l.name}
-              referrerPolicy="no-referrer"
-              className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl object-cover border-4 border-white shadow-md bg-slate-200 shrink-0"
-            />
-            <div className="flex-1 min-w-0 space-y-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: accent }}>
+      <div className="w-full">
+        <section className={`w-full border-b ${bgMeta.borderClass}`}>
+          <div className={`${INNER_CONTAINER} py-12 sm:py-16`}>
+            <div className="flex flex-col md:flex-row items-center md:items-start gap-8 text-center md:text-left">
+              <img
+                src={l.photo}
+                alt={l.name}
+                referrerPolicy="no-referrer"
+                className="w-32 h-32 sm:w-44 sm:h-44 rounded-3xl object-cover border-4 border-white shadow-lg bg-slate-200 shrink-0"
+              />
+              <div className="flex-1 min-w-0 space-y-3">
+                <p
+                  className="text-xs font-bold uppercase tracking-[0.2em]"
+                  style={{ color: isDarkPage ? '#6EE7B7' : accent }}
+                >
                   {l.designation}
                 </p>
-                <h1 className="text-2xl sm:text-4xl font-bold mt-1">{l.name}</h1>
-                <p className={`text-sm mt-0.5 flex items-center justify-center md:justify-start gap-1.5 ${bgMeta.textMutedClass}`}>
-                  <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {l.constituency}
+                <h1 className={`text-3xl sm:text-5xl font-bold tracking-tight ${isDarkPage ? 'text-white' : 'text-[#0F172A]'}`}>
+                  {l.name}
+                </h1>
+                <p className={`text-sm sm:text-base flex items-center justify-center md:justify-start gap-1.5 ${isDarkPage ? 'text-slate-200' : 'text-slate-600'}`}>
+                  <MapPin className="w-4 h-4 shrink-0" style={{ color: accent }} /> {l.constituency}
                 </p>
-              </div>
-              <p className={`text-sm sm:text-base max-w-2xl leading-relaxed ${bgMeta.textMutedClass}`}>
-                {l.bio}
-              </p>
+                <p className={`text-sm sm:text-base max-w-2xl leading-relaxed ${isDarkPage ? 'text-slate-300' : 'text-slate-700'}`}>
+                  {l.bio}
+                </p>
 
-              <div className="flex flex-wrap justify-center md:justify-start gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => openModal({ type: 'grievance' })}
-                  className="min-h-[44px] px-6 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: accent }}
-                >
-                  Submit Your Request
-                </button>
-                {l.volunteerPassEnabled && (
+                <div className="flex flex-wrap justify-center md:justify-start gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => openModal({ type: 'volunteer_id' })}
-                    className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold border cursor-pointer ${bgMeta.borderClass}`}
+                    onClick={() => openModal({ type: 'grievance' })}
+                    className="min-h-[48px] px-7 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer"
+                    style={{ backgroundColor: accent }}
                   >
-                    <UserCheck className="w-4 h-4" /> Volunteer QR ID
+                    Submit Your Request
                   </button>
-                )}
+                  {l.volunteerPassEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => openModal({ type: 'volunteer_id' })}
+                      className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl text-sm font-semibold border cursor-pointer ${bgMeta.cardClass}`}
+                    >
+                      <UserCheck className="w-4 h-4" /> Volunteer QR ID
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
+                  {[
+                    { label: 'Works / Seva', icon: Sparkles, action: () => scrollToSection('lt-works') },
+                    { label: 'Awards', icon: Award, action: () => scrollToSection('lt-awards') },
+                    { label: 'Gallery', icon: ImageIcon, action: () => scrollToSection('lt-gallery') },
+                    { label: 'Grievance', icon: ShieldCheck, action: () => openModal({ type: 'grievance' }) },
+                  ].map((nav) => {
+                    const Icon = nav.icon;
+                    return (
+                      <button
+                        key={nav.label}
+                        type="button"
+                        onClick={nav.action}
+                        className={`inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.cardClass}`}
+                      >
+                        <Icon className="w-4 h-4" style={{ color: accent }} />
+                        <span>{nav.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {renderSocialLinksBar(l.phone, l.mapsUrl, isDarkPage)}
               </div>
             </div>
           </div>
-
-          {/* Quick-Action Jump Bar */}
-          <div className="grid grid-cols-4 gap-2.5 mt-6">
-            <button
-              type="button"
-              onClick={() => scrollToSection('lt-works')}
-              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
-            >
-              <Sparkles className="w-4 h-4 shrink-0" style={{ color: accent }} />
-              <span className="truncate">Works / Seva</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('lt-awards')}
-              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
-            >
-              <Award className="w-4 h-4 shrink-0" style={{ color: accent }} />
-              <span className="truncate">Awards</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('lt-gallery')}
-              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
-            >
-              <ImageIcon className="w-4 h-4 shrink-0" style={{ color: accent }} />
-              <span className="truncate">Gallery</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openModal({ type: 'grievance' })}
-              className={`flex items-center justify-center gap-2 py-3 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${bgMeta.borderClass}`}
-            >
-              <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: accent }} />
-              <span className="truncate">Grievance</span>
-            </button>
-          </div>
-
-          <div className="mt-5">{renderSocialLinksBar(l.phone, l.mapsUrl)}</div>
         </section>
 
-        {/* Awards & Achievements Timeline — 2-column desktop */}
         {l.awards.length > 0 && (
-          <section id="lt-awards" className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Achievements & Awards Timeline
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {l.awards.map((awd) => (
-                <div
-                  key={awd.id}
-                  className={`rounded-2xl border p-5 flex items-start gap-4 shadow-xs ${bgMeta.cardClass}`}
-                >
-                  <span
-                    className="text-xs font-extrabold tabular-nums px-3 py-1.5 rounded-lg bg-slate-100 shrink-0"
-                    style={{ color: accent }}
+          <section id="lt-awards" className="w-full py-12 sm:py-16">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Achievements & Awards Timeline</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+                {l.awards.map((awd) => (
+                  <div
+                    key={awd.id}
+                    className={`rounded-2xl border p-6 flex flex-col gap-2.5 shadow-xs h-auto ${bgMeta.cardClass}`}
                   >
-                    {awd.year}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold">{awd.title}</p>
+                    <span
+                      className="text-xs font-extrabold tabular-nums px-3 py-1 rounded-lg bg-slate-100 self-start"
+                      style={{ color: accent }}
+                    >
+                      {awd.year}
+                    </span>
+                    <h3 className="text-base font-bold">{awd.title}</h3>
                     {awd.description && (
-                      <p className={`text-xs mt-1 leading-relaxed ${bgMeta.textMutedClass}`}>
+                      <p className={`text-sm leading-relaxed ${bgMeta.textMutedClass}`}>
                         {awd.description}
                       </p>
                     )}
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </section>
         )}
 
-        {/* Completed Works & Initiatives — 2-column desktop */}
         {l.works.length > 0 && (
-          <section id="lt-works" className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Completed Works & Initiatives
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {l.works.map((w) => (
-                <div
-                  key={w.id}
-                  className={`rounded-2xl overflow-hidden border shadow-xs ${bgMeta.cardClass}`}
-                >
-                  <img
-                    src={w.image}
-                    alt={w.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-52 object-cover bg-slate-200"
-                  />
-                  <div className="p-5">
-                    <p className="text-base font-bold">{w.title}</p>
-                    <p className={`text-xs mt-1 flex items-center gap-1 ${bgMeta.textMutedClass}`}>
-                      <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {w.location}
-                    </p>
-                    {w.description && (
-                      <p className={`text-xs mt-2 leading-relaxed ${bgMeta.textMutedClass}`}>
-                        {w.description}
+          <section id="lt-works" className="w-full py-10 sm:py-14">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Completed Works & Initiatives</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6">
+                {l.works.map((w) => (
+                  <div
+                    key={w.id}
+                    className={`rounded-2xl border shadow-xs h-auto ${bgMeta.cardClass}`}
+                  >
+                    <img
+                      src={w.image}
+                      alt={w.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-56 object-cover rounded-t-2xl bg-slate-200"
+                    />
+                    <div className="p-5">
+                      <h3 className="text-base font-bold">{w.title}</h3>
+                      <p className={`text-xs mt-1 flex items-center gap-1 ${bgMeta.textMutedClass}`}>
+                        <MapPin className="w-3.5 h-3.5" style={{ color: accent }} /> {w.location}
                       </p>
-                    )}
+                      {w.description && (
+                        <p className={`text-sm mt-2 leading-relaxed ${bgMeta.textMutedClass}`}>
+                          {w.description}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </section>
         )}
 
-        {/* Photo Gallery — 2-col mobile, 3-col desktop */}
         {l.gallery.length > 0 && (
-          <section id="lt-gallery" className="space-y-4">
-            <h2 className={`text-xl font-bold ${isCustomCover ? 'text-white' : ''}`}>
-              Photo Gallery
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {l.gallery.filter((g) => g.url).map((g) => (
-                <img
-                  key={g.id}
-                  src={g.url}
-                  alt={g.caption || 'Community photo'}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-44 sm:h-52 object-cover rounded-2xl bg-slate-200 shadow-xs"
-                />
-              ))}
+          <section id="lt-gallery" className="w-full py-10 sm:py-14">
+            <div className={INNER_CONTAINER}>
+              <h2 className={sectionHeadingClass}>Photo Gallery</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+                {l.gallery.filter((g) => g.url).map((g) => (
+                  <img
+                    key={g.id}
+                    src={g.url}
+                    alt={g.caption || 'Community photo'}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-56 object-cover rounded-2xl bg-slate-200 shadow-xs"
+                  />
+                ))}
+              </div>
             </div>
           </section>
         )}
@@ -1215,27 +1158,30 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     );
   };
 
-  const isCustomCover =
-    data.theme.bgPreset === 'custom_image' && Boolean(data.theme.customCoverImage);
-  const overlayOpacity = Math.max(0, Math.min(90, data.theme.overlayOpacity ?? 55)) / 100;
-  const bgBlurPx = Math.max(0, Math.min(16, data.theme.bgBlur ?? 0));
-  const overlayColor =
-    data.theme.overlayTone === 'light'
-      ? `rgba(255,255,255,${overlayOpacity})`
-      : `rgba(15,23,42,${overlayOpacity})`;
+  const pageBackgroundStyle = dsEffectiveBg.hasGradient && ds?.backgroundGradient
+    ? ds.backgroundGradient
+    : ds?.appliedByAi && ds.backgroundColor
+    ? ds.backgroundColor
+    : bgMeta.pageStyle;
 
   return (
     <div
-      className={`min-h-screen relative ${bgMeta.isDark && !isCustomCover ? 'text-slate-50' : 'text-[#0F172A]'}`}
-      style={!isCustomCover ? { background: bgMeta.pageStyle } : undefined}
+      className={`w-full min-h-screen relative flex flex-col ${
+        isDarkPage ? 'text-slate-50' : 'text-[#0F172A]'
+      }`}
+      style={{
+        ...(!isCustomCover ? { background: pageBackgroundStyle } : undefined),
+        ...(ds?.fontFamily
+          ? { fontFamily: getDesignFontCss(ds.fontFamily) }
+          : undefined),
+      }}
     >
-      {/* Custom Background Wallpaper with adjustable overlay & blur */}
-      {isCustomCover && (
+      {isCustomCover && customCoverUrl && (
         <div className="fixed inset-0 -z-10 overflow-hidden">
           <div
             className="absolute inset-[-20px] bg-cover bg-center"
             style={{
-              backgroundImage: `url(${data.theme.customCoverImage})`,
+              backgroundImage: `url(${customCoverUrl})`,
               filter: bgBlurPx > 0 ? `blur(${bgBlurPx}px)` : undefined,
             }}
           />
@@ -1243,41 +1189,27 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
         </div>
       )}
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
+      <main className="w-full flex-1">
         {templateId === 'wedding' && renderWedding()}
         {templateId === 'real_estate' && renderRealEstate()}
         {templateId === 'printing_agency' && renderPrintingAgency()}
         {templateId === 'coaching' && renderCoaching()}
         {templateId === 'restaurant' && renderRestaurant()}
         {templateId === 'leader_trust' && renderLeaderTrust()}
-
-        <footer className="text-center pt-6 pb-16">
-          <a
-            href="https://pagebee.in"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`text-xs font-medium hover:underline ${
-              bgMeta.isDark || (isCustomCover && data.theme.overlayTone !== 'light')
-                ? 'text-slate-300'
-                : 'text-slate-500'
-            }`}
-          >
-            pagebee.in/{business.slug}
-          </a>
-        </footer>
       </main>
 
-      {/* STRICT Owner-Only Floating "Edit Page" Pill (bottom-left) */}
-      {authReady && isStrictVerifiedOwner && (
-        <button
-          type="button"
-          onClick={handleEditPage}
-          className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold shadow-xl border border-white/15 cursor-pointer transition-colors"
+      <footer className={`w-full py-8 text-center border-t ${bgMeta.borderClass}`}>
+        <a
+          href="https://pagebee.in"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`text-xs font-medium hover:underline ${
+            isDarkPage ? 'text-slate-300' : 'text-slate-500'
+          }`}
         >
-          <Pencil className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Edit Page</span>
-        </button>
-      )}
+          pagebee.in/{business.slug}
+        </a>
+      </footer>
 
       {/* Interactive Modal (Free RSVP, Site Visit, Quote, PDF Gate, Grievance, Volunteer ID, QR) */}
       {modal && (
@@ -1321,7 +1253,9 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
                     className="w-56 h-56 object-contain border border-slate-200 rounded-2xl p-3 bg-white"
                   />
                 )}
-                <p className="text-xs font-mono text-slate-600">{liveUrl.replace(/^https?:\/\//, '')}</p>
+                <p className="text-xs font-mono text-slate-600">
+                  {liveUrl.replace(/^https?:\/\//, '')}
+                </p>
                 <button
                   type="button"
                   onClick={() => handleDownloadQrPng(pageQrUrl, `${business.slug}-qr.png`)}
@@ -1532,3 +1466,5 @@ export const SpecializedPublicPageView: React.FC<SpecializedPublicPageViewProps>
     </div>
   );
 };
+
+export const SpecializedPublicPageView = memo(SpecializedPublicPageViewInner);

@@ -1,6 +1,11 @@
 import React from 'react';
 import { UpiBrandIcon } from '../../common/UpiBrandIcons';
 import { Sparkles, CheckCircle2, ArrowRight, Zap, MessageCircle, Send, Youtube, Instagram, Calendar, FileSpreadsheet, BarChart3, TrendingUp, Store, ShoppingBag, BookOpen, Coffee, Scissors } from 'lucide-react';
+import standeeCounterImg from '../../../assets/images/standee_shop_counter_1797215346407.jpg';
+import vendorCraftsImg from '../../../assets/images/vendor_jewellery_luxury_1797329475005.jpg';
+import vendorGroceryImg from '../../../assets/images/vendor_fresh_grocery_1797173547457.jpg';
+import vendorBoutiqueImg from '../../../assets/images/vendor_ethnic_boutique_1797173546978.jpg';
+import vendorTechImg from '../../../assets/images/vendor_electronics_retail_1797329479646.jpg';
 
 interface Props {
   onOpenAuth: (mode: 'login' | 'signup') => void;
@@ -40,7 +45,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
       title: "Stunning Digital Storefronts & Catalogs",
       subtitle: "DIGITAL SHOWCASE",
       description: "Display your products and services with gorgeous photo galleries, categories, pricing, and variant options that customers love to browse and order from.",
-      image: "/storelly2.jpg.jpeg",
+      image: standeeCounterImg,
       badge: "Catalog Engine",
       bullets: ["Unlimited products", "Category filters", "Instant checkout link"]
     },
@@ -48,7 +53,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
       title: "Artisan Crafts & Handmade Collections",
       subtitle: "SHOWCASE CREATIONS",
       description: "Perfect for artisans, handmade decor makers, and craft creators. Give your unique handmade products a professional digital showroom that attracts buyers nationwide.",
-      image: "/storelly.jpg.jpeg",
+      image: vendorCraftsImg,
       badge: "Artisan Hub",
       bullets: ["High-res photo galleries", "Custom variant pricing", "Direct customer chat"]
     },
@@ -56,7 +61,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
       title: "Organic Foods, Spices & Grocery Stores",
       subtitle: "FOOD & ESSENTIALS",
       description: "Manage grocery items, organic snacks, pickles, and food products with ease. Set weights, package sizes, and delivery slots effortlessly.",
-      image: "/storelly4.jpg.jpeg",
+      image: vendorGroceryImg,
       badge: "Grocery & Food",
       bullets: ["Weight & size variants", "Delivery scheduling", "Bulk order support"]
     },
@@ -64,7 +69,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
       title: "Fashion Boutiques & Apparel Stores",
       subtitle: "TRENDS & APPAREL",
       description: "Showcase fashion collections, sizes, and colors with stylish photo displays that make online shopping delightful for your fashion clientele.",
-      image: "/storelly5.jpg.jpeg",
+      image: vendorBoutiqueImg,
       badge: "Fashion & Style",
       bullets: ["Size & color matrices", "Lookbooks", "WhatsApp catalog sync"]
     },
@@ -72,7 +77,7 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
       title: "Electronics & Gadget Store Management",
       subtitle: "TECH & GADGETS",
       description: "Handle serial numbers, warranty details, technical specs, and fast inquiries for electronics, mobile accessories, and tech gear.",
-      image: "/storelly7.jpg.jpeg",
+      image: vendorTechImg,
       badge: "Electronics & Tech",
       bullets: ["Specification sheets", "Warranty tracking", "Fast inquiry buttons"]
     }
@@ -330,9 +335,6 @@ export const ZigzagGallerySection: React.FC<Props> = ({ onOpenAuth }) => {
                         decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-auto max-h-[420px] object-contain rounded-2xl shadow-md transition-transform duration-500 group-hover:scale-[1.02]"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = '/storelly.jpg.jpeg';
-                        }}
                       />
                       <div className="absolute top-6 left-6 bg-slate-900/90 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 shadow-lg">
                         <Zap className="w-3.5 h-3.5 text-emerald-400" /> {item.badge}

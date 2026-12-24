@@ -5008,6 +5008,299 @@ app.post("/api/ai/chat", aiLimiter, verifyAuth, async (req, res) => {
   }
 });
 
+// Shared Gemini client for AI Design Studio (Interactions API, free-tier gemini-helium)
+function getDesignStudioGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+  });
+}
+
+const VALID_DESIGN_FONTS = new Set(["inter", "poppins", "plus_jakarta", "outfit", "playfair"]);
+const VALID_DESIGN_BUTTONS = new Set(["rounded", "pill", "sharp"]);
+const VALID_DESIGN_RADII = new Set(["none", "md", "lg", "xl", "2xl"]);
+const VALID_DESIGN_SHADOWS = new Set(["none", "soft", "medium", "elevated"]);
+const VALID_DESIGN_SPACINGS = new Set(["compact", "comfortable", "spacious"]);
+const VALID_DESIGN_LAYOUTS = new Set(["grid", "list", "carousel"]);
+const VALID_BANNER_PATTERNS = new Set(["none", "dots", "grid", "rings", "diagonal", "waves"]);
+
+function safeHex(val: unknown, fallback: string): string {
+  if (typeof val === "string" && /^#[0-9a-fA-F]{6}$/.test(val.trim())) {
+    return val.trim().toUpperCase();
+  }
+  return fallback;
+}
+
+function safeEnum<T extends string>(val: unknown, allowed: Set<string>, fallback: T): T {
+  if (typeof val === "string" && allowed.has(val.trim())) {
+    return val.trim() as T;
+  }
+  return fallback;
+}
+
+function extractGeminiJson(raw: string | undefined): any {
+  const text = (raw || "").trim();
+  if (!text) throw new Error("Empty response from AI design generator.");
+  const cleaned = text
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+// 15b. AI Theme Generator (Strict verifyAuth + page ownership check)
+app.post("/api/ai/design-themes", aiLimiter, verifyAuth, async (req: any, res: express.Response) => {
+  try {
+    const { businessId, category, stylePrompt } = req.body || {};
+    if (!businessId || typeof businessId !== "string" || businessId.length > 120) {
+      return res.status(400).json({ error: "Missing or invalid businessId." });
+    }
+    const cleanPrompt = typeof stylePrompt === "string" ? stylePrompt.trim().slice(0, 600) : "";
+    const cleanCategory = typeof category === "string" ? category.trim().slice(0, 60) : "retail";
+
+    const bizData = await readPublicDoc(["businesses"], businessId);
+    if (!bizData) {
+      return res.status(404).json({ error: "Business page not found." });
+    }
+    if (!(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
+      return res.status(403).json({ error: "Forbidden: You do not have permission to customize this page." });
+    }
+
+    const ai = getDesignStudioGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: "AI theme generation is unavailable right now because the Gemini API key is not configured.",
+      });
+    }
+
+    const businessName = String(bizData.name || "Local Business").slice(0, 100);
+    const bizTagline = String(bizData.tagline || bizData.description || "").slice(0, 200);
+
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      store: false,
+      system_instruction:
+        "You are a senior SaaS & Indian retail brand designer creating high-contrast, accessible, mobile-friendly digital storefront themes. " +
+        "Always output valid 6-digit hex colors (#RRGGBB) with strong readability contrast (textColor vs surfaceColor and backgroundColor). " +
+        "Prefer refined, modern palettes suited for the exact business category (boutique, restaurant, photography, wedding, real_estate, education, digital_products, freelancer, printing_agency, leader_trust, or retail).",
+      input:
+        `Design 3 distinct, cohesive storefront themes for this PageBee page:\n` +
+        `- Business Name: ${businessName}\n` +
+        `- Category: ${cleanCategory}\n` +
+        `- Existing Tagline: ${bizTagline || "None"}\n` +
+        `- Requested Style: ${cleanPrompt || "Clean, modern, trustworthy, conversion-focused for Indian customers"}\n\n` +
+        `Make the 3 themes visually distinct (for example: one signature refined light theme, one warm/rich editorial theme, and one crisp contemporary accent theme).`,
+      generation_config: { thinking_level: "low" },
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            themes: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  rationale: { type: "string" },
+                  primaryColor: { type: "string" },
+                  secondaryColor: { type: "string" },
+                  backgroundColor: { type: "string" },
+                  backgroundGradient: { type: "string" },
+                  surfaceColor: { type: "string" },
+                  textColor: { type: "string" },
+                  mutedTextColor: { type: "string" },
+                  fontFamily: { type: "string", enum: ["inter", "poppins", "plus_jakarta", "outfit", "playfair"] },
+                  buttonStyle: { type: "string", enum: ["rounded", "pill", "sharp"] },
+                  cardRadius: { type: "string", enum: ["none", "md", "lg", "xl", "2xl"] },
+                  cardShadow: { type: "string", enum: ["none", "soft", "medium", "elevated"] },
+                  spacing: { type: "string", enum: ["compact", "comfortable", "spacious"] },
+                  layoutStyle: { type: "string", enum: ["grid", "list", "carousel"] },
+                },
+                required: [
+                  "name",
+                  "rationale",
+                  "primaryColor",
+                  "secondaryColor",
+                  "backgroundColor",
+                  "surfaceColor",
+                  "textColor",
+                  "mutedTextColor",
+                  "fontFamily",
+                  "buttonStyle",
+                  "cardRadius",
+                  "cardShadow",
+                  "spacing",
+                  "layoutStyle",
+                ],
+              },
+            },
+          },
+          required: ["themes"],
+        },
+      },
+    });
+
+    const parsed = extractGeminiJson(interaction.output_text);
+    const rawThemes = Array.isArray(parsed?.themes) ? parsed.themes.slice(0, 3) : [];
+    if (rawThemes.length === 0) {
+      return res.status(502).json({ error: "AI did not return usable themes. Please try again." });
+    }
+
+    const themes = rawThemes.map((t: any, idx: number) => ({
+      id: `ai_theme_${Date.now()}_${idx}`,
+      name: String(t?.name || `Theme Option ${idx + 1}`).slice(0, 50),
+      rationale: String(t?.rationale || "Tailored color & typography pairing.").slice(0, 160),
+      primaryColor: safeHex(t?.primaryColor, "#14532D"),
+      secondaryColor: safeHex(t?.secondaryColor, "#0F172A"),
+      backgroundColor: safeHex(t?.backgroundColor, "#F8FAFC"),
+      backgroundGradient:
+        typeof t?.backgroundGradient === "string" &&
+        t.backgroundGradient.trim().startsWith("linear-gradient(") &&
+        !/[;{}<>\\]|url\s*\(|expression\s*\(|javascript:/i.test(t.backgroundGradient) &&
+        t.backgroundGradient.length <= 240
+          ? t.backgroundGradient.trim()
+          : "",
+      surfaceColor: safeHex(t?.surfaceColor, "#FFFFFF"),
+      textColor: safeHex(t?.textColor, "#0F172A"),
+      mutedTextColor: safeHex(t?.mutedTextColor, "#475569"),
+      fontFamily: safeEnum(t?.fontFamily, VALID_DESIGN_FONTS, "plus_jakarta"),
+      buttonStyle: safeEnum(t?.buttonStyle, VALID_DESIGN_BUTTONS, "rounded"),
+      cardRadius: safeEnum(t?.cardRadius, VALID_DESIGN_RADII, "2xl"),
+      cardShadow: safeEnum(t?.cardShadow, VALID_DESIGN_SHADOWS, "soft"),
+      spacing: safeEnum(t?.spacing, VALID_DESIGN_SPACINGS, "comfortable"),
+      layoutStyle: safeEnum(t?.layoutStyle, VALID_DESIGN_LAYOUTS, "grid"),
+    }));
+
+    return res.json({ success: true, themes });
+  } catch (err: any) {
+    console.error("[AI Design Studio] Theme generation error:", err?.message || err);
+    return res.status(500).json({
+      error: "Could not generate AI themes right now. Please try again in a moment.",
+    });
+  }
+});
+
+// 15c. AI Layered Banner & Background Composition Generator (No paid image model required)
+app.post("/api/ai/design-banner", aiLimiter, verifyAuth, async (req: any, res: express.Response) => {
+  try {
+    const { businessId, category, stylePrompt, primaryColor, purpose = "banner" } = req.body || {};
+    if (!businessId || typeof businessId !== "string" || businessId.length > 120) {
+      return res.status(400).json({ error: "Missing or invalid businessId." });
+    }
+    const cleanPrompt = typeof stylePrompt === "string" ? stylePrompt.trim().slice(0, 600) : "";
+    const cleanCategory = typeof category === "string" ? category.trim().slice(0, 60) : "retail";
+    const seedPrimary = safeHex(primaryColor, "#14532D");
+    const targetPurpose = purpose === "background" ? "full-page backdrop" : "hero banner";
+
+    const bizData = await readPublicDoc(["businesses"], businessId);
+    if (!bizData) {
+      return res.status(404).json({ error: "Business page not found." });
+    }
+    if (!(await isVerifiedBusinessOwnerOrAdmin(bizData, req.user))) {
+      return res.status(403).json({ error: "Forbidden: You do not have permission to customize this page." });
+    }
+
+    const ai = getDesignStudioGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: "AI banner generation is unavailable right now because the Gemini API key is not configured.",
+      });
+    }
+
+    const businessName = String(bizData.name || "Local Business").slice(0, 100);
+
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      store: false,
+      system_instruction:
+        "You are a visual art director designing layered CSS/Canvas hero banners and subtle storefront backgrounds. " +
+        "Return strictly 6-digit hex colors (#RRGGBB) with cohesive gradients, two soft glow orb colors, and a subtle geometric pattern. " +
+        "For hero banners, ensure rich depth with clear white/light text contrast. For full-page backdrops, prefer soft atmospheric gradients.",
+      input:
+        `Generate 3 distinct ${targetPurpose} visual compositions for:\n` +
+        `- Business: ${businessName}\n` +
+        `- Category: ${cleanCategory}\n` +
+        `- Brand Primary Color Hint: ${seedPrimary}\n` +
+        `- Style Direction: ${cleanPrompt || "Clean, upscale, balanced contrast for Indian customers"}`,
+      generation_config: { thinking_level: "low" },
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            compositions: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  mood: { type: "string" },
+                  gradientFrom: { type: "string" },
+                  gradientVia: { type: "string" },
+                  gradientTo: { type: "string" },
+                  angle: { type: "number" },
+                  orb1Color: { type: "string" },
+                  orb2Color: { type: "string" },
+                  pattern: { type: "string", enum: ["none", "dots", "grid", "rings", "diagonal", "waves"] },
+                  textColor: { type: "string" },
+                  accentColor: { type: "string" },
+                },
+                required: [
+                  "name",
+                  "mood",
+                  "gradientFrom",
+                  "gradientTo",
+                  "angle",
+                  "orb1Color",
+                  "orb2Color",
+                  "pattern",
+                  "textColor",
+                  "accentColor",
+                ],
+              },
+            },
+          },
+          required: ["compositions"],
+        },
+      },
+    });
+
+    const parsed = extractGeminiJson(interaction.output_text);
+    const rawItems = Array.isArray(parsed?.compositions) ? parsed.compositions.slice(0, 3) : [];
+    if (rawItems.length === 0) {
+      return res.status(502).json({ error: "AI did not return banner options. Please try again." });
+    }
+
+    const compositions = rawItems.map((c: any, idx: number) => ({
+      id: `ai_banner_${Date.now()}_${idx}`,
+      name: String(c?.name || `Banner Concept ${idx + 1}`).slice(0, 50),
+      mood: String(c?.mood || "Balanced layered gradient").slice(0, 100),
+      gradientFrom: safeHex(c?.gradientFrom, seedPrimary),
+      gradientVia: c?.gradientVia ? safeHex(c?.gradientVia, seedPrimary) : undefined,
+      gradientTo: safeHex(c?.gradientTo, "#0F172A"),
+      angle: Number.isFinite(Number(c?.angle)) ? Math.max(0, Math.min(360, Number(c.angle))) : 135,
+      orb1Color: safeHex(c?.orb1Color, "#FFFFFF"),
+      orb2Color: safeHex(c?.orb2Color, seedPrimary),
+      pattern: safeEnum(c?.pattern, VALID_BANNER_PATTERNS, "rings"),
+      textColor: safeHex(c?.textColor, "#FFFFFF"),
+      accentColor: safeHex(c?.accentColor, "#BBF7D0"),
+    }));
+
+    return res.json({ success: true, compositions });
+  } catch (err: any) {
+    console.error("[AI Design Studio] Banner composition error:", err?.message || err);
+    return res.status(500).json({
+      error: "Could not generate banner concepts right now. Please try again in a moment.",
+    });
+  }
+});
+
 // 11. Authoritative Backend Notification Trigger (Protected with Rate Limiting, Event Sanitization & Entity Verification)
 const notifLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 30, message: "Notification rate limit exceeded." });
 
@@ -5415,8 +5708,20 @@ app.post("/api/public/business-cache", verifyAuth, async (req: any, res) => {
       : req.body?.business
       ? [req.body.business]
       : [];
+    const isAdmin = await isDecodedAdminUser(req.user);
     for (const biz of businesses.slice(0, 25)) {
-      if (biz && (!biz.ownerId || (await isVerifiedBusinessOwnerOrAdmin(biz, req.user)))) {
+      if (!biz || typeof biz.id !== "string" || !biz.id.trim()) continue;
+      if (isAdmin) {
+        cacheBusinessOnServer(biz);
+        continue;
+      }
+      // Verify against authoritative Firestore record if it exists; otherwise require matching ownerId
+      const existing = await readPublicDoc(["businesses"], biz.id);
+      if (existing) {
+        if (await isVerifiedBusinessOwnerOrAdmin(existing, req.user)) {
+          cacheBusinessOnServer(existing);
+        }
+      } else if (biz.ownerId && (await isVerifiedBusinessOwnerOrAdmin(biz, req.user))) {
         cacheBusinessOnServer(biz);
       }
     }

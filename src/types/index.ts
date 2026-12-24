@@ -265,6 +265,7 @@ export interface BusinessProfile {
   storefrontActive?: boolean;
   specializedTemplate?: import('./specializedTemplates').SpecializedTemplateId;
   specializedData?: import('./specializedTemplates').SpecializedTemplateData;
+  designStudio?: import('./designStudio').DesignStudioConfig;
   createdAt: number;
   updatedAt: number;
 }

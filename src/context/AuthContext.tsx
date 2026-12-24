@@ -130,7 +130,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const isAuthorizedForUser = (business: BusinessProfile): boolean => {
+    if (!currentUser || !business?.id) return false;
+    if (userBusinesses.some((b) => b.id === business.id)) return true;
+    const lowerEmail = currentUser.email ? currentUser.email.trim().toLowerCase() : '';
+    if (business.ownerId === currentUser.uid) return true;
+    if (
+      lowerEmail &&
+      currentUser.emailVerified &&
+      (business.ownerEmail?.toLowerCase() === lowerEmail ||
+        business.email?.toLowerCase() === lowerEmail ||
+        business.ownerId?.toLowerCase() === lowerEmail)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const selectBusiness = (business: BusinessProfile) => {
+    if (!isAuthorizedForUser(business)) {
+      console.warn('[AuthContext] Blocked switching to unauthorized business:', business?.id);
+      return;
+    }
     setCurrentBusiness(business);
     localStorage.setItem('storelly_active_biz', business.id);
   };
@@ -177,6 +198,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setBusinessLoading(false);
         setBusinessError(null);
         localStorage.removeItem('storelly_active_biz');
+        localStorage.removeItem('storelly_cached_businesses');
+        localStorage.removeItem('storelly_admin_all_biz');
       }
     });
 
@@ -210,6 +233,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setBusinessLoading(false);
     setBusinessError(null);
     localStorage.removeItem('storelly_active_biz');
+    localStorage.removeItem('storelly_cached_businesses');
+    localStorage.removeItem('storelly_admin_all_biz');
   };
 
   const resetPassword = async (email: string) => {

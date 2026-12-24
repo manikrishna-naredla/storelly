@@ -4,6 +4,18 @@ import { SmartImage } from '../common/SmartImage';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { getBusinessLogo } from '../../utils/branding';
 import { getStorefrontFallbackBannerStyle } from '../../utils/storefrontPresets';
+import {
+  getBannerCompositionStyle,
+  getBannerPatternOverlayStyle,
+  getDesignButtonRadiusClass,
+  getDesignCardRadiusClass,
+  getDesignCardShadowClass,
+  getDesignCarouselItemClass,
+  getDesignCatalogGridClass,
+  getDesignFontCss,
+  getDesignSpacingClass,
+  resolveEffectiveBackgroundState,
+} from '../../utils/designStudio';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
 import { CurrencySwitcherPill } from '../common/CurrencySwitcherPill';
@@ -291,6 +303,45 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
   const bizMeta = BUSINESS_TYPES[business.type] || BUSINESS_TYPES.retail;
   const primaryThemeColor = resolveThemePrimaryColor(business);
+  const designStudio = business.designStudio;
+  const effectiveBg = resolveEffectiveBackgroundState(designStudio);
+  const hasCustomBgImage = effectiveBg.hasImage && Boolean(designStudio?.backgroundImage);
+  const bgOverlayOpacity = Math.max(0, Math.min(85, designStudio?.backgroundOverlayOpacity ?? 35)) / 100;
+  const designRootStyle: React.CSSProperties = designStudio
+    ? {
+        fontFamily: getDesignFontCss(designStudio.fontFamily),
+        backgroundColor: effectiveBg.hasImage ? '#0F172A' : designStudio.backgroundColor || undefined,
+        backgroundImage: effectiveBg.hasGradient ? designStudio.backgroundGradient : undefined,
+      }
+    : {};
+  const catalogLayoutClass = designStudio?.layoutStyle
+    ? getDesignCatalogGridClass(designStudio.layoutStyle)
+    : 'grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6';
+  const isListLayout = designStudio?.layoutStyle === 'list';
+  const mainSpacingClass = designStudio?.spacing
+    ? getDesignSpacingClass(designStudio.spacing)
+    : 'space-y-8';
+  const catalogCardRadiusClass = designStudio?.cardRadius
+    ? getDesignCardRadiusClass(designStudio.cardRadius)
+    : 'rounded-[2rem]';
+  const catalogCardShadowClass = designStudio?.cardShadow
+    ? getDesignCardShadowClass(designStudio.cardShadow)
+    : '';
+  const catalogCarouselItemClass = designStudio?.layoutStyle
+    ? getDesignCarouselItemClass(designStudio.layoutStyle)
+    : '';
+  const designBtnRadiusClass = designStudio?.buttonStyle
+    ? getDesignButtonRadiusClass(designStudio.buttonStyle)
+    : 'rounded-[var(--r12)]';
+  const catalogCardSurfaceStyle: React.CSSProperties | undefined = designStudio?.surfaceColor
+    ? { backgroundColor: designStudio.surfaceColor }
+    : undefined;
+  const catalogHeadingStyle: React.CSSProperties | undefined = designStudio?.textColor
+    ? { color: designStudio.textColor }
+    : undefined;
+  const catalogMutedStyle: React.CSSProperties | undefined = designStudio?.mutedTextColor
+    ? { color: designStudio.mutedTextColor }
+    : undefined;
 
   // Module enablement flags
   const isCreator = isCreatorProfile(business);
@@ -738,43 +789,23 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900 pb-28 font-sans selection:bg-emerald-100 selection:text-emerald-900">
-      {/* Top Admin Control Bar (if viewing from app preview / management) */}
-      {onBackToDashboard && (
-        <aside
-          aria-label="Customer preview toolbar"
-          className="sticky top-0 z-40 text-white px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-md border-b border-slate-800"
-          style={{ backgroundColor: primaryThemeColor }}
-        >
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-white/90 shrink-0" />
-            <span className="font-semibold text-white truncate">Customer Storefront Preview</span>
-            <span className="hidden sm:inline text-white/70">({bizMeta.label})</span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {onOpenDigitalCard && (
-              <button
-                type="button"
-                onClick={onOpenDigitalCard}
-                className="px-2.5 py-1.5 min-h-[36px] sm:min-h-[44px] rounded-lg bg-black/30 hover:bg-black/40 text-white font-bold transition flex items-center gap-1 cursor-pointer border border-white/20"
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Visiting Card & QR</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onBackToDashboard}
-              className="px-3 py-1.5 min-h-[36px] sm:min-h-[44px] rounded-lg bg-black/20 hover:bg-black/30 font-bold text-white transition flex items-center gap-1 cursor-pointer border border-white/20"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Dashboard</span>
-            </button>
-          </div>
-        </aside>
+    <div
+      className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900 pb-28 font-sans selection:bg-emerald-100 selection:text-emerald-900 relative"
+      style={designRootStyle}
+    >
+      {hasCustomBgImage && (
+        <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden">
+          <img
+            src={designStudio!.backgroundImage}
+            alt=""
+            className="w-full h-full object-cover"
+          />
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: `rgba(15,23,42,${bgOverlayOpacity})` }}
+          />
+        </div>
       )}
-
       {/* Main Store Banner & Profile Header */}
       <header className="relative bg-white border-b border-slate-200/80 shadow-xs overflow-hidden">
         {/* 1. Banner Cover */}
@@ -794,14 +825,29 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           ) : (
             <div
               className="w-full h-full flex items-center justify-center relative overflow-hidden"
-              style={getStorefrontFallbackBannerStyle(business, primaryThemeColor)}
+              style={
+                designStudio?.heroBannerComposition
+                  ? getBannerCompositionStyle(designStudio.heroBannerComposition)
+                  : getStorefrontFallbackBannerStyle(business, primaryThemeColor)
+              }
             >
+              {designStudio?.heroBannerComposition && (
+                <div
+                  className="absolute inset-0"
+                  style={getBannerPatternOverlayStyle(designStudio.heroBannerComposition.pattern)}
+                />
+              )}
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.18),transparent_55%)]" />
-              <div className="relative z-10 flex flex-col items-center gap-2 text-white/75 px-4 text-center">
+              <div className="relative z-10 flex flex-col items-center gap-2 text-white/85 px-4 text-center">
                 <Store className="w-9 h-9" />
                 <span className="text-[11px] font-bold uppercase tracking-[0.22em] truncate max-w-full">
                   {business.name}
                 </span>
+                {designStudio?.heroBannerComposition?.mood && (
+                  <span className="text-xs font-medium text-white/85 max-w-md line-clamp-1">
+                    {designStudio.heroBannerComposition.mood}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -922,7 +968,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   href={`https://wa.me/${getWhatsAppCleanNumber(business.whatsapp || business.phone || '')}?text=${encodeURIComponent(`Hi ${business.name}, I'm interested in your offerings.`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 md:flex-none min-h-[44px] px-5 py-2.5 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 active:scale-95"
+                  className={`flex-1 md:flex-none min-h-[44px] px-5 py-2.5 text-white font-bold text-xs sm:text-sm ${designStudio?.buttonStyle ? designBtnRadiusClass : 'rounded-xl'} shadow-md transition flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 active:scale-95`}
                   style={{ backgroundColor: primaryThemeColor }}
                 >
                   <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -932,7 +978,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               {business.phone && (
                 <a
                   href={`tel:${business.phone}`}
-                  className="min-h-[44px] px-4 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-slate-900/10 transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                  className={`min-h-[44px] px-4 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-bold text-xs sm:text-sm ${designStudio?.buttonStyle ? designBtnRadiusClass : 'rounded-xl'} shadow-md shadow-slate-900/10 transition flex items-center justify-center gap-2 cursor-pointer shrink-0`}
                   title="Call Store"
                 >
                   <Phone className="w-4 h-4" />
@@ -945,7 +991,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-8">
+      <main className={`max-w-6xl mx-auto px-4 sm:px-6 pt-6 ${mainSpacingClass}`}>
         {(() => {
           const singleFocusInfo =
             business.pageMode === 'single_focus' ? detectSingleFocusModule(business) : null;
@@ -1023,11 +1069,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             return (
               <div
                 key={item.id}
-                className="group rounded-[2rem] bg-white border border-slate-200/60 hover:border-emerald-500/30 hover:shadow-2xl hover:shadow-emerald-900/5 transition-all duration-500 flex flex-col justify-between overflow-hidden relative"
+                style={catalogCardSurfaceStyle}
+                className={`group ${catalogCardRadiusClass} ${catalogCardShadowClass} ${catalogCarouselItemClass} bg-white border border-slate-200/60 hover:border-emerald-500/30 hover:shadow-2xl hover:shadow-emerald-900/5 transition-all duration-500 flex ${
+                  isListLayout ? 'flex-row items-stretch' : 'flex-col justify-between'
+                } overflow-hidden relative`}
               >
                 <div
                   onClick={() => setSelectedItemForDetail(item)}
-                  className="relative aspect-square sm:aspect-square bg-slate-50 overflow-hidden cursor-pointer"
+                  className={`relative bg-slate-50 overflow-hidden cursor-pointer ${
+                    isListLayout ? 'w-28 sm:w-44 shrink-0 aspect-square sm:aspect-auto' : 'aspect-square sm:aspect-square'
+                  }`}
                 >
                   {item.images?.[0] ? (
                     <SafeImage
@@ -1109,7 +1160,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     className="cursor-pointer space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <h4 className="text-sm sm:text-base font-black text-slate-900 group-hover:text-emerald-700 transition-colors line-clamp-2 leading-tight font-heading">
+                      <h4
+                        style={catalogHeadingStyle}
+                        className="text-sm sm:text-base font-black text-slate-900 group-hover:text-emerald-700 transition-colors line-clamp-2 leading-tight font-heading"
+                      >
                         {item.name}
                       </h4>
                     </div>
@@ -1136,7 +1190,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     </div>
 
                     {item.shortDescription && (
-                      <p className="text-xs text-slate-500 font-medium line-clamp-2 leading-relaxed">
+                      <p
+                        style={catalogMutedStyle}
+                        className="text-xs text-slate-500 font-medium line-clamp-2 leading-relaxed"
+                      >
                         {item.shortDescription}
                       </p>
                     )}
@@ -1197,7 +1254,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
                   <div className="pt-3 border-t border-slate-50 flex items-center justify-between gap-3">
                     <div className="space-y-0.5 min-w-0">
-                      <div className="text-base sm:text-xl font-black text-slate-900 font-heading leading-none">
+                      <div
+                        style={catalogHeadingStyle}
+                        className="text-base sm:text-xl font-black text-slate-900 font-heading leading-none"
+                      >
                         {displayPriceValue(displayPrice)}
                         {item.unit && pricingMode !== 'weights' && (
                           <span className="text-[10px] font-bold text-slate-400 ml-1">
@@ -1219,7 +1279,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           e.stopPropagation();
                           handleDigitalPurchase(item);
                         }}
-                        className="min-h-[44px] px-4 py-2.5 text-white text-xs font-bold rounded-[var(--r12)] shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90 shrink-0"
+                        className={`min-h-[44px] px-4 py-2.5 text-white text-xs font-bold ${designBtnRadiusClass} shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90 shrink-0`}
                         style={{ backgroundColor: primaryThemeColor }}
                       >
                         <Download className="w-4 h-4" />
@@ -1232,7 +1292,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           e.stopPropagation();
                           setSelectedItemForBooking(item);
                         }}
-                        className="min-h-[44px] px-4 py-2.5 text-white text-xs font-bold rounded-[var(--r12)] shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90 shrink-0"
+                        className={`min-h-[44px] px-4 py-2.5 text-white text-xs font-bold ${designBtnRadiusClass} shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 hover:opacity-90 shrink-0`}
                         style={{ backgroundColor: primaryThemeColor }}
                       >
                         <CalendarCheck className="w-4 h-4" />
@@ -1248,7 +1308,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                               e.stopPropagation();
                               triggerDirectBuyWhatsApp();
                             }}
-                            className={`min-h-[44px] px-3.5 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                            className={`min-h-[44px] px-3.5 py-2.5 ${designBtnRadiusClass} font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 ${
                               item.inStock === false
                                 ? 'bg-[var(--g100)] text-[var(--t3)] cursor-not-allowed shadow-none'
                                 : 'text-white hover:opacity-90'
@@ -1266,7 +1326,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                               e.stopPropagation();
                               triggerWalkinHoldModal();
                             }}
-                            className={`min-h-[44px] px-3.5 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                            className={`min-h-[44px] px-3.5 py-2.5 ${designBtnRadiusClass} font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 ${
                               item.inStock === false
                                 ? 'bg-[var(--g100)] text-[var(--t3)] cursor-not-allowed shadow-none'
                                 : 'text-white hover:opacity-90'
@@ -1277,7 +1337,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                             <span>Hold / Ask</span>
                           </button>
                         ) : activeQty > 0 ? (
-                          <div className="flex items-center bg-[var(--g100)] rounded-[var(--r12)] p-1 gap-1.5 border border-[var(--border)]">
+                          <div className={`flex items-center bg-[var(--g100)] ${designBtnRadiusClass} p-1 gap-1.5 border border-[var(--border)]`}>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1314,7 +1374,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                               if (!ensureSizeChosenIfRequired()) return;
                               addItem(item, 1, chosenVariant);
                             }}
-                            className={`min-h-[44px] px-4 py-2.5 rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 ${
+                            className={`min-h-[44px] px-4 py-2.5 ${designBtnRadiusClass} font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-2 ${
                               item.inStock === false
                                 ? 'bg-[var(--g100)] text-[var(--t3)] cursor-not-allowed shadow-none'
                                 : 'text-white hover:opacity-90'
@@ -1334,7 +1394,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           const msg = encodeURIComponent(`Hi ${business.name}, I'm interested in "${item.name}" (${business.currencySymbol}${displayPrice}). Please share more details.`);
                           window.open(`https://wa.me/${waCleanPhone}?text=${msg}`, '_blank', 'noopener,noreferrer');
                         }}
-                        className="min-h-[44px] px-4 py-2.5 text-white rounded-[var(--r12)] font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 hover:opacity-90 shrink-0"
+                        className={`min-h-[44px] px-4 py-2.5 text-white ${designBtnRadiusClass} font-bold text-xs shadow-[var(--shadow-xs)] transition active:scale-95 cursor-pointer flex items-center gap-1.5 hover:opacity-90 shrink-0`}
                         style={{ backgroundColor: primaryThemeColor }}
                         title="Inquire on WhatsApp"
                       >
@@ -1698,7 +1758,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         </div>
                       )
                     ) : standardCatalogItems.length > 0 ? (
-                      <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+                      <div className={catalogLayoutClass}>
                         {standardCatalogItems.map(renderCatalogCard)}
                       </div>
                     ) : null}
@@ -1728,7 +1788,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         {digitalCatalogItems.length} {digitalCatalogItems.length === 1 ? 'File' : 'Files'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+                    <div className={catalogLayoutClass}>
                       {digitalCatalogItems.map(renderCatalogCard)}
                     </div>
                   </section>

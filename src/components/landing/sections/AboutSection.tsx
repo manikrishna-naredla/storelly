@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckCircle2, TrendingUp, ShieldCheck } from 'lucide-react';
+import vendorBoutiqueImg from '../../../assets/images/vendor_ethnic_boutique_1797173546978.jpg';
 
 export const AboutSection: React.FC = () => {
   return (
@@ -51,35 +52,36 @@ export const AboutSection: React.FC = () => {
           <div className="relative flex items-center justify-center p-2 sm:p-4">
             <div className="relative w-full rounded-2xl bg-white p-3 sm:p-4 shadow-xl border border-[#e7e5df] flex items-center justify-center overflow-hidden">
               <img 
-                src="/storelly1.jpg.jpeg" 
-                alt="Store Owner Managing Business" 
+                src={vendorBoutiqueImg} 
+                alt="Store Owner Managing Business on PageBee" 
                 loading="lazy"
                 decoding="async"
-                className="w-full h-auto max-h-[420px] object-contain rounded-xl mx-auto"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = '/storelly.jpg.jpeg';
-                }}
+                referrerPolicy="no-referrer"
+                className="w-full h-auto max-h-[420px] object-cover rounded-xl mx-auto"
               />
             </div>
           </div>
 
-          {/* Column 3: Testimonial quote card */}
+          {/* Column 3: Platform transparency card */}
           <div className="bg-white rounded-2xl p-8 border border-[#e7e5df] shadow-[0_20px_50px_-20px_rgba(20,40,30,0.18)] flex flex-col justify-between space-y-6">
             <div className="space-y-4">
-              <div className="flex gap-1 text-[#f5a623]">
-                {'★'.repeat(5)}
+              <div className="w-10 h-10 rounded-xl bg-[#eaf6ee] text-[#155330] flex items-center justify-center">
+                <ShieldCheck className="w-5 h-5" />
               </div>
-              <p className="text-[#14201a] font-medium text-sm leading-relaxed italic">
-                "PageBee.in completely transformed how we sell our homemade pickles and snacks. Customers love ordering directly through our WhatsApp store link. Our revenue doubled in 3 months!"
+              <h3 className="text-[#14201a] font-extrabold text-lg leading-snug">
+                Built for direct WhatsApp &amp; UPI workflows
+              </h3>
+              <p className="text-[#5c6b63] text-sm leading-relaxed">
+                PageBee charges 0% platform commission on your orders, bookings, and free lead-capture pages. Standard payment gateway processing charges apply only if you enable an online gateway.
               </p>
             </div>
             <div className="flex items-center gap-3 pt-4 border-t border-[#e7e5df]">
-              <div className="w-12 h-12 rounded-full bg-[#155330] text-white flex items-center justify-center font-bold text-base">
-                NK
+              <div className="w-10 h-10 rounded-full bg-[#155330] text-white flex items-center justify-center">
+                <TrendingUp className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="font-bold text-[#14201a] text-sm">Naredla Krishna</h4>
-                <p className="text-xs text-[#5c6b63]">Founder, Krishna Pickles</p>
+                <h4 className="font-bold text-[#14201a] text-sm">PageBee.in</h4>
+                <p className="text-xs text-[#5c6b63]">Smart pages for creators &amp; businesses</p>
               </div>
             </div>
           </div>

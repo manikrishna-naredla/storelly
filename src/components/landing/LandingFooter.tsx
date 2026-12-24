@@ -48,13 +48,13 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               Launch in under 5 minutes
             </p>
             <h3 className="text-2xl sm:text-3xl font-['Outfit',sans-serif] font-extrabold tracking-[-0.03em] text-white leading-tight">
-              Ready to sell with 0% commission{' '}
+              Ready to launch with 0% PageBee commission{' '}
               <span className="text-emerald-300">
                 on WhatsApp &amp; UPI?
               </span>
             </h3>
             <p className="text-sm text-emerald-100/90">
-              No app download needed for you or your customers — works seamlessly in any mobile browser.
+              No app download needed for you or your customers. Standard payment gateway charges apply only if you enable an online gateway.
             </p>
           </div>
           {onOpenAuth && (
@@ -100,6 +100,11 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
               Product
             </h4>
             <ul className="space-y-2.5 text-sm text-emerald-100/90">
+              <li>
+                <a href="#specialized-templates" className="hover:text-white transition-colors">
+                  6 Specialized Templates
+                </a>
+              </li>
               <li>
                 <a href="#vertical-showcase" className="hover:text-white transition-colors">
                   9:16 Showcase

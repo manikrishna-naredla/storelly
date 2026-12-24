@@ -36,6 +36,7 @@ import {
   ClipboardList,
   ListOrdered,
   Printer,
+  Palette,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES } from "../../services/businessConfig";
@@ -76,6 +77,7 @@ export type DashboardTab =
   | "biolink"
   | "share"
   | "agency"
+  | "design"
   | "settings"
   | "profile";
 
@@ -105,12 +107,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [customerCount, setCustomerCount] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  type SidebarGroupId = "overview_crm" | "my_public_page" | "growth_qr" | "orders_settings";
+  type SidebarGroupId =
+    | "workspace"
+    | "products_services"
+    | "orders_bookings"
+    | "growth_qr"
+    | "insights_settings";
   const [expandedGroups, setExpandedGroups] = useState<Record<SidebarGroupId, boolean>>({
-    overview_crm: true,
-    my_public_page: true,
+    workspace: true,
+    products_services: false,
+    orders_bookings: false,
     growth_qr: false,
-    orders_settings: false,
+    insights_settings: true,
   });
 
   const toggleGroup = (groupId: SidebarGroupId) => {
@@ -284,38 +292,54 @@ export const Sidebar: React.FC<SidebarProps> = ({
     visible: boolean;
     section: SidebarGroupId;
   }[] = [
-    // 1. Overview & Customers (CRM) — always visible at top
+    // 1. Workspace — Overview, My Pages / My Stores, My Modules, Design Studio
     {
       id: "overview",
-      label: isSpecializedMode ? "Edit Page & Content" : t("sidebar.dashboard") || "Dashboard Overview",
+      label: isSpecializedMode ? "Overview & Editor" : t("sidebar.dashboard") || "Overview",
       icon: LayoutDashboard,
       visible: true,
-      section: "overview_crm",
+      section: "workspace",
     },
-    { id: "customers", label: t("sidebar.customers") || "Customers & CRM", icon: Users, badge: customerCount.toString(), prominent: true, visible: true, section: "overview_crm" },
     {
       id: "agency",
-      label: "Agency & Print QR",
-      icon: Printer,
-      badge: "Multi",
-      visible: !isSpecializedMode || specializedTpl === "printing_agency",
-      section: "overview_crm",
+      label: "My Pages / Stores",
+      icon: specializedTpl === "printing_agency" ? Printer : Store,
+      badge: "Manage",
+      prominent: true,
+      visible: true,
+      section: "workspace",
+    },
+    {
+      id: "modules",
+      label: isSpecializedMode ? "My Modules / Switch" : "My Modules",
+      icon: Sliders,
+      visible: true,
+      section: "workspace",
+    },
+    {
+      id: "design",
+      label: "Design Studio",
+      icon: Palette,
+      visible: true,
+      section: "workspace",
     },
 
-    // 2. My Page & Content — hidden in specialized template mode to avoid clutter
-    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: !isSpecializedMode && isBioLinkEnabled, section: "my_public_page" },
-    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Catalog", icon: Package, visible: !isSpecializedMode && isCatalogEnabled, section: "my_public_page" },
-    { id: "categories", label: t("sidebar.categories") || "Collections & Categories", icon: Layers, visible: !isSpecializedMode && isCatalogEnabled, section: "my_public_page" },
-    { id: "rate_card", label: "Digital Rate Card", icon: ListOrdered, visible: !isSpecializedMode && isRateCardEnabled, section: "my_public_page" },
-    { id: "portfolio", label: "Work Portfolio", icon: Briefcase, visible: !isSpecializedMode && isPortfolioEnabled, section: "my_public_page" },
-    { id: "bookings", label: t("sidebar.bookings") || "1:1 Bookings", icon: CalendarCheck, visible: !isSpecializedMode && isBookingsEnabled, section: "my_public_page" },
-    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: !isSpecializedMode && isQuotesEnabled, section: "my_public_page" },
-    { id: "events", label: "Events & Workshops", icon: Ticket, visible: !isSpecializedMode && isEventsEnabled, section: "my_public_page" },
-    { id: "recommendations", label: "Affiliate Picks", icon: Tag, visible: !isSpecializedMode && isAffiliateEnabled, section: "my_public_page" },
-    { id: "reviews", label: t("sidebar.reviews") || "Reviews Hub", icon: Star, visible: !isSpecializedMode && isReviewsEnabled, section: "my_public_page" },
+    // 2. Products & Services (shown based on enabled modules & category)
+    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Products & Services", icon: Package, visible: !isSpecializedMode && isCatalogEnabled, section: "products_services" },
+    { id: "categories", label: t("sidebar.categories") || "Categories", icon: Layers, visible: !isSpecializedMode && isCatalogEnabled, section: "products_services" },
+    { id: "rate_card", label: "Digital Rate Card", icon: ListOrdered, visible: !isSpecializedMode && isRateCardEnabled, section: "products_services" },
+    { id: "portfolio", label: "Work Portfolio", icon: Briefcase, visible: !isSpecializedMode && isPortfolioEnabled, section: "products_services" },
+    { id: "recommendations", label: "Affiliate Picks", icon: Tag, visible: !isSpecializedMode && isAffiliateEnabled, section: "products_services" },
+    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: !isSpecializedMode && isBioLinkEnabled, section: "products_services" },
 
-    // 3. Offers, Passes & Growth — hidden in specialized template mode to avoid clutter
-    { id: "offers", label: t("sidebar.offers") || "Offers & Gift Passes", icon: Tag, badge: "QR", visible: !isSpecializedMode && isOffersEnabled, section: "growth_qr" },
+    // 3. Orders & Bookings
+    { id: "orders", label: t("sidebar.orders") || "Orders & Sales", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: !isSpecializedMode && isOrdersEnabled, section: "orders_bookings" },
+    { id: "bookings", label: t("sidebar.bookings") || "Bookings", icon: CalendarCheck, visible: !isSpecializedMode && isBookingsEnabled, section: "orders_bookings" },
+    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: !isSpecializedMode && isQuotesEnabled, section: "orders_bookings" },
+    { id: "events", label: "Events & Tickets", icon: Ticket, visible: !isSpecializedMode && isEventsEnabled, section: "orders_bookings" },
+
+    // 4. Growth & QR Tools (only enabled modules)
+    { id: "offers", label: t("sidebar.offers") || "Offers & Passes", icon: Tag, badge: "QR", visible: !isSpecializedMode && isOffersEnabled, section: "growth_qr" },
     { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: !isSpecializedMode && isPassesEnabled, section: "growth_qr" },
     { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: !isSpecializedMode && isStampCardEnabled, section: "growth_qr" },
     { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: !isSpecializedMode && isCounterHubEnabled, section: "growth_qr" },
@@ -323,14 +347,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: !isSpecializedMode && isVipClubEnabled, section: "growth_qr" },
     { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: !isSpecializedMode && isCustomFormsEnabled, section: "growth_qr" },
 
-    // 4. Payments & Settings — streamlined in specialized template mode
-    { id: "orders", label: t("sidebar.orders") || "Orders & Sales", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: !isSpecializedMode && isOrdersEnabled, section: "orders_settings" },
-    { id: "analytics", label: t("sidebar.analytics") || "Traffic & Sales", icon: BarChart3, visible: !isSpecializedMode && modules?.analytics !== false, section: "orders_settings" },
-    { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: !isSpecializedMode, section: "orders_settings" },
-    { id: "share", label: "Domain & Share Links", icon: Share2, badge: "Live", visible: true, section: "orders_settings" },
-    { id: "modules", label: isSpecializedMode ? "Switch Template / Modules" : "+ Enable / Disable Modules", icon: Sliders, visible: true, section: "orders_settings" },
-    { id: "notifications", label: t("sidebar.notifications") || "Activity Alerts", icon: Bell, visible: !isSpecializedMode, section: "orders_settings" },
-    { id: "settings", label: t("sidebar.settings") || "Settings & Profile", icon: Settings, visible: true, section: "orders_settings" },
+    // 5. Customers, Reviews, Analytics & Settings
+    { id: "customers", label: t("sidebar.customers") || "Customers", icon: Users, badge: customerCount.toString(), visible: true, section: "insights_settings" },
+    { id: "reviews", label: t("sidebar.reviews") || "Reviews", icon: Star, visible: !isSpecializedMode && isReviewsEnabled, section: "insights_settings" },
+    { id: "analytics", label: t("sidebar.analytics") || "Analytics", icon: BarChart3, visible: !isSpecializedMode && modules?.analytics !== false, section: "insights_settings" },
+    { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: !isSpecializedMode, section: "insights_settings" },
+    { id: "share", label: "Share & QR Links", icon: Share2, badge: "Live", visible: true, section: "insights_settings" },
+    { id: "notifications", label: t("sidebar.notifications") || "Activity Alerts", icon: Bell, visible: !isSpecializedMode, section: "insights_settings" },
+    { id: "settings", label: t("sidebar.settings") || "Settings", icon: Settings, visible: true, section: "insights_settings" },
   ];
 
   // Ensure the group holding the active tab automatically expands when navigating
@@ -351,28 +375,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
     items: typeof navItems;
   }[] = [
     {
-      id: "overview_crm",
-      title: "Overview & Customers (CRM)",
-      items: navItems.filter((item) => item.visible && item.section === "overview_crm"),
-      statusPill: `${customerCount} contacts`,
+      id: "workspace",
+      title: "Workspace",
+      items: navItems.filter((item) => item.visible && item.section === "workspace"),
+      statusPill: isSpecializedMode ? "Template" : "Core",
     },
     {
-      id: "my_public_page",
-      title: "My Page & Content",
-      items: navItems.filter((item) => item.visible && item.section === "my_public_page"),
-      statusPill: `${navItems.filter((item) => item.visible && item.section === "my_public_page").length} active`,
+      id: "products_services",
+      title: "Products & Services",
+      items: navItems.filter((item) => item.visible && item.section === "products_services"),
+      statusPill: `${navItems.filter((item) => item.visible && item.section === "products_services").length} active`,
+    },
+    {
+      id: "orders_bookings",
+      title: "Orders & Bookings",
+      items: navItems.filter((item) => item.visible && item.section === "orders_bookings"),
+      statusPill: pendingOrdersCount > 0 ? `${pendingOrdersCount} pending` : `${navItems.filter((item) => item.visible && item.section === "orders_bookings").length} active`,
     },
     {
       id: "growth_qr",
-      title: "Offers, Passes & Growth",
+      title: "Growth & QR Tools",
       items: navItems.filter((item) => item.visible && item.section === "growth_qr"),
       statusPill: `${navItems.filter((item) => item.visible && item.section === "growth_qr").length} tools`,
     },
     {
-      id: "orders_settings",
-      title: "Payments & Settings",
-      items: navItems.filter((item) => item.visible && item.section === "orders_settings"),
-      statusPill: pendingOrdersCount > 0 ? `${pendingOrdersCount} pending` : "Setup",
+      id: "insights_settings",
+      title: "Customers & Settings",
+      items: navItems.filter((item) => item.visible && item.section === "insights_settings"),
+      statusPill: `${customerCount} leads`,
     },
   ];
 
@@ -542,7 +572,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </div>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-[var(--r6)] border shrink-0 tabular-nums ${
-                          hasActiveChild || (group.id === "overview_crm" && (pendingOrdersCount > 0 || customerCount > 0))
+                          hasActiveChild || (group.id === "orders_bookings" && pendingOrdersCount > 0)
                             ? "bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)]"
                             : "bg-[var(--bg)] text-[var(--t3)] border-[var(--border)]"
                         }`}
@@ -623,22 +653,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span>Master Admin Portal</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("modules");
-              onClose();
-            }}
-            className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-[var(--r8)] text-xs font-bold transition shadow-[var(--shadow-xs)] cursor-pointer border ${
-              activeTab === "modules"
-                ? "bg-[var(--g600)] text-white border-[var(--g600)]"
-                : "bg-[var(--card)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border-[var(--border)] text-[var(--t1)]"
-            }`}
-          >
-            <Sliders className={`w-3.5 h-3.5 ${activeTab === "modules" ? "text-white" : "text-[var(--g600)]"}`} />
-            <span>+ Manage Modules</span>
-          </button>
 
           <button
             type="button"

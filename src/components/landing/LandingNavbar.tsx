@@ -22,10 +22,10 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
   }, []);
 
   const navLinks = [
+    { label: 'Templates', href: '#specialized-templates' },
     { label: 'Showcase', href: '#vertical-showcase' },
     { label: 'Modules', href: '#interactive-modules' },
     { label: 'Themes', href: '#themes-gallery' },
-    { label: 'Platform', href: '#platform-matrix' },
     { label: 'Pricing', href: '#pricing' },
   ];
 

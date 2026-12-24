@@ -12,6 +12,7 @@ import {
   Printer,
   QrCode,
   Search,
+  Settings,
   Sparkles,
   Store,
   X,
@@ -20,7 +21,9 @@ import { BusinessProfile } from '../../types';
 import {
   createBusiness,
   generateSlug,
+  getBusinessBySlug,
   getCanonicalPageBeeUrl,
+  isSlugBlocked,
   updateBusinessProfile,
 } from '../../services/firebaseService';
 import { auth } from '../../config/firebase';
@@ -32,11 +35,13 @@ import {
 } from '../../utils/marketPresets';
 import { BUSINESS_TYPES } from '../../services/businessConfig';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { SPECIALIZED_TEMPLATE_META } from '../../utils/specializedTemplateDefaults';
 
 interface AgencyManagerProps {
   businesses: BusinessProfile[];
   selectedBusiness: BusinessProfile;
   onSelectBusiness: (business: BusinessProfile) => void;
+  onOpenSettings?: (business: BusinessProfile) => void;
   onBusinessCreated: (business: BusinessProfile) => void;
   onBusinessUpdated: (updated: BusinessProfile) => void;
   onOpenStorefront: (slug: string) => void;
@@ -61,12 +66,14 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
   businesses,
   selectedBusiness,
   onSelectBusiness,
+  onOpenSettings,
   onBusinessCreated,
   onBusinessUpdated,
   onOpenStorefront,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'trial' | 'draft'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
@@ -93,31 +100,57 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
     [businesses]
   );
 
+  const isPageDraft = (b: BusinessProfile) =>
+    b.status === 'draft' || b.publicProfileStatus === 'draft' || b.isPublished === false;
+
+  const getPageCategoryLabel = (b: BusinessProfile): string => {
+    if (b.specializedTemplate && SPECIALIZED_TEMPLATE_META[b.specializedTemplate]) {
+      return SPECIALIZED_TEMPLATE_META[b.specializedTemplate].shortTitle;
+    }
+    return (BUSINESS_TYPES[b.type] || BUSINESS_TYPES.retail).label;
+  };
+
+  const getPageCategoryKey = (b: BusinessProfile): string => {
+    if (b.specializedTemplate) return `tpl:${b.specializedTemplate}`;
+    return `type:${b.type || 'retail'}`;
+  };
+
+  const categoryOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    visibleBusinesses.forEach((b) => {
+      map.set(getPageCategoryKey(b), getPageCategoryLabel(b));
+    });
+    return Array.from(map.entries()).map(([key, label]) => ({ key, label }));
+  }, [visibleBusinesses]);
+
   const stats = useMemo(() => {
-    const active = visibleBusinesses.filter((b) => b.status === 'active').length;
+    const active = visibleBusinesses.filter((b) => !isPageDraft(b)).length;
     const trial = visibleBusinesses.filter((b) => b.subscriptionStatus === 'trial').length;
-    const draft = visibleBusinesses.filter((b) => b.status === 'draft' || b.publicProfileStatus === 'draft').length;
+    const draft = visibleBusinesses.filter((b) => isPageDraft(b)).length;
     return { total: visibleBusinesses.length, active, trial, draft };
   }, [visibleBusinesses]);
 
   const filteredClients = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return visibleBusinesses.filter((b) => {
+      const draft = isPageDraft(b);
       const matchesStatus =
         statusFilter === 'all' ||
-        (statusFilter === 'active' && b.status === 'active') ||
+        (statusFilter === 'active' && !draft) ||
         (statusFilter === 'trial' && b.subscriptionStatus === 'trial') ||
-        (statusFilter === 'draft' && (b.status === 'draft' || b.publicProfileStatus === 'draft'));
+        (statusFilter === 'draft' && draft);
 
       if (!matchesStatus) return false;
+      if (categoryFilter !== 'all' && getPageCategoryKey(b) !== categoryFilter) return false;
       if (!q) return true;
       return (
         b.name.toLowerCase().includes(q) ||
         (b.slug || '').toLowerCase().includes(q) ||
-        (b.city || '').toLowerCase().includes(q)
+        (b.city || '').toLowerCase().includes(q) ||
+        getPageCategoryLabel(b).toLowerCase().includes(q)
       );
     });
-  }, [visibleBusinesses, searchQuery, statusFilter]);
+  }, [visibleBusinesses, searchQuery, statusFilter, categoryFilter]);
 
   const handleCopyUrl = (biz: BusinessProfile) => {
     const url = getCanonicalPageBeeUrl(biz);
@@ -127,20 +160,26 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
   };
 
   const handleToggleStatus = async (biz: BusinessProfile) => {
-    const nextStatus: BusinessProfile['status'] = biz.status === 'draft' ? 'active' : 'draft';
+    const nextIsLive = isPageDraft(biz);
+    const nextStatus: BusinessProfile['status'] = nextIsLive ? 'active' : 'draft';
+    const nextProfileStatus: BusinessProfile['publicProfileStatus'] = nextIsLive ? 'published' : 'draft';
     setUpdatingStatusId(biz.id);
     try {
       await updateBusinessProfile(biz.id, {
         status: nextStatus,
-        publicProfileStatus: nextStatus === 'active' ? 'published' : 'draft',
+        publicProfileStatus: nextProfileStatus,
+        isPublished: nextIsLive,
+        storefrontActive: nextIsLive,
       });
       onBusinessUpdated({
         ...biz,
         status: nextStatus,
-        publicProfileStatus: nextStatus === 'active' ? 'published' : 'draft',
+        publicProfileStatus: nextProfileStatus,
+        isPublished: nextIsLive,
+        storefrontActive: nextIsLive,
       });
     } catch (err) {
-      console.error('Agency status update failed:', err);
+      console.error('Page publish status update failed:', err);
     } finally {
       setUpdatingStatusId(null);
     }
@@ -155,11 +194,11 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
     const cleanPhone = sanitizePhoneNumberInput(clientPhone);
 
     if (cleanName.length < 2) {
-      setCreateError('Please enter the client business or event name.');
+      setCreateError('Please enter the page, store, or event name.');
       return;
     }
-    if (!cleanSlug) {
-      setCreateError('Please enter a valid URL slug.');
+    if (!cleanSlug || cleanSlug.length < 2) {
+      setCreateError('Please enter a valid URL slug (at least 2 characters).');
       return;
     }
     if (cleanPhone.replace(/\D/g, '').length < 10) {
@@ -167,12 +206,35 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
       return;
     }
     if (!auth.currentUser?.uid) {
-      setCreateError('You must be signed in to create client pages.');
+      setCreateError('You must be signed in to create a page or store.');
       return;
     }
 
     setIsCreating(true);
     try {
+      // Check reserved/blocked slugs and existing URL collisions before creating
+      const localCollision = visibleBusinesses.some(
+        (b) => (b.slug || '').trim().toLowerCase() === cleanSlug.toLowerCase()
+      );
+      if (localCollision) {
+        setCreateError(`The URL slug "pagebee.in/${cleanSlug}" is already used by one of your pages. Please choose another.`);
+        setIsCreating(false);
+        return;
+      }
+
+      const blocked = await isSlugBlocked(cleanSlug);
+      if (blocked) {
+        setCreateError(`The URL slug "pagebee.in/${cleanSlug}" is reserved. Please try a different name.`);
+        setIsCreating(false);
+        return;
+      }
+
+      const existing = await getBusinessBySlug(cleanSlug);
+      if (existing && existing.status !== 'deleted') {
+        setCreateError(`The URL slug "pagebee.in/${cleanSlug}" is already taken. Please try a unique slug.`);
+        setIsCreating(false);
+        return;
+      }
       const preset = getMarketPresetById(clientPreset);
       const isCreator = preset ? preset.profileType === 'creator' : clientPreset === 'standard_creator';
       const bizType = preset ? preset.businessType : isCreator ? 'custom' : 'retail';
@@ -443,14 +505,14 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
       <div className="p-6 sm:p-7 rounded-3xl bg-[#14532D] text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/15 text-emerald-100 text-[11px] font-bold uppercase tracking-wider">
-            <Printer className="w-3.5 h-3.5" />
-            Printing Shop &amp; Agency Reseller Mode
+            <Store className="w-3.5 h-3.5" />
+            Multi-Store &amp; Print QR Management
           </div>
           <h1 className="text-2xl sm:text-3xl font-black font-heading tracking-tight">
-            Multi-Client Pages &amp; Print QR Studio
+            My Pages &amp; Stores
           </h1>
           <p className="text-xs sm:text-sm text-emerald-100 leading-relaxed">
-            Create and manage multiple client pages (<span className="font-mono text-white">pagebee.in/&#123;slug&#125;</span>) from one dashboard, track live status, and download print-ready high-res QR codes for visiting cards, flex banners, and table standees.
+            Create, switch, publish, and manage all your stores and client pages (<span className="font-mono text-white">pagebee.in/&#123;slug&#125;</span>) from one workspace, complete with print-ready QR codes for cards, standees, and banners.
           </p>
         </div>
 
@@ -463,17 +525,17 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
           className="px-5 min-h-[46px] rounded-xl bg-white hover:bg-[#EDF7F0] text-[#14532D] font-bold text-sm shadow-md transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>New Client Page</span>
+          <span>Create New Page</span>
         </button>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: 'Total Client Pages', value: stats.total, icon: Layers },
-          { label: 'Active & Live', value: stats.active, icon: Check },
+          { label: 'Total Pages & Stores', value: stats.total, icon: Layers },
+          { label: 'Live & Published', value: stats.active, icon: Check },
           { label: 'In Trial Setup', value: stats.trial, icon: Sparkles },
-          { label: 'Draft / Paused', value: stats.draft, icon: Building2 },
+          { label: 'Draft / Offline', value: stats.draft, icon: Building2 },
         ].map(({ label, value, icon: Icon }) => (
           <div key={label} className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-between gap-3">
             <div>
@@ -487,54 +549,110 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         ))}
       </div>
 
-      {/* Search & Status Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search client name, slug, or city..."
-            className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden"
-          />
+      {/* Search, Category & Status Filter */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search page name, slug, city, or category..."
+              className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden"
+            />
+          </div>
+
+          {categoryOptions.length > 1 && (
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by business category"
+              className="px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden cursor-pointer"
+            >
+              <option value="all">All Categories</option>
+              {categoryOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          {(['all', 'active', 'trial', 'draft'] as const).map((status) => (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          {([
+            { id: 'all', label: 'All' },
+            { id: 'active', label: 'Live' },
+            { id: 'trial', label: 'Trial' },
+            { id: 'draft', label: 'Draft' },
+          ] as const).map(({ id, label }) => (
             <button
-              key={status}
+              key={id}
               type="button"
-              onClick={() => setStatusFilter(status)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize transition cursor-pointer shrink-0 ${
-                statusFilter === status
+              onClick={() => setStatusFilter(id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
+                statusFilter === id
                   ? 'bg-[#14532D] text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {status}
+              {label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Client Pages Grid */}
-      {filteredClients.length === 0 ? (
+      {/* Pages Grid / Empty States */}
+      {visibleBusinesses.length === 0 ? (
+        <div className="p-10 sm:p-12 text-center bg-white rounded-3xl border border-dashed border-slate-300 space-y-4">
+          <Store className="w-11 h-11 text-[#14532D]/40 mx-auto" />
+          <div className="space-y-1 max-w-md mx-auto">
+            <h3 className="text-base font-bold text-slate-900">Create your first page or store</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Launch a storefront, QR restaurant menu, wedding invite, real estate showcase, coaching notes hub, or trust page with a clean <span className="font-mono font-semibold text-[#14532D]">pagebee.in/&#123;slug&#125;</span> link.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setIsCreateOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold cursor-pointer shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Your First Page</span>
+          </button>
+        </div>
+      ) : filteredClients.length === 0 ? (
         <div className="p-10 text-center bg-white rounded-3xl border border-dashed border-slate-300 space-y-3">
-          <QrCode className="w-10 h-10 text-slate-300 mx-auto" />
-          <h3 className="text-base font-bold text-slate-800">No matching client pages found</h3>
+          <Search className="w-9 h-9 text-slate-300 mx-auto" />
+          <h3 className="text-base font-bold text-slate-800">No matching pages found</h3>
           <p className="text-xs text-slate-500">
-            Create your first client storefront, digital menu, wedding invite, or trust page in under 30 seconds.
+            Try adjusting your search query, category filter, or publish status.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setStatusFilter('all');
+              setCategoryFilter('all');
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition"
+          >
+            Clear Filters
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredClients.map((client) => {
             const isSelected = client.id === selectedBusiness.id;
-            const isDraft = client.status === 'draft' || client.publicProfileStatus === 'draft';
+            const isDraft = isPageDraft(client);
             const canonicalUrl = getCanonicalPageBeeUrl(client);
             const displayUrl = canonicalUrl.replace(/^https?:\/\//, '');
-            const meta = BUSINESS_TYPES[client.type] || BUSINESS_TYPES.retail;
+            const categoryLabel = getPageCategoryLabel(client);
+            const isSpecialized = Boolean(client.specializedTemplate);
 
             return (
               <div
@@ -551,7 +669,20 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <h3 className="font-bold text-sm text-[#0F172A] truncate">{client.name}</h3>
-                        <p className="text-[11px] text-slate-500 truncate">{meta.label}</p>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span
+                            className={`inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                              isSpecialized
+                                ? 'bg-[#EDF7F0] text-[#14532D] border border-[#CFE3D5]'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {categoryLabel}
+                          </span>
+                          {isSelected && (
+                            <span className="text-[10px] font-bold text-[#14532D]">• Active</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -579,7 +710,7 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
                       type="button"
                       onClick={() => handleCopyUrl(client)}
                       className="text-slate-500 hover:text-[#14532D] p-1 rounded cursor-pointer shrink-0"
-                      title="Copy client URL"
+                      title="Copy page URL"
                     >
                       {copiedId === client.id ? (
                         <Check className="w-3.5 h-3.5 text-[#14532D]" />
@@ -591,36 +722,51 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
                 </div>
 
                 {/* Action buttons */}
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQrClient(client);
-                      setPrintFormat('table_standee');
-                    }}
-                    className="col-span-2 py-2.5 px-3 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Print QR (Card / Standee / Flex)</span>
-                  </button>
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectBusiness(client)}
+                      className="py-2.5 px-3 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Store className="w-3.5 h-3.5" />
+                      <span>{isSelected ? 'Open Editor' : 'Switch & Edit'}</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onSelectBusiness(client)}
-                    className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Store className="w-3.5 h-3.5" />
-                    <span>{isSelected ? 'Editing' : 'Manage'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenStorefront(client.slug)}
+                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-[#F6FAF7] border border-slate-200 text-[#0F172A] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-[#14532D]" />
+                      <span>Preview Live</span>
+                    </button>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenStorefront(client.slug)}
-                    className="py-2 px-3 rounded-xl bg-white hover:bg-[#F6FAF7] border border-slate-200 text-[#0F172A] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-[#14532D]" />
-                    <span>Open Live</span>
-                  </button>
+                  <div className={`grid gap-2 ${onOpenSettings ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQrClient(client);
+                        setPrintFormat('table_standee');
+                      }}
+                      className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#14532D]" />
+                      <span>Print QR</span>
+                    </button>
+
+                    {onOpenSettings && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSettings(client)}
+                        className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-slate-600" />
+                        <span>Settings</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );

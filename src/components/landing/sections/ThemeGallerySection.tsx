@@ -97,7 +97,7 @@ const ROW_ONE_THEMES: RealBioThemeCard[] = [
     buttonSub: '#64748B',
     buttonBorder: '#E2E8F0',
     links: [
-      { dotColor: '#6366F1', title: 'View UI Portfolio', sub: '28+ shipped mobile & SaaS apps' },
+      { dotColor: '#6366F1', title: 'View UI Portfolio', sub: 'Mobile & SaaS case studies' },
       { dotColor: '#0D9488', title: 'Figma UI Kit (PDF)', sub: 'Instant unlock · ₹799 UPI' },
       { dotColor: '#0284C7', title: 'Request Project Quote', sub: 'Structured brief in 60 seconds' },
     ],
@@ -240,7 +240,7 @@ const ROW_TWO_THEMES: RealBioThemeCard[] = [
     links: [
       { dotColor: '#E11D48', title: 'Shop Reel Looks #12', sub: 'Lehengas, drapes & festive sets' },
       { dotColor: '#25D366', title: 'WhatsApp Measurements', sub: 'Custom tailoring consultation' },
-      { dotColor: '#D97706', title: 'Verified Voice Reviews', sub: 'Listen to 120+ bride notes' },
+      { dotColor: '#D97706', title: 'Customer Voice Reviews', sub: 'Listen to approved buyer notes' },
     ],
   },
   {
@@ -286,7 +286,7 @@ const ROW_TWO_THEMES: RealBioThemeCard[] = [
     links: [
       { dotColor: '#166534', title: 'Daily Grocery Basket', sub: 'Kg / g / Pack · WhatsApp order' },
       { dotColor: '#EA580C', title: 'Weekly Loyalty Stamps', sub: '5 orders = Free Organic Honey' },
-      { dotColor: '#25D366', title: 'Morning Fresh List WA', sub: 'Join 640+ neighbourhood buyers' },
+      { dotColor: '#25D366', title: 'Morning Fresh List WA', sub: 'Join daily WhatsApp updates' },
     ],
   },
   {
@@ -483,24 +483,24 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
       className="scroll-mt-24 py-20 sm:py-28 bg-[#F6FAF7] border-b border-[#E2ECE5] overflow-hidden"
     >
       <style>{`
-        @keyframes storellyThemeRowLeft {
+        @keyframes pagebeeThemeRowLeft {
           0% { transform: translate3d(0, 0, 0); }
           100% { transform: translate3d(-50%, 0, 0); }
         }
-        @keyframes storellyThemeRowRight {
+        @keyframes pagebeeThemeRowRight {
           0% { transform: translate3d(-50%, 0, 0); }
           100% { transform: translate3d(0, 0, 0); }
         }
         .theme-row-left {
           display: flex;
           width: max-content;
-          animation: storellyThemeRowLeft 46s linear infinite;
+          animation: pagebeeThemeRowLeft 46s linear infinite;
           will-change: transform;
         }
         .theme-row-right {
           display: flex;
           width: max-content;
-          animation: storellyThemeRowRight 50s linear infinite;
+          animation: pagebeeThemeRowRight 50s linear infinite;
           will-change: transform;
         }
         .theme-marquee-zone:hover .theme-row-left,
@@ -608,23 +608,26 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
         </div>
       </div>
 
-      {/* Role-Tailored 1-Click Starter Templates */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-14 pt-12 border-t border-[#DCE8DF]">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
-          <div>
+      {/* 6 Specialized Ready-to-Launch Industry Templates */}
+      <div
+        id="specialized-templates"
+        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 mt-16 pt-14 border-t border-[#DCE8DF]"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-9">
+          <div className="max-w-2xl">
             <p className="text-xs font-['Outfit',sans-serif] font-bold uppercase tracking-wider text-[#14532D]">
-              Ready-to-Launch Market Presets
+              6 Specialized Templates · Dedicated Editors Included
             </p>
-            <h3 className="text-2xl sm:text-3xl font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-tight mt-1">
-              Start with a 1-click industry template
+            <h3 className="text-2xl sm:text-3xl lg:text-4xl font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.03em] mt-1.5 leading-tight">
+              Launch a full-width page tailored to your exact market
             </h3>
           </div>
-          <p className="text-xs sm:text-sm text-[#475569] max-w-md">
-            Pre-built with sample schedules, property specs, QR menus, free PDF notes, or grievance forms.
+          <p className="text-xs sm:text-sm text-[#475569] max-w-md leading-relaxed">
+            Every template ships with its own focused editor, customizable themes &amp; backgrounds, and zero payment prompts on free RSVPs, PDFs, menus, or enquiries.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {MARKET_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -633,34 +636,52 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
                 savePendingMarketPreset(preset.id);
                 onOpenAuth('signup');
               }}
-              className="text-left rounded-2xl bg-white border border-[#DCE8DF] hover:border-[#14532D] hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between group cursor-pointer"
+              className="h-full text-left rounded-3xl bg-white border border-[#DCE8DF] hover:border-[#14532D] hover:shadow-xl hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col justify-between group cursor-pointer"
             >
               <div>
-                <div className="relative h-32 bg-slate-100 overflow-hidden">
+                <div className="relative h-44 bg-slate-100 overflow-hidden">
                   <img
                     src={preset.previewImage}
                     alt={preset.title}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-                  <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-md bg-[#14532D] text-white text-[10px] font-bold">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                  <span
+                    className="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-white text-[10px] font-extrabold uppercase tracking-wider shadow-sm"
+                    style={{ backgroundColor: preset.accentHex }}
+                  >
                     {preset.badge}
                   </span>
+                  <span className="absolute bottom-3 left-3.5 right-3.5 text-white text-xs font-semibold drop-shadow">
+                    {preset.sampleBusinessName}
+                  </span>
                 </div>
-                <div className="p-4 space-y-1.5">
-                  <h4 className="text-sm font-['Outfit',sans-serif] font-extrabold text-[#0F172A] leading-snug">
+                <div className="p-5 space-y-2.5">
+                  <h4 className="text-lg font-['Outfit',sans-serif] font-extrabold text-[#0F172A] leading-snug">
                     {preset.title}
                   </h4>
-                  <p className="text-[11px] text-[#475569] leading-relaxed line-clamp-2">
+                  <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
                     {preset.tagline}
                   </p>
+                  <ul className="space-y-1.5 pt-1">
+                    {preset.highlights.map((item) => (
+                      <li
+                        key={item}
+                        className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
-              <div className="px-4 pb-4">
-                <span className="w-full py-2 px-3 rounded-xl bg-[#F6FAF7] group-hover:bg-[#14532D] text-[#14532D] group-hover:text-white border border-[#CFE3D5] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-                  <span>Launch Free</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+              <div className="px-5 pb-5">
+                <span className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#F6FAF7] group-hover:bg-[#14532D] text-[#14532D] group-hover:text-white border border-[#CFE3D5] group-hover:border-[#14532D] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+                  <span>Use {preset.shortLabel} Template</span>
+                  <ArrowRight className="w-4 h-4" />
                 </span>
               </div>
             </button>

@@ -66,6 +66,7 @@ import {
 import { DEFAULT_BIO_THEME } from './constants';
 import { getBusinessLogo } from '../../utils/branding';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
+import { getDesignFontCss } from '../../utils/designStudio';
 
 interface Props {
   business: BusinessProfile;
@@ -237,14 +238,6 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white p-4">
         <div className="text-center space-y-4">
           <p className="text-lg font-bold">Profile not found or unavailable.</p>
-          {onBackToDashboard && (
-            <button
-              onClick={onBackToDashboard}
-              className="px-4 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl cursor-pointer"
-            >
-              Back to Dashboard
-            </button>
-          )}
         </div>
       </div>
     );
@@ -475,6 +468,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       style={{
         background: theme.background,
         color: theme.textColor,
+        ...(business.designStudio?.fontFamily
+          ? { fontFamily: getDesignFontCss(business.designStudio.fontFamily) }
+          : undefined),
       }}
     >
       {/* Decorative Cover / Top Banner if Available */}
@@ -489,18 +485,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/20 to-black/80" />
 
-          {/* Floating Top Bar (Dashboard Back, Module Links & Share) placed cleanly at top of banner */}
-          <div className="absolute top-0 left-0 right-0 w-full max-w-lg sm:max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto px-3.5 xs:px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 z-20 flex items-center justify-between">
-            {onBackToDashboard ? (
-              <button
-                type="button"
-                onClick={onBackToDashboard}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-black/40 hover:bg-black/60 text-white border border-white/20 cursor-pointer shadow-xs active:scale-95 touch-manipulation"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Dashboard</span>
-              </button>
-            ) : theme.showOfficialLinksBadge ? (
+          {/* Floating Top Bar (Module Links & Share) placed cleanly at top of banner */}
+          <div className="absolute top-0 left-0 right-0 w-full max-w-6xl mx-auto px-4 sm:px-8 py-3.5 sm:py-4 z-20 flex items-center justify-between">
+            {theme.showOfficialLinksBadge ? (
               <div className="flex items-center gap-2 opacity-80 text-xs sm:text-sm font-semibold tracking-wider uppercase text-white">
                 <Sparkles className="w-4 h-4 text-emerald-400" />
                 <span>Official Links</span>
@@ -553,19 +540,9 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           </div>
         </div>
       ) : (
-        /* Floating Top Bar (Dashboard Back, Module Links & Share) when no banner */
-        <div className="w-full max-w-lg sm:max-w-xl md:max-w-3xl lg:max-w-4xl px-3.5 xs:px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 z-20 flex items-center justify-between">
-          {onBackToDashboard ? (
-            <button
-              type="button"
-              onClick={onBackToDashboard}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition backdrop-blur-md bg-black/20 hover:bg-black/40 border border-white/10 cursor-pointer shadow-xs active:scale-95 touch-manipulation"
-              style={{ color: theme.textColor }}
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Dashboard</span>
-            </button>
-          ) : theme.showOfficialLinksBadge ? (
+        /* Floating Top Bar (Module Links & Share) when no banner */
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-3.5 sm:py-4 z-20 flex items-center justify-between">
+          {theme.showOfficialLinksBadge ? (
             <div className="flex items-center gap-2 opacity-70 text-xs sm:text-sm font-semibold tracking-wider uppercase" style={{ color: theme.textColor }}>
               <Sparkles className="w-4 h-4 text-emerald-400" />
               <span>Official Links</span>
@@ -620,7 +597,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       )}
 
       {/* Profile Header Container - Device Friendly & Fluid Scaling */}
-      <div className="w-full max-w-lg sm:max-w-xl md:max-w-3xl lg:max-w-4xl px-3.5 xs:px-4 sm:px-6 md:px-8 lg:px-10 pt-2 sm:pt-4 pb-28 z-10 flex flex-col items-center text-center bio-viewport-container">
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-2 sm:pt-4 pb-28 z-10 flex flex-col items-center text-center bio-viewport-container">
         {/* Profile Avatar with Verified Badge */}
         <div className={`relative mb-4 sm:mb-5 group ${(business.banner || business.coverImage) ? '-mt-16 sm:-mt-20 md:-mt-24' : 'mt-2 sm:mt-4'}`}>
           <div

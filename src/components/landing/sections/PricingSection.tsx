@@ -124,7 +124,7 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
           <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
-            {cms.badge || 'Transparent Pricing · Zero Commission'}
+            {cms.badge || 'Transparent Pricing · 0% PageBee Commission'}
           </p>
           <h2
             className="text-3xl sm:text-4xl lg:text-[46px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.035em] leading-[1.06]"
@@ -150,7 +150,7 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
           </h2>
           <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
             {cms.subtitle ||
-              'Zero commission on every order and booking. Keep 100% of your UPI payments.'}
+              '0% PageBee platform commission on your orders, bookings, and leads across every plan. Standard payment gateway charges apply only if you enable an online gateway.'}
           </p>
 
           {/* Compact Billing Toggle + Currency Switcher Pill */}
@@ -363,20 +363,24 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
           </div>
         </div>
 
-        {/* Direct 0% Fee UPI Strip (shown prominently for Indian visitors) */}
+        {/* Direct UPI Strip (shown prominently for Indian visitors) */}
         {selectedCurrency === 'INR' && (
           <div className="mt-12 flex justify-center">
-            <UpiPaymentsStrip centered label="Direct 0% Fee Payments" />
+            <UpiPaymentsStrip centered label="Direct UPI · 0% PageBee Commission" />
           </div>
         )}
 
-        {/* Footer Guarantee Note */}
-        <div className="mt-6 flex items-center justify-center gap-2 text-center text-xs sm:text-sm text-slate-600 font-medium">
-          <ShieldCheck className="w-4 h-4 text-[#166534] shrink-0" />
-          <span>
-            {cms.footerNote ||
-              '0% transaction fee across all plans · Cancel or switch anytime · Direct UPI settlements.'}
-          </span>
+        {/* Transparent Commission vs Gateway Fee Disclosure */}
+        <div className="mt-8 max-w-4xl mx-auto p-4 sm:p-5 rounded-2xl bg-white border border-[#DCE8DF] flex items-start gap-3 text-left text-xs sm:text-sm text-slate-600 leading-relaxed">
+          <ShieldCheck className="w-5 h-5 text-[#166534] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold text-[#0F172A]">
+              0% PageBee platform commission — clear fee breakdown
+            </p>
+            <p>
+              PageBee does not take a percentage cut from your orders, bookings, or enquiries on any plan. Direct UPI payments settle straight into your account without PageBee fees. If you choose to enable a third-party online payment gateway (such as Razorpay for cards, netbanking, or wallets), standard gateway and bank processing charges apply directly from that provider.
+            </p>
+          </div>
         </div>
       </div>
     </section>

@@ -37,6 +37,7 @@ interface HeaderProps {
   onOpenShareModal: () => void;
   onNavigateToNotifications?: () => void;
   onNavigateToCrm?: () => void;
+  onNavigateToPages?: () => void;
   userName?: string | null;
   onLogout?: () => void;
   onOpenSettings?: () => void;
@@ -52,6 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenShareModal,
   onNavigateToNotifications,
   onNavigateToCrm,
+  onNavigateToPages,
   userName,
   onLogout,
   onOpenSettings,
@@ -306,7 +308,18 @@ export const Header: React.FC<HeaderProps> = ({
                           )}
                         </div>
                         <div className="min-w-0 text-left flex-1">
-                          <span className="truncate block font-semibold text-xs text-[var(--t1)]">{b.name}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate font-semibold text-xs text-[var(--t1)]">{b.name}</span>
+                            <span
+                              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                                b.status === 'draft' || b.publicProfileStatus === 'draft' || b.isPublished === false
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-emerald-100 text-[#14532D]'
+                              }`}
+                            >
+                              {b.status === 'draft' || b.publicProfileStatus === 'draft' || b.isPublished === false ? 'Draft' : 'Live'}
+                            </span>
+                          </div>
                           <span className="text-[10px] font-mono block truncate text-[var(--g600)]">
                             {bUrl.replace(/^https?:\/\//, '')}
                           </span>
@@ -339,7 +352,20 @@ export const Header: React.FC<HeaderProps> = ({
                 })}
               </div>
 
-              <div className="pt-2 mt-1 border-t border-[var(--border)]">
+              <div className="pt-2 mt-1 border-t border-[var(--border)] space-y-1">
+                {onNavigateToPages && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBizDropdownOpen(false);
+                      onNavigateToPages();
+                    }}
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold text-[var(--t1)] hover:bg-[var(--bg)] border border-[var(--border)] rounded-xl transition cursor-pointer"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-[var(--g600)]" />
+                    <span>Manage All Pages &amp; Stores</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -349,7 +375,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold text-[var(--g700)] hover:bg-[var(--g100)] rounded-xl transition cursor-pointer"
                 >
                   <Store className="w-3.5 h-3.5" />
-                  <span>Create New Store or Profile</span>
+                  <span>Create New Page or Store</span>
                 </button>
               </div>
             </div>

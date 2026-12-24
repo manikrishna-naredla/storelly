@@ -26,7 +26,7 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
   const [activeModule, setActiveModule] = useState<InteractiveModuleKey>('biolink');
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="min-h-screen overflow-x-clip bg-[#FFFFFF] text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif]">
       {/* 1. Fixed 72px Sticky Navbar */}
       <LandingNavbar onOpenAuth={onOpenAuth} />
 

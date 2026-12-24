@@ -55,6 +55,7 @@ interface SpecializedTemplateEditorProps {
   setActiveTab: (tab: DashboardTab) => void;
   onOpenStorefront: () => void;
   onBusinessUpdated?: (updated: BusinessProfile) => void;
+  initialSectionTab?: 'content' | 'theme' | 'qr';
 }
 
 const INPUT_CLASS =
@@ -71,6 +72,7 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
   setActiveTab,
   onOpenStorefront,
   onBusinessUpdated,
+  initialSectionTab = 'content',
 }) => {
   const templateId = business.specializedTemplate as SpecializedTemplateId;
   const meta = SPECIALIZED_TEMPLATE_META[templateId] || SPECIALIZED_TEMPLATE_META.wedding;
@@ -78,7 +80,11 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
   const [data, setData] = useState<SpecializedTemplateData>(() =>
     resolveSpecializedData(business)
   );
-  const [sectionTab, setSectionTab] = useState<'content' | 'theme' | 'qr'>('content');
+  const [sectionTab, setSectionTab] = useState<'content' | 'theme' | 'qr'>(initialSectionTab);
+
+  useEffect(() => {
+    setSectionTab(initialSectionTab);
+  }, [initialSectionTab]);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);

@@ -37,7 +37,7 @@ import {
   Clock,
 } from 'lucide-react';
 
-// Static ES imports from src/assets/images/ for authentic Storelly previews
+// Static ES imports from src/assets/images/ for authentic PageBee previews
 import creatorFilmmakerImg from '../../../assets/images/creator_filmmaker_hub_1797173547506.jpg';
 import creatorPortfolioImg from '../../../assets/images/creator_ui_portfolio_1797173548761.jpg';
 import creatorEducatorImg from '../../../assets/images/creator_educator_notes_1797173550104.jpg';
@@ -113,8 +113,8 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
         icon: <MessageCircle className="w-4 h-4" />,
       },
       {
-        title: '100% Direct UPI settlement',
-        desc: 'Zero commission on orders — payments go straight into your GPay, PhonePe, or Paytm.',
+        title: 'Direct UPI settlement',
+        desc: '0% PageBee commission on orders — direct UPI goes straight to your account.',
         icon: <CheckCircle2 className="w-4 h-4" />,
       },
     ],
@@ -258,8 +258,8 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
         icon: <Hash className="w-4 h-4" />,
       },
       {
-        title: '0% creator platform fee',
-        desc: 'Keep every rupee via direct UPI instead of paying 10–15% marketplace commissions.',
+        title: '0% PageBee platform commission',
+        desc: 'Keep direct UPI payments with zero PageBee commission (gateway fees apply if enabled).',
         icon: <Download className="w-4 h-4" />,
       },
     ],
@@ -355,10 +355,10 @@ const MODULE_STAGE_ITEMS: ModuleStageItem[] = [
 ];
 
 /**
- * 100% AUTHENTIC STORELLY REAL OUTPUT RENDERER
- * Faithfully mirrors the actual React components in src/components/storefront/* and src/components/biolink/*
+ * Authentic PageBee screen output renderer
+ * Mirrors the live React components in src/components/storefront/* and src/components/biolink/*
  */
-const RealStorellyPhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) => {
+const RealPageBeePhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) => {
   const renderBody = () => {
     switch (mod.id) {
       case 'vendor':
@@ -946,7 +946,7 @@ const RealStorellyPhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) =>
                     Mobile Banking Redesign
                   </p>
                   <p className="text-[9.5px] text-slate-600 leading-relaxed">
-                    Complete iOS &amp; Android component library driving +42% onboarding completion.
+                    Complete iOS &amp; Android component library built for fast mobile onboarding.
                   </p>
                   <div className="pt-1 flex items-center justify-between">
                     <span className="text-[9.5px] font-bold text-[#14532D]">
@@ -1025,7 +1025,7 @@ const RealStorellyPhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) =>
                       <span className="text-[10px] text-slate-400 line-through ml-1.5">₹999</span>
                     </div>
                     <span className="text-[9px] font-bold text-[#166534]">
-                      500+ Downloads
+                      Instant PDF
                     </span>
                   </div>
                 </div>
@@ -1110,7 +1110,7 @@ const RealStorellyPhoneScreen: React.FC<{ mod: ModuleStageItem }> = ({ mod }) =>
 
               <div className="rounded-xl bg-[#F6FAF7] border border-[#DCE8DF] p-2.5 text-left text-[9.5px] text-slate-600 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#166534] shrink-0" />
-                <span>Direct 0% fee UPI + instant WhatsApp booking summary</span>
+                <span>Direct UPI (0% PageBee fee) + WhatsApp booking summary</span>
               </div>
             </div>
 
@@ -1441,7 +1441,7 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#166534]" />
-                  0% UPI commission
+                  0% PageBee platform commission
                 </span>
               </div>
             </div>
@@ -1531,7 +1531,7 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
                     }`}
                   >
                     <div className="w-full h-full rounded-[32px] overflow-hidden bg-white">
-                      <RealStorellyPhoneScreen mod={item} />
+                      <RealPageBeePhoneScreen mod={item} />
                     </div>
                   </motion.div>
                 );

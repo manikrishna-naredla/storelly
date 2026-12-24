@@ -98,7 +98,7 @@ const HERO_SLIDES: HeroSlide[] = [
     tagLabel: 'Creator Studio',
     title: 'Bio Link Hub & vCard',
     caption: 'Social Links · Direct vCard · #12 Search',
-    subDetail: '0% Fee Direct UPI Creator Hub',
+    subDetail: '0% PageBee Commission · Direct UPI',
     image: creatorFilmmakerImg,
     moduleKey: 'biolink',
     intent: 'bio',
@@ -124,7 +124,7 @@ const HERO_SLIDES: HeroSlide[] = [
     tagLabel: 'Vendor OS · Fashion',
     title: 'Fashion & Ethnic Boutique',
     caption: 'Size & Color Variants · Live Cart',
-    subDetail: 'Zero Commission Direct WhatsApp Orders',
+    subDetail: '0% PageBee Commission · Direct WhatsApp',
     image: vendorBoutiqueImg,
     moduleKey: 'vendor',
     intent: 'storefront',
@@ -149,8 +149,8 @@ const HERO_SLIDES: HeroSlide[] = [
     group: 'creators',
     tagLabel: 'Digital Products',
     title: 'PDFs, Notes & Presets',
-    caption: 'Instant File Unlock · 0% Fee UPI',
-    subDetail: 'Keep 100% of Every Sale',
+    caption: 'Instant File Unlock · Direct UPI',
+    subDetail: '0% PageBee Platform Commission',
     image: creatorEducatorImg,
     moduleKey: 'digital',
     intent: 'digital_products',
@@ -372,7 +372,7 @@ export const HeroVerticalDeck: React.FC<HeroVerticalDeckProps> = ({
         {/* Subtle Forest-Green Elliptical Orbit Ring Under the Circular Loop */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-[360px] sm:w-[440px] h-[64px] rounded-[100%] border border-[#14532D]/20 bg-gradient-to-b from-[#14532D]/[0.05] to-transparent"
+          className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-[280px] sm:w-[440px] h-[64px] rounded-[100%] border border-[#14532D]/20 bg-gradient-to-b from-[#14532D]/[0.05] to-transparent"
         />
 
         {slides.map((slide, idx) => {

@@ -9,18 +9,18 @@ const TRUST_ITEMS = [
   },
   {
     icon: <Zap className="w-5 h-5" />,
-    title: '0% Commission',
-    subtitle: 'Keep 100% of every sale',
+    title: '0% PageBee Commission',
+    subtitle: 'Gateway fees apply if enabled',
   },
   {
     icon: <ShoppingBag className="w-5 h-5" />,
-    title: 'Instant Storefront',
-    subtitle: 'Live in under 5 minutes',
+    title: '6 Ready Templates',
+    subtitle: 'Events, Real Estate, Menus & more',
   },
   {
     icon: <ShieldCheck className="w-5 h-5" />,
-    title: 'Secure Direct UPI',
-    subtitle: 'Instant settlements to you',
+    title: 'Direct UPI & Free Flows',
+    subtitle: 'No payment gate on free forms',
   },
 ];
 

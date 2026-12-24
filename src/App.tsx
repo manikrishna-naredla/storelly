@@ -137,6 +137,7 @@ const StorePaymentsManager = lazyWithRetry(() => import('./components/dashboard/
 const StoreSettings = lazyWithRetry(() => import('./components/dashboard/StoreSettings').then(m => ({ default: m.StoreSettings })));
 const NotificationHistoryView = lazyWithRetry(() => import('./components/dashboard/NotificationHistoryView').then(m => ({ default: m.NotificationHistoryView })));
 const BioProfileManager = lazyWithRetry(() => import('./components/biolink/BioProfileManager').then(m => ({ default: m.BioProfileManager })));
+const AiDesignStudio = lazyWithRetry(() => import('./components/dashboard/AiDesignStudio').then(m => ({ default: m.AiDesignStudio })));
 const DigitalCardPreview = lazyWithRetry(() => import('./components/common/DigitalCardPreview').then(m => ({ default: m.DigitalCardPreview })));
 const MasterAdminDashboard = lazyWithRetry(() => import('./components/admin/MasterAdminDashboard').then(m => ({ default: m.MasterAdminDashboard })));
 const MasterAdminLogin = lazyWithRetry(() => import('./components/admin/MasterAdminLogin').then(m => ({ default: m.MasterAdminLogin })));
@@ -1704,6 +1705,10 @@ function MainContent() {
               setActiveTab('customers');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onNavigateToPages={() => {
+              setActiveTab('agency');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             userName={currentUser.displayName || currentUser.email}
             onLogout={logout}
             onOpenSettings={() => setActiveTab('settings')}
@@ -1958,6 +1963,20 @@ function MainContent() {
               </div>
             )}
 
+            {activeTab === 'design' && (
+              <AiDesignStudio
+                business={biz}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+                onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
+                onNavigateTab={setActiveTab}
+              />
+            )}
+
             {activeTab === 'agency' && (
               <AgencyManager
                 businesses={businesses}
@@ -1965,6 +1984,10 @@ function MainContent() {
                 onSelectBusiness={(clientBiz) => {
                   selectBusiness(clientBiz);
                   setActiveTab('overview');
+                }}
+                onOpenSettings={(clientBiz) => {
+                  selectBusiness(clientBiz);
+                  setActiveTab('settings');
                 }}
                 onBusinessCreated={(newClient) => {
                   setBusinesses((prev) => [newClient, ...prev.filter((b) => b.id !== newClient.id)]);

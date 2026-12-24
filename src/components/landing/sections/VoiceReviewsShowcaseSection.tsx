@@ -2,80 +2,74 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Play,
   Pause,
-  Star,
   Mic,
   Code2,
   Copy,
   Check,
   ShieldCheck,
   ArrowRight,
+  MessageSquareText,
+  Video,
+  Globe,
 } from 'lucide-react';
 
-// Real ES-imported customer portraits
-import testimonialPriyaImg from '../../../assets/images/testimonial_priya_founder_1797215346775.jpg';
-import testimonialRahulImg from '../../../assets/images/testimonial_rahul_creator_1797215347330.jpg';
-import testimonialAnanyaImg from '../../../assets/images/testimonial_ananya_boutique_1797215350432.jpg';
-
-interface VoiceSample {
+interface VoiceDemoItem {
   id: string;
-  customerName: string;
-  city: string;
-  businessTag: string;
+  label: string;
+  useCase: string;
   durationSec: number;
-  transcript: string;
+  sampleDescription: string;
   bars: number[];
   noteFreqs: number[];
 }
 
-const VOICE_SAMPLES: VoiceSample[] = [
+const VOICE_DEMO_ITEMS: VoiceDemoItem[] = [
   {
-    id: 'voice-1',
-    customerName: 'Kavitha Reddy',
-    city: 'Hyderabad',
-    businessTag: 'Verified Buyer · Festive Sarees',
+    id: 'voice-demo-1',
+    label: 'Retail & WhatsApp Store',
+    useCase: 'Example Voice Review Layout',
     durationSec: 12,
-    transcript:
-      'Ordered two Chanderi silk sets directly on WhatsApp and paid via PhonePe. Arrived neatly packed the very next afternoon!',
+    sampleDescription:
+      'Shoppers tap Record inside the browser after pickup or delivery, leave a short voice note without creating an account, and wait for your approval before it appears live.',
     bars: [30, 52, 74, 48, 86, 100, 68, 42, 78, 92, 58, 40, 82, 95, 64, 46, 72, 88, 54, 38, 66, 48],
     noteFreqs: [330, 392, 440, 523.25],
   },
   {
-    id: 'voice-2',
-    customerName: 'Vikram Menon',
-    city: 'Bengaluru',
-    businessTag: 'Verified Student · DSA PDF Guide',
+    id: 'voice-demo-2',
+    label: 'Educators, Services & Local Shops',
+    useCase: 'Example Audio Feedback Flow',
     durationSec: 10,
-    transcript:
-      'Typed #07 on Rahul’s bio page, unlocked the interview guide in seconds, and booked a 1:1 mock interview slot the same week.',
+    sampleDescription:
+      'Approve, reject, or feature submitted audio notes inside your PageBee dashboard, then show them cleanly on your storefront or embed them on another site.',
     bars: [26, 44, 62, 88, 54, 72, 96, 60, 38, 84, 76, 48, 90, 66, 42, 78, 92, 58, 44, 68, 52, 34],
     noteFreqs: [293.66, 369.99, 440, 587.33],
   },
 ];
 
-const TEXT_REVIEWS = [
+const REVIEW_FORMAT_CARDS = [
   {
-    name: 'Ananya Deshmukh',
-    role: 'Founder, Ananya Handloom Boutique · Pune',
-    metric: '0% commission on festive orders',
-    quote:
-      'Before PageBee.in, I spent two hours every night sending individual saree photos on WhatsApp. Now buyers browse sizes, pay via direct UPI, and send ready-to-pack orders automatically.',
-    photo: testimonialAnanyaImg,
+    icon: Mic,
+    badge: 'Audio Notes',
+    title: 'Browser-Native Voice Recording',
+    description:
+      'Let customers record quick voice reviews directly from their mobile browser with zero app downloads or forced logins.',
+    footer: 'Owner approval required before publishing',
   },
   {
-    name: 'Rahul Verma',
-    role: 'Tech Educator & YouTube Creator · Bengaluru',
-    metric: '500+ PDF downloads via #codes',
-    quote:
-      'Adding Reel Code #12 to my coding guides completely replaced manual DM replies. Viewers open my bio link, search the code, and download the PDF in ten seconds.',
-    photo: testimonialRahulImg,
+    icon: MessageSquareText,
+    badge: 'Text & Star Ratings',
+    title: 'Structured Moderation Queue',
+    description:
+      'Collect written feedback and ratings alongside voice notes, then pin your favorites and hide spam from one dashboard view.',
+    footer: 'Works across storefronts & counter hubs',
   },
   {
-    name: 'Priya Nair',
-    role: 'Owner, Spice & Crumbs Bakery · Kochi',
-    metric: 'Repeat orders from Counter QR',
-    quote:
-      'We printed our A4 Counter QR poster right from PageBee.in. Walk-in buyers claim our weekend offer pass, join our VIP WhatsApp list, and reorder directly for birthdays.',
-    photo: testimonialPriyaImg,
+    icon: Video,
+    badge: 'Portable Embed',
+    title: 'Share Anywhere With /widget.js',
+    description:
+      'Display approved PageBee reviews as a Grid, Carousel, or Floating Badge on Shopify, WordPress, Framer, or custom HTML sites.',
+    footer: 'Single lightweight script tag',
   },
 ];
 
@@ -88,8 +82,8 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
 }) => {
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, number>>({
-    'voice-1': 0,
-    'voice-2': 0,
+    'voice-demo-1': 0,
+    'voice-demo-2': 0,
   });
   const [embedStyle, setEmbedStyle] = useState<'grid' | 'carousel' | 'floating'>('grid');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -99,7 +93,9 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
 
   const playGentleAcousticCue = (freqs: number[]) => {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       if (!audioCtxRef.current) {
         audioCtxRef.current = new AudioCtx();
@@ -115,7 +111,7 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, now + idx * 0.14);
         gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.14 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.04, now + idx * 0.14 + 0.04);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.35);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -133,7 +129,7 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
       return;
     }
 
-    const activeSample = VOICE_SAMPLES.find((s) => s.id === playingId);
+    const activeSample = VOICE_DEMO_ITEMS.find((s) => s.id === playingId);
     if (!activeSample) return;
 
     timerRef.current = window.setInterval(() => {
@@ -152,7 +148,7 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
     };
   }, [playingId]);
 
-  const handleTogglePlay = (sample: VoiceSample) => {
+  const handleTogglePlay = (sample: VoiceDemoItem) => {
     if (playingId === sample.id) {
       setPlayingId(null);
     } else {
@@ -162,7 +158,8 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
   };
 
   const handleCopyEmbed = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
     const snippet = `<script src="${origin}/widget.js" data-brand="your-store" data-theme="${embedStyle}" async></script>`;
     navigator.clipboard?.writeText(snippet).catch(() => {});
     setCopiedCode(true);
@@ -185,13 +182,11 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
               className="text-3xl sm:text-4xl lg:text-[46px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.035em] leading-[1.06]"
               style={{ textWrap: 'balance' }}
             >
-              Real customer proof.{' '}
-              <span className="text-[#14532D]">
-                Voices that convert.
-              </span>
+              Collect real feedback.{' '}
+              <span className="text-[#14532D]">Publish only what you approve.</span>
             </h2>
             <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-              Customers record a 15-second voice review or short video straight in their browser without signing in. Approve, pin featured reviews, and embed them on any external website with one line of code.
+              PageBee includes browser-native voice, text, and video review collection with moderation controls — plus a lightweight embed script for any external website.
             </p>
           </div>
 
@@ -200,14 +195,14 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
             onClick={() => onOpenAuth('signup', 'reviews')}
             className="min-h-[46px] px-6 py-3 rounded-full bg-[#14532D] hover:bg-[#166534] text-white text-sm font-bold inline-flex items-center gap-2 self-start lg:self-auto cursor-pointer transition-colors"
           >
-            <span>Collect Voice Reviews Free</span>
+            <span>Set Up Reviews Free</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Dual Playable Voice Waveform Cards + Live Embed Snippet */}
+        {/* Interactive Player Layout Previews + Live Embed Snippet */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {VOICE_SAMPLES.map((sample) => {
+          {VOICE_DEMO_ITEMS.map((sample) => {
             const isPlaying = playingId === sample.id;
             const pct = progressMap[sample.id] || 0;
             const elapsedSec = Math.round((pct / 100) * sample.durationSec);
@@ -220,32 +215,26 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-extrabold text-[#0F172A]">
-                        {sample.customerName}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {sample.city} · {sample.businessTag}
-                      </p>
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#EDF7F0] text-[#14532D] text-[10px] font-bold uppercase tracking-wider mb-1.5">
+                        Interactive UI Preview
+                      </span>
+                      <p className="text-sm font-extrabold text-[#0F172A]">{sample.label}</p>
+                      <p className="text-xs text-slate-500">{sample.useCase}</p>
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <Star
-                          key={i}
-                          className="w-3.5 h-3.5 fill-amber-400 text-amber-400"
-                        />
-                      ))}
+                    <div className="w-8 h-8 rounded-full bg-[#F6FAF7] border border-[#DCE8DF] flex items-center justify-center shrink-0">
+                      <Mic className="w-4 h-4 text-[#14532D]" />
                     </div>
                   </div>
 
-                  {/* Interactive Waveform Player */}
+                  {/* Interactive Waveform UI Preview */}
                   <div className="p-3.5 rounded-2xl bg-[#F6FAF7] border border-[#DCE8DF] flex items-center gap-3.5">
                     <button
                       type="button"
                       onClick={() => handleTogglePlay(sample)}
                       aria-label={
                         isPlaying
-                          ? `Pause voice review by ${sample.customerName}`
-                          : `Play voice review by ${sample.customerName}`
+                          ? `Pause interactive waveform preview for ${sample.label}`
+                          : `Play interactive waveform preview for ${sample.label}`
                       }
                       className="w-11 h-11 rounded-full bg-[#14532D] hover:bg-[#166534] text-white flex items-center justify-center shrink-0 shadow-sm transition-transform active:scale-95 cursor-pointer"
                     >
@@ -283,8 +272,8 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
                       </div>
                       <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-500 tabular-nums">
                         <span className="inline-flex items-center gap-1 text-[#166534]">
-                          <Mic className="w-3 h-3" />
-                          {isPlaying ? 'Playing Voice Note' : 'Tap to preview'}
+                          <Globe className="w-3 h-3" />
+                          {isPlaying ? 'Simulating playback' : 'Preview animation'}
                         </span>
                         <span>
                           0:{String(elapsedSec).padStart(2, '0')} / 0:
@@ -294,17 +283,17 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
                     </div>
                   </div>
 
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed italic">
-                    &ldquo;{sample.transcript}&rdquo;
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {sample.sampleDescription}
                   </p>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-500">
                   <span className="inline-flex items-center gap-1 text-[#166534]">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Verified Voice Review
+                    Moderation Enabled
                   </span>
-                  <span>15s Browser Recorder</span>
+                  <span>Live pages play real audio</span>
                 </div>
               </div>
             );
@@ -318,11 +307,11 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
                   <Code2 className="w-4 h-4" />
                   <span>Website Embed Widget</span>
                 </span>
-                <span className="text-[11px] font-semibold text-slate-300">Zero iframe lag</span>
+                <span className="text-[11px] font-semibold text-slate-300">1-line script</span>
               </div>
 
               <h3 className="text-xl font-heading font-black text-white leading-snug">
-                Embed your approved reviews on any website in 10 seconds.
+                Embed your approved reviews on any website.
               </h3>
 
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
@@ -367,48 +356,37 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
           </div>
         </div>
 
-        {/* Verified Text Review Cards with Real Customer Portraits */}
-        <div id="testimonials" className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TEXT_REVIEWS.map((review) => (
-            <article
-              key={review.name}
-              className="rounded-3xl bg-white border border-[#DCE8DF] p-6 shadow-xs flex flex-col justify-between gap-6"
-            >
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#166534]">
-                    {review.metric}
-                  </span>
-                  <div className="flex items-center gap-0.5">
-                    {[0, 1, 2, 3, 4].map((i) => (
-                      <Star
-                        key={i}
-                        className="w-3.5 h-3.5 fill-amber-400 text-amber-400"
-                      />
-                    ))}
+        {/* Review Capabilities Strip (Replaces fabricated customer testimonials) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {REVIEW_FORMAT_CARDS.map((card) => {
+            const Icon = card.icon;
+            return (
+              <article
+                key={card.title}
+                className="rounded-3xl bg-[#F6FAF7] border border-[#DCE8DF] p-6 flex flex-col justify-between gap-5"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-white border border-[#DCE8DF] text-[#14532D]">
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#166534]">
+                      {card.badge}
+                    </span>
                   </div>
-                </div>
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  &ldquo;{review.quote}&rdquo;
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3.5 pt-4 border-t border-slate-100">
-                <img
-                  src={review.photo}
-                  alt={review.name}
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-full object-cover border-2 border-[#E2ECE5] shrink-0"
-                />
-                <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold text-[#0F172A] truncate">
-                    {review.name}
+                  <h3 className="text-base font-['Outfit',sans-serif] font-extrabold text-[#0F172A]">
+                    {card.title}
                   </h3>
-                  <p className="text-xs text-slate-500 truncate">{review.role}</p>
+                  <p className="text-sm text-slate-600 leading-relaxed">{card.description}</p>
                 </div>
-              </div>
-            </article>
-          ))}
+
+                <div className="pt-4 border-t border-[#DCE8DF] text-xs font-semibold text-[#14532D] inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{card.footer}</span>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

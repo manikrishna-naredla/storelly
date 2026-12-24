@@ -289,7 +289,7 @@ const CREATOR_VERTICALS: CreatorVerticalCard[] = [
     group: 'monetize',
     moduleTitle: '1:1 Paid Consultations',
     brandExample: 'Mentors & Advisors',
-    highlights: 'Time-slot calendar booking with upfront 0% fee UPI payments.',
+    highlights: 'Time-slot calendar booking with direct UPI payments (0% PageBee commission).',
     image: creatorConsultationImg,
     moduleKey: 'bookings',
     intent: 'bookings',
@@ -391,36 +391,36 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
   return (
     <div id="vertical-showcase" className="scroll-mt-24">
       <style>{`
-        @keyframes storellyMarqueeLeft {
+        @keyframes pagebeeMarqueeLeft {
           0% { transform: translate3d(0, 0, 0); }
           100% { transform: translate3d(-50%, 0, 0); }
         }
-        @keyframes storellyMarqueeRight {
+        @keyframes pagebeeMarqueeRight {
           0% { transform: translate3d(-50%, 0, 0); }
           100% { transform: translate3d(0, 0, 0); }
         }
-        .storelly-vendor-marquee {
+        .pagebee-vendor-marquee {
           display: flex;
           width: max-content;
-          animation: storellyMarqueeLeft 58s linear infinite;
+          animation: pagebeeMarqueeLeft 58s linear infinite;
           will-change: transform;
         }
-        .storelly-creator-marquee {
+        .pagebee-creator-marquee {
           display: flex;
           width: max-content;
-          animation: storellyMarqueeRight 42s linear infinite;
+          animation: pagebeeMarqueeRight 42s linear infinite;
           will-change: transform;
         }
-        .storelly-marquee-wrap:hover .storelly-vendor-marquee,
-        .storelly-marquee-wrap:hover .storelly-creator-marquee {
+        .pagebee-marquee-wrap:hover .pagebee-vendor-marquee,
+        .pagebee-marquee-wrap:hover .pagebee-creator-marquee {
           animation-play-state: paused;
         }
-        .storelly-marquee-paused {
+        .pagebee-marquee-paused {
           animation-play-state: paused !important;
         }
         @media (prefers-reduced-motion: reduce) {
-          .storelly-vendor-marquee,
-          .storelly-creator-marquee {
+          .pagebee-vendor-marquee,
+          .pagebee-creator-marquee {
             animation: none !important;
           }
         }
@@ -498,7 +498,7 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
         </div>
 
         {/* Continuous 9:16 Portrait Slider for All 17 Vendor Verticals */}
-        <div className="storelly-marquee-wrap relative w-full overflow-hidden py-2">
+        <div className="pagebee-marquee-wrap relative w-full overflow-hidden py-2">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-20 bg-gradient-to-r from-white to-transparent z-10"
@@ -509,8 +509,8 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
           />
 
           <div
-            className={`storelly-vendor-marquee gap-5 px-4 ${
-              vendorPaused ? 'storelly-marquee-paused' : ''
+            className={`pagebee-vendor-marquee gap-5 px-4 ${
+              vendorPaused ? 'pagebee-marquee-paused' : ''
             }`}
           >
             {vendorTrack.map((card, idx) => (
@@ -649,7 +649,7 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
         </div>
 
         {/* Continuous Reverse-Direction 9:16 Portrait Slider for Creators */}
-        <div className="storelly-marquee-wrap relative w-full overflow-hidden py-2">
+        <div className="pagebee-marquee-wrap relative w-full overflow-hidden py-2">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-20 bg-gradient-to-r from-[#F6FAF7] to-transparent z-10"
@@ -660,8 +660,8 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
           />
 
           <div
-            className={`storelly-creator-marquee gap-5 px-4 ${
-              creatorPaused ? 'storelly-marquee-paused' : ''
+            className={`pagebee-creator-marquee gap-5 px-4 ${
+              creatorPaused ? 'pagebee-marquee-paused' : ''
             }`}
           >
             {creatorTrack.map((card, idx) => (

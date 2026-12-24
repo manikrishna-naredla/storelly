@@ -236,7 +236,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
             </div>
 
             {/* Giant Wordmark with Animated Honeybee Chain-Link Mascot Perched on "Bee" */}
-            <h1 className="text-6xl sm:text-7xl xl:text-8xl font-['Outfit',sans-serif] font-black tracking-[-0.04em] leading-none select-none mb-4 pt-6 sm:pt-8">
+            <h1 className="mt-3 sm:mt-4 text-6xl sm:text-7xl xl:text-8xl font-['Outfit',sans-serif] font-black tracking-[-0.04em] leading-none select-none mb-4 pt-6 sm:pt-8">
               <span className="text-[#14532D]">Page</span>
               <span className="relative inline-block text-[#0F172A]">
                 Bee
@@ -355,7 +355,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
 
         {/* Editorial Tagline */}
         <p className="text-sm sm:text-base font-semibold text-[#475569] tracking-tight mb-4">
-          Less DMs, more sales <span aria-hidden="true" className="mx-2 text-slate-300">·</span> One link, zero commission.
+          One Smart Brand Page for Links, WhatsApp Orders &amp; UPI Payments <span aria-hidden="true" className="mx-2 text-slate-300">·</span> 0% PageBee commission.
         </p>
 
         {/* Bold Subheading */}
@@ -364,7 +364,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
           style={{ textWrap: 'balance' }}
         >
           An All-in-One Page &amp; Store OS for{' '}
-          <span className="text-[#14532D]">Creators &amp; Brands</span>
+          <span className="text-[#14532D]">Creators, Shops &amp; Communities</span>
         </h2>
 
         {/* Concise 2-Line Description */}
@@ -376,8 +376,8 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
             heroSubtitle
           ) : (
             <>
-              Unite Bio Links, Reel Code Finder, WhatsApp Store, Offers, Stamp Cards, and Voice Reviews in one fast page — share{' '}
-              <span className="font-semibold text-[#0F172A]">yourname.pagebee.in</span> and keep 100% of every sale.
+              Launch WhatsApp storefronts, Bio Links, Reel Code Finder, QR menus, wedding invites, property showcases, and free lead-capture pages on{' '}
+              <span className="font-semibold text-[#0F172A]">pagebee.in/yourname</span> with 0% PageBee platform commission.
             </>
           )}
         </p>
@@ -395,16 +395,16 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
 
           <button
             type="button"
-            onClick={() => scrollToSection('interactive-modules')}
+            onClick={() => scrollToSection('specialized-templates')}
             className="min-h-[50px] bg-white hover:bg-[#EDF7F0] border border-slate-300 text-slate-900 rounded-full px-7 py-3.5 font-bold text-sm sm:text-base shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5 text-[#14532D] shrink-0" />
-            <span>Explore the tools</span>
+            <span>Explore 6 templates</span>
           </button>
         </div>
 
-        {/* Direct 0% Fee UPI Strip */}
-        <UpiPaymentsStrip align="responsive" label="Direct 0% Fee Payments" className="mb-6 w-full" />
+        {/* Direct UPI Strip */}
+        <UpiPaymentsStrip align="responsive" label="Direct UPI · 0% PageBee Commission" className="mb-6 w-full" />
 
         {/* Bottom Micro-Row */}
         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2.5 text-xs font-semibold text-[#475569]">

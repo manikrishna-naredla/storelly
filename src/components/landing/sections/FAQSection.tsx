@@ -2,12 +2,47 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Minus, Mail, Phone, MapPin, CheckCircle2 } from 'lucide-react';
 import { adminGetPlatformConfig, DEFAULT_PLATFORM_CONFIG } from '../../../services/adminService';
 
+const normalizeFaqItems = (items: Array<{ q: string; a: string }>): Array<{ q: string; a: string }> => {
+  const cleaned = items
+    .map((item) => {
+      let question = String(item.q || '').replace(/Storelly/gi, 'PageBee');
+      let answer = String(item.a || '').replace(/Storelly/gi, 'PageBee');
+      if (
+        /commission/i.test(question) &&
+        !/gateway/i.test(answer) &&
+        !/processing/i.test(answer)
+      ) {
+        answer = `${answer.replace(/\.$/, '')}. Note: 0% applies to PageBee's platform commission only — if you enable a third-party payment gateway (such as Razorpay for cards or netbanking), standard gateway and bank processing charges still apply.`;
+      }
+      return { q: question, a: answer };
+    })
+    .filter((f) => f.q && f.a);
+
+  const hasTemplatesFaq = cleaned.some((f) => /template|wedding|real estate|grievance/i.test(f.q));
+  if (!hasTemplatesFaq) {
+    cleaned.push({
+      q: 'What are the 6 specialized PageBee templates?',
+      a: 'PageBee includes dedicated editors and full-width pages for Weddings & Functions, Real Estate & Developers, Printing Shops & Agencies, Colleges/Coaching/Teachers, Restaurants/Dhabas QR Menus, and Leaders/Trusts/Temples. Free actions like RSVPs, PDF lead magnets, site-visit enquiries, QR menus, and public grievances require zero payment prompts.',
+    });
+  }
+
+  const hasUrlFaq = cleaned.some((f) => /url|slug|link format|pagebee\.in/i.test(f.q));
+  if (!hasUrlFaq) {
+    cleaned.push({
+      q: 'What link format do my customers open?',
+      a: 'Every published page shares a clean primary link formatted as https://pagebee.in/{slug} (no @ or www prefix required). Existing /@{slug} and {slug}.pagebee.in links remain backward-compatible.',
+    });
+  }
+
+  return cleaned;
+};
+
 export const FAQSection: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [faqs, setFaqs] = useState<Array<{ q: string; a: string }>>(() =>
-    DEFAULT_PLATFORM_CONFIG.faqs.map((f) => ({ q: f.question, a: f.answer }))
+    normalizeFaqItems(DEFAULT_PLATFORM_CONFIG.faqs.map((f) => ({ q: f.question, a: f.answer })))
   );
   const [supportPhone, setSupportPhone] = useState(DEFAULT_PLATFORM_CONFIG.supportConfig.whatsapp || '+91 98765 43210');
   const [supportEmail, setSupportEmail] = useState(DEFAULT_PLATFORM_CONFIG.supportConfig.email || 'support@pagebee.in');
@@ -15,7 +50,11 @@ export const FAQSection: React.FC = () => {
   useEffect(() => {
     const applyConfig = (cfg: any) => {
       if (Array.isArray(cfg?.faqs) && cfg.faqs.length > 0) {
-        setFaqs(cfg.faqs.map((f: any) => ({ q: f.question || f.q, a: f.answer || f.a })).filter((f: any) => f.q && f.a));
+        setFaqs(
+          normalizeFaqItems(
+            cfg.faqs.map((f: any) => ({ q: f.question || f.q, a: f.answer || f.a }))
+          )
+        );
       }
       if (cfg?.supportConfig?.whatsapp) setSupportPhone(cfg.supportConfig.whatsapp);
       if (cfg?.supportConfig?.email) setSupportEmail(cfg.supportConfig.email);
@@ -107,7 +146,7 @@ export const FAQSection: React.FC = () => {
           </div>
 
           {/* Contact Details + Newsletter */}
-          <div id="contact" className="lg:col-span-5 space-y-6">
+          <div id="contact" className="scroll-mt-24 lg:col-span-5 space-y-6">
             <div className="bg-[#FFFFFF] rounded-3xl border border-[#DCE8DF] p-6 sm:p-8 shadow-sm">
               <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#166534] mb-2">
                 Let&apos;s Talk
