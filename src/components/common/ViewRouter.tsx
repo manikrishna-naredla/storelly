@@ -29,6 +29,7 @@ const StandalonePassesView = lazyWithRetry(() => import('../storefront/Standalon
 const StandaloneFormView = lazyWithRetry(() => import('../storefront/StandaloneFormView').then(m => ({ default: m.StandaloneFormView })));
 const StandaloneRateCardView = lazyWithRetry(() => import('../storefront/StandaloneRateCardView').then(m => ({ default: m.StandaloneRateCardView })));
 const ToolSeoLandingView = lazyWithRetry(() => import('../seo/ToolSeoLandingView').then(m => ({ default: m.ToolSeoLandingView })));
+const SpecializedPublicPageView = lazyWithRetry(() => import('../specialized/SpecializedPublicPageView').then(m => ({ default: m.SpecializedPublicPageView })));
 import { getSeoToolBySlug } from '../../data/seoToolsCatalog';
 
 interface ViewRouterProps {
@@ -192,6 +193,41 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       : viewMode === 'menu'
       ? 'menu'
       : 'store';
+
+  // Dedicated 6 Specialized Template Public Page (prevents generic Portfolio/Store dump)
+  if (
+    targetBusiness.specializedTemplate &&
+    (canonicalTargetView === 'store' ||
+      canonicalTargetView === 'bio' ||
+      canonicalTargetView === 'portfolio')
+  ) {
+    const specializedAvail = evaluatePublicAvailability(targetBusiness, 'store', activePreview);
+    if (!specializedAvail.isAvailable) {
+      return (
+        <PublicStatusView
+          status={specializedAvail.status}
+          title={specializedAvail.title}
+          message={specializedAvail.message}
+          helperNote={specializedAvail.helperNote}
+          requestedSlug={targetBusiness.slug}
+          targetView="store"
+          isExplicitPreview={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+          onGoToHome={() => { window.location.href = '/'; }}
+          onRetry={() => { window.location.reload(); }}
+        />
+      );
+    }
+    return (
+      <Suspense fallback={<PublicPageSkeleton />}>
+        <SpecializedPublicPageView
+          business={targetBusiness}
+          isOwner={activePreview}
+          onBackToDashboard={activePreview ? onBackToDashboard : undefined}
+        />
+      </Suspense>
+    );
+  }
 
   // 1. Universal Bio Link View
   if (canonicalTargetView === 'bio') {

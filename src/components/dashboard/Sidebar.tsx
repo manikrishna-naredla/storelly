@@ -272,6 +272,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isVipClubEnabled = modules?.vip_club === true;
   const isCustomFormsEnabled = modules?.custom_forms === true;
 
+  const specializedTpl = business?.specializedTemplate;
+  const isSpecializedMode = Boolean(specializedTpl);
+
   const navItems: {
     id: DashboardTab;
     label: string;
@@ -282,38 +285,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
     section: SidebarGroupId;
   }[] = [
     // 1. Overview & Customers (CRM) — always visible at top
-    { id: "overview", label: t("sidebar.dashboard") || "Dashboard Overview", icon: LayoutDashboard, visible: true, section: "overview_crm" },
+    {
+      id: "overview",
+      label: isSpecializedMode ? "Edit Page & Content" : t("sidebar.dashboard") || "Dashboard Overview",
+      icon: LayoutDashboard,
+      visible: true,
+      section: "overview_crm",
+    },
     { id: "customers", label: t("sidebar.customers") || "Customers & CRM", icon: Users, badge: customerCount.toString(), prominent: true, visible: true, section: "overview_crm" },
-    { id: "agency", label: "Agency & Print QR", icon: Printer, badge: "Multi", visible: true, section: "overview_crm" },
+    {
+      id: "agency",
+      label: "Agency & Print QR",
+      icon: Printer,
+      badge: "Multi",
+      visible: !isSpecializedMode || specializedTpl === "printing_agency",
+      section: "overview_crm",
+    },
 
-    // 2. My Page & Content — only enabled content/catalog/bio modules
-    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: isBioLinkEnabled, section: "my_public_page" },
-    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Catalog", icon: Package, visible: isCatalogEnabled, section: "my_public_page" },
-    { id: "categories", label: t("sidebar.categories") || "Collections & Categories", icon: Layers, visible: isCatalogEnabled, section: "my_public_page" },
-    { id: "rate_card", label: "Digital Rate Card", icon: ListOrdered, visible: isRateCardEnabled, section: "my_public_page" },
-    { id: "portfolio", label: "Work Portfolio", icon: Briefcase, visible: isPortfolioEnabled, section: "my_public_page" },
-    { id: "bookings", label: t("sidebar.bookings") || "1:1 Bookings", icon: CalendarCheck, visible: isBookingsEnabled, section: "my_public_page" },
-    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: isQuotesEnabled, section: "my_public_page" },
-    { id: "events", label: "Events & Workshops", icon: Ticket, visible: isEventsEnabled, section: "my_public_page" },
-    { id: "recommendations", label: "Affiliate Picks", icon: Tag, visible: isAffiliateEnabled, section: "my_public_page" },
-    { id: "reviews", label: t("sidebar.reviews") || "Reviews Hub", icon: Star, visible: isReviewsEnabled, section: "my_public_page" },
+    // 2. My Page & Content — hidden in specialized template mode to avoid clutter
+    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: !isSpecializedMode && isBioLinkEnabled, section: "my_public_page" },
+    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Catalog", icon: Package, visible: !isSpecializedMode && isCatalogEnabled, section: "my_public_page" },
+    { id: "categories", label: t("sidebar.categories") || "Collections & Categories", icon: Layers, visible: !isSpecializedMode && isCatalogEnabled, section: "my_public_page" },
+    { id: "rate_card", label: "Digital Rate Card", icon: ListOrdered, visible: !isSpecializedMode && isRateCardEnabled, section: "my_public_page" },
+    { id: "portfolio", label: "Work Portfolio", icon: Briefcase, visible: !isSpecializedMode && isPortfolioEnabled, section: "my_public_page" },
+    { id: "bookings", label: t("sidebar.bookings") || "1:1 Bookings", icon: CalendarCheck, visible: !isSpecializedMode && isBookingsEnabled, section: "my_public_page" },
+    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: !isSpecializedMode && isQuotesEnabled, section: "my_public_page" },
+    { id: "events", label: "Events & Workshops", icon: Ticket, visible: !isSpecializedMode && isEventsEnabled, section: "my_public_page" },
+    { id: "recommendations", label: "Affiliate Picks", icon: Tag, visible: !isSpecializedMode && isAffiliateEnabled, section: "my_public_page" },
+    { id: "reviews", label: t("sidebar.reviews") || "Reviews Hub", icon: Star, visible: !isSpecializedMode && isReviewsEnabled, section: "my_public_page" },
 
-    // 3. Offers, Passes & Growth — only enabled offers/forms/stamp/QR modules
-    { id: "offers", label: t("sidebar.offers") || "Offers & Gift Passes", icon: Tag, badge: "QR", visible: isOffersEnabled, section: "growth_qr" },
-    { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: isPassesEnabled, section: "growth_qr" },
-    { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: isStampCardEnabled, section: "growth_qr" },
-    { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: isCounterHubEnabled, section: "growth_qr" },
-    { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: isReelFinderEnabled, section: "growth_qr" },
-    { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: isVipClubEnabled, section: "growth_qr" },
-    { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: isCustomFormsEnabled, section: "growth_qr" },
+    // 3. Offers, Passes & Growth — hidden in specialized template mode to avoid clutter
+    { id: "offers", label: t("sidebar.offers") || "Offers & Gift Passes", icon: Tag, badge: "QR", visible: !isSpecializedMode && isOffersEnabled, section: "growth_qr" },
+    { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: !isSpecializedMode && isPassesEnabled, section: "growth_qr" },
+    { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: !isSpecializedMode && isStampCardEnabled, section: "growth_qr" },
+    { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: !isSpecializedMode && isCounterHubEnabled, section: "growth_qr" },
+    { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: !isSpecializedMode && isReelFinderEnabled, section: "growth_qr" },
+    { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: !isSpecializedMode && isVipClubEnabled, section: "growth_qr" },
+    { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: !isSpecializedMode && isCustomFormsEnabled, section: "growth_qr" },
 
-    // 4. Payments & Settings — clean tabs for Payments, Domain/Share Links & + Enable / Disable Modules
-    { id: "orders", label: t("sidebar.orders") || "Orders & Sales", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: isOrdersEnabled, section: "orders_settings" },
-    { id: "analytics", label: t("sidebar.analytics") || "Traffic & Sales", icon: BarChart3, visible: modules?.analytics !== false, section: "orders_settings" },
-    { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: true, section: "orders_settings" },
+    // 4. Payments & Settings — streamlined in specialized template mode
+    { id: "orders", label: t("sidebar.orders") || "Orders & Sales", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: !isSpecializedMode && isOrdersEnabled, section: "orders_settings" },
+    { id: "analytics", label: t("sidebar.analytics") || "Traffic & Sales", icon: BarChart3, visible: !isSpecializedMode && modules?.analytics !== false, section: "orders_settings" },
+    { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: !isSpecializedMode, section: "orders_settings" },
     { id: "share", label: "Domain & Share Links", icon: Share2, badge: "Live", visible: true, section: "orders_settings" },
-    { id: "modules", label: "+ Enable / Disable Modules", icon: Sliders, visible: true, section: "orders_settings" },
-    { id: "notifications", label: t("sidebar.notifications") || "Activity Alerts", icon: Bell, visible: true, section: "orders_settings" },
+    { id: "modules", label: isSpecializedMode ? "Switch Template / Modules" : "+ Enable / Disable Modules", icon: Sliders, visible: true, section: "orders_settings" },
+    { id: "notifications", label: t("sidebar.notifications") || "Activity Alerts", icon: Bell, visible: !isSpecializedMode, section: "orders_settings" },
     { id: "settings", label: t("sidebar.settings") || "Settings & Profile", icon: Settings, visible: true, section: "orders_settings" },
   ];
 

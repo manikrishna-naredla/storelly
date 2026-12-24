@@ -53,6 +53,7 @@ import { isCreatorProfile, getPrimaryPublicUrl, getPublicDestinations } from '..
 import { getEnabledCreatorModules, isCreatorModuleEnabled } from '../../utils/creatorModuleManager';
 import { VendorTrustShareModal } from '../common/VendorTrustShareModal';
 import { StandaloneGrowthModulesGrid } from './StandaloneGrowthModulesGrid';
+import { SpecializedTemplateEditor } from './SpecializedTemplateEditor';
 
 interface DashboardOverviewProps {
   business: BusinessProfile;
@@ -71,7 +72,21 @@ interface WeeklyTrendItem {
   revenue: number;
 }
 
-export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
+export const DashboardOverview: React.FC<DashboardOverviewProps> = (props) => {
+  if (props.business?.specializedTemplate) {
+    return (
+      <SpecializedTemplateEditor
+        business={props.business}
+        setActiveTab={props.setActiveTab}
+        onOpenStorefront={props.onOpenStorefront}
+        onBusinessUpdated={props.onBusinessUpdated}
+      />
+    );
+  }
+  return <StandardDashboardOverview {...props} />;
+};
+
+const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   business,
   setActiveTab,
   onOpenStorefront,

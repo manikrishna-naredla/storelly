@@ -941,30 +941,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             ...businessData,
             type: activePreset.businessType,
             primaryDestination: activePreset.primaryDestination,
-            modules: { ...finalModules, ...activePreset.modules, analytics: true },
-            enabledSections: { ...starterEnabledSections, ...activePreset.enabledSections },
+            specializedTemplate: activePreset.specializedTemplate,
+            modules: { ...activePreset.modules, analytics: true },
+            enabledSections: { ...activePreset.enabledSections },
             address: businessData.address || activePreset.sampleAddress,
             locationUrl: businessData.locationUrl || activePreset.sampleMapLink,
-            creatorModulesConfig: creatorModulesConfig
-              ? Object.fromEntries(
-                  Object.entries(creatorModulesConfig).map(([k, v]: [string, any]) => [
-                    k,
-                    v?.enabled ? { ...v, published: true } : v,
-                  ])
-                )
-              : undefined,
-            moduleStates: creatorModulesConfig
-              ? Object.fromEntries(
-                  Object.entries(creatorModulesConfig).map(([k, v]: [string, any]) => [
-                    k,
-                    v?.enabled ? { ...v, published: true } : v,
-                  ])
-                )
-              : undefined,
           }
         : businessData;
 
-      const finalPayload = activeIntent
+      const finalPayload = activeIntent && !activePreset
         ? {
             ...baseWithPreset,
             ...applyIntentToBusinessUpdates(baseWithPreset as BusinessProfile, activeIntent).updates,

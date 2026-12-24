@@ -210,13 +210,14 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
           : isCreator
           ? { showBioLinks: true, showDigitalProducts: true, showReviews: true }
           : { showCatalog: true, showCollections: true, showOffers: true, showReviews: true },
-        creatorModulesConfig: isCreator
+        specializedTemplate: preset?.specializedTemplate,
+        creatorModulesConfig: isCreator && !preset
           ? {
               universal_links: { enabled: true, published: true, updatedAt: Date.now() },
-              portfolio: { enabled: Boolean(preset?.modules.portfolio), published: Boolean(preset?.modules.portfolio), updatedAt: Date.now() },
-              digital_products: { enabled: Boolean(preset?.modules.digital_products), published: Boolean(preset?.modules.digital_products), updatedAt: Date.now() },
-              events_tickets: { enabled: Boolean(preset?.modules.events_tickets), published: Boolean(preset?.modules.events_tickets), updatedAt: Date.now() },
-              reviews: { enabled: Boolean(preset?.modules.reviews), published: Boolean(preset?.modules.reviews), updatedAt: Date.now() },
+              portfolio: { enabled: false, published: false, updatedAt: Date.now() },
+              digital_products: { enabled: true, published: true, updatedAt: Date.now() },
+              events_tickets: { enabled: false, published: false, updatedAt: Date.now() },
+              reviews: { enabled: true, published: true, updatedAt: Date.now() },
             }
           : undefined,
       });
