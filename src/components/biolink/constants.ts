@@ -1,3 +1,5 @@
+import type { BioBackgroundSettings } from './bioBackgroundThemes';
+
 export interface BioThemeConfig {
   backgroundGradient: string;
   backgroundColor: string;
@@ -15,6 +17,7 @@ export interface BioThemeConfig {
   showVerifiedBadge: boolean;
   profession: string;
   showSocialIconsBar: boolean;
+  backgroundConfig?: BioBackgroundSettings;
 }
 
 export const DEFAULT_BIO_THEME: BioThemeConfig = {

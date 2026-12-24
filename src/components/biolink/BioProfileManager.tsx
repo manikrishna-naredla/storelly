@@ -47,6 +47,7 @@ import {
   HelpCircle,
   Download,
   Smartphone,
+  Monitor,
   CheckCircle2,
   Store,
   Layers,
@@ -68,6 +69,13 @@ import {
   BIO_THEME_PRESETS,
   BRAND_CONFIGS,
 } from './SocialBrandIcons';
+import { BioBackgroundCustomizer } from './BioBackgroundCustomizer';
+import {
+  BioBackgroundSettings,
+  DEFAULT_BIO_BACKGROUND_SETTINGS,
+  getBioBackgroundLayersStyles,
+  normalizeBioBackgroundSettings,
+} from './bioBackgroundThemes';
 
 interface Props {
   business: BusinessProfile;
@@ -95,6 +103,7 @@ const QUICK_PRESET_ITEMS = [
 
 export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated }) => {
   const [activeTab, setActiveTab] = useState<'links' | 'appearance' | 'analytics'>('links');
+  const [previewViewport, setPreviewViewport] = useState<'mobile' | 'desktop'>('mobile');
   const [themeCategoryFilter, setThemeCategoryFilter] = useState<string>('All');
   const [links, setLinks] = useState<BioLink[]>([]);
   const [loading, setLoading] = useState(true);
@@ -162,6 +171,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     showOfficialLinksBadge: rawTheme.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
     showOffersCard: rawTheme.showOffersCard === true || business.showOffersOnBio === true,
     showServicesCard: rawTheme.showServicesCard === true || business.showServicesOnBio === true,
+    backgroundConfig: normalizeBioBackgroundSettings(rawTheme.backgroundConfig, currentPresetId),
     socials: rawTheme.socials || (() => {
       const existingSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
       return {
@@ -285,6 +295,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         currentTheme.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
       showOffersCard: currentTheme.showOffersCard === true || business.showOffersOnBio === true,
       showServicesCard: currentTheme.showServicesCard === true || business.showServicesOnBio === true,
+      backgroundConfig: normalizeBioBackgroundSettings(currentTheme.backgroundConfig, currentPreset),
       socials: currentTheme.socials || {
         whatsapp: business.whatsapp || existingSocials.whatsapp || '',
         instagram: existingSocials.instagram || '',
@@ -664,8 +675,68 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     // If background color is changed, clear gradient so solid color is immediately visible
     if (key === 'backgroundColor') {
       updatedTheme.backgroundGradient = '';
+      updatedTheme.backgroundConfig = {
+        ...normalizeBioBackgroundSettings(theme.backgroundConfig, theme.themePreset),
+        type: 'none',
+        imageUrl: '',
+      };
     }
     setTheme(updatedTheme);
+    setHasUnsavedChanges(true);
+  };
+
+  const handleBackgroundChange = (
+    nextBackground: BioBackgroundSettings,
+    themeColors?: {
+      backgroundColor?: string;
+      backgroundGradient?: string;
+      textColor?: string;
+      subtitleColor?: string;
+    }
+  ) => {
+    setTheme((prev) => ({
+      ...prev,
+      ...(themeColors?.backgroundColor ? { backgroundColor: themeColors.backgroundColor } : {}),
+      ...(themeColors && 'backgroundGradient' in themeColors
+        ? { backgroundGradient: themeColors.backgroundGradient || undefined }
+        : {}),
+      ...(themeColors?.textColor ? { textColor: themeColors.textColor } : {}),
+      ...(themeColors?.subtitleColor ? { subtitleColor: themeColors.subtitleColor } : {}),
+      backgroundConfig: normalizeBioBackgroundSettings(nextBackground, prev.themePreset),
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleResetBackground = () => {
+    const activePreset = BIO_THEME_PRESETS[theme.themePreset] || BIO_THEME_PRESETS.classic_green;
+    setTheme((prev) => ({
+      ...prev,
+      backgroundColor: activePreset.backgroundColor,
+      backgroundGradient: activePreset.backgroundGradient,
+      textColor: activePreset.textColor,
+      subtitleColor: activePreset.subtitleColor,
+      backgroundConfig: {
+        ...DEFAULT_BIO_BACKGROUND_SETTINGS,
+        type: 'theme',
+        themeId: activePreset.id,
+      },
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRemoveBackground = () => {
+    setTheme((prev) => ({
+      ...prev,
+      backgroundGradient: undefined,
+      backgroundConfig: {
+        ...DEFAULT_BIO_BACKGROUND_SETTINGS,
+        type: 'none',
+        imageUrl: '',
+        overlayOpacity: 0,
+        blur: 0,
+        brightness: 100,
+      },
+    }));
     setHasUnsavedChanges(true);
   };
 
@@ -717,6 +788,11 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       buttonTextColor: p.buttonTextColor,
       buttonSubtitleColor: p.buttonSubtitleColor,
       buttonBorderColor: p.buttonBorderColor,
+      backgroundConfig: {
+        ...DEFAULT_BIO_BACKGROUND_SETTINGS,
+        type: 'theme' as const,
+        themeId: p.id,
+      },
     };
     setTheme(updatedTheme);
     setHasUnsavedChanges(false);
@@ -1553,7 +1629,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                     <span>Bio Appearance Studio</span>
                   </h3>
                   <p className="text-xs text-emerald-100 mt-0.5">
-                    Customize your profile theme, typography, shapes, and colors. Changes preview live in the phone on the right.
+                    Customize your background, profile theme, typography, shapes, and colors with instant mobile &amp; desktop preview.
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5">
@@ -1565,7 +1641,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                   <button
                     onClick={handleSaveAppearance}
                     disabled={isSaving}
-                    className="px-5 py-2.5 bg-white text-emerald-800 hover:bg-emerald-50 active:scale-95 font-black text-xs rounded-xl shadow-lg transition flex items-center gap-2"
+                    className="px-5 py-2.5 bg-white text-emerald-800 hover:bg-emerald-50 active:scale-95 font-black text-xs rounded-xl shadow-lg transition flex items-center gap-2 cursor-pointer"
                   >
                     {isSaving ? (
                       <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
@@ -1576,7 +1652,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                     )}
                     <span>
                       {saveStatus === 'saved'
-                        ? 'Saved Live!'
+                        ? 'Saved!'
                         : isSaving
                         ? 'Saving...'
                         : 'Save Changes'}
@@ -1584,6 +1660,18 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                   </button>
                 </div>
               </div>
+
+              {/* Bio Links Background Customization System */}
+              <BioBackgroundCustomizer
+                businessId={business.id}
+                backgroundConfig={theme.backgroundConfig || DEFAULT_BIO_BACKGROUND_SETTINGS}
+                isSaving={isSaving}
+                hasUnsavedChanges={hasUnsavedChanges}
+                onBackgroundChange={handleBackgroundChange}
+                onSaveChanges={handleSaveAppearance}
+                onResetBackground={handleResetBackground}
+                onRemoveBackground={handleRemoveBackground}
+              />
 
               {/* Curated Theme Presets Grid */}
               {(() => {
@@ -2701,56 +2789,140 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           })()}
         </div>
 
-        {/* Right 5 Columns: Realistic Smartphone Mockup Preview */}
+        {/* Right 5 Columns: Live Interactive Preview (Mobile / Desktop Toggle) */}
         <div className="lg:col-span-5 flex flex-col items-center w-full min-w-0">
-          <div className="static lg:sticky lg:top-20 w-full max-w-sm space-y-4 px-1 sm:px-0">
-            <div className="flex items-center justify-between px-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
-                <Smartphone className="w-4 h-4 text-emerald-600" />
-                <span>Live Interactive Preview</span>
-              </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                Auto-Synced
-              </span>
-            </div>
+          {(() => {
+            const previewBgLayers = getBioBackgroundLayersStyles(
+              theme.backgroundConfig,
+              {
+                backgroundColor: theme.backgroundColor,
+                backgroundGradient: theme.backgroundGradient,
+              },
+              { previewMode: true }
+            );
+            const isDesktopPreview = previewViewport === 'desktop';
 
-            {/* Smartphone Outer Casing */}
-            <div className="w-full max-w-full border-[6px] sm:border-[10px] border-slate-900 rounded-[2.5rem] sm:rounded-[3rem] overflow-hidden bg-slate-900 shadow-2xl relative h-[620px] sm:h-[680px] ring-4 ring-slate-900/10 flex flex-col">
-              {/* Phone Status Bar (From Reference Image: 9:41, wifi, battery, camera notch) */}
-              <div className="h-10 bg-slate-950/40 text-white flex items-center justify-between px-6 text-[11px] font-bold flex-shrink-0 relative z-40">
-                <span>9:41</span>
-                {/* Center Dynamic Island / Notch */}
-                <div className="w-24 h-4 bg-black rounded-full absolute left-1/2 -translate-x-1/2 top-2 shadow-inner" />
-                <div className="flex items-center gap-1.5 text-xs opacity-90">
-                  <span className="text-[10px]">5G</span>
-                  <div className="w-5 h-2.5 border border-white rounded-sm p-0.5 flex items-center">
-                    <div className="w-full h-full bg-white rounded-xs" />
+            return (
+              <div
+                className={`static lg:sticky lg:top-20 w-full space-y-4 px-1 sm:px-0 transition-all duration-200 ${
+                  isDesktopPreview ? 'max-w-lg' : 'max-w-sm'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                    {isDesktopPreview ? (
+                      <Monitor className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Smartphone className="w-4 h-4 text-emerald-600" />
+                    )}
+                    <span>Live Preview</span>
+                  </div>
+
+                  {/* Mobile / Desktop Switcher */}
+                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewViewport('mobile')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                        !isDesktopPreview
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>Mobile</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewViewport('desktop')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                        isDesktopPreview
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <Monitor className="w-3.5 h-3.5" />
+                      <span>Desktop</span>
+                    </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Phone Screen Inner Canvas */}
-              <div
-                className={`w-full flex-1 overflow-y-auto hide-scrollbar flex flex-col items-center text-center relative transition-all ${getFontFamilyClass()}`}
-                style={{
-                  backgroundColor: theme.backgroundColor,
-                  backgroundImage: theme.backgroundGradient || undefined,
-                  color: theme.textColor,
-                }}
-              >
-                {/* Live Cover Banner Preview */}
-                {(bannerImage || business.banner || business.coverImage) && (
-                  <div className="w-full h-24 shrink-0 relative overflow-hidden">
-                    <img
-                      src={bannerImage || business.banner || business.coverImage}
-                      alt="Cover banner"
-                      className="w-full h-full object-cover"
+                {/* Device Outer Casing (Mobile Phone or Desktop Browser Window) */}
+                <div
+                  className={
+                    isDesktopPreview
+                      ? 'w-full max-w-full border-2 border-slate-800 rounded-2xl overflow-hidden bg-slate-900 shadow-2xl relative h-[600px] sm:h-[640px] flex flex-col'
+                      : 'w-full max-w-full border-[6px] sm:border-[10px] border-slate-900 rounded-[2.5rem] sm:rounded-[3rem] overflow-hidden bg-slate-900 shadow-2xl relative h-[620px] sm:h-[680px] ring-4 ring-slate-900/10 flex flex-col'
+                  }
+                >
+                  {isDesktopPreview ? (
+                    /* Browser Chrome Header */
+                    <div className="h-9 bg-slate-900 text-slate-300 flex items-center gap-2 px-3.5 text-[10px] font-mono border-b border-slate-800 flex-shrink-0 relative z-40">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                      </div>
+                      <div className="flex-1 bg-slate-800/80 rounded-md px-2.5 py-1 text-center truncate text-slate-400">
+                        pagebee.in/b/{business.slug}
+                      </div>
+                    </div>
+                  ) : (
+                    /* Phone Status Bar */
+                    <div className="h-10 bg-slate-950/40 text-white flex items-center justify-between px-6 text-[11px] font-bold flex-shrink-0 relative z-40">
+                      <span>9:41</span>
+                      <div className="w-24 h-4 bg-black rounded-full absolute left-1/2 -translate-x-1/2 top-2 shadow-inner" />
+                      <div className="flex items-center gap-1.5 text-xs opacity-90">
+                        <span className="text-[10px]">5G</span>
+                        <div className="w-5 h-2.5 border border-white rounded-sm p-0.5 flex items-center">
+                          <div className="w-full h-full bg-white rounded-xs" />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Screen Inner Canvas with Isolated Background & Overlay Layers */}
+                  <div
+                    className={`w-full flex-1 relative overflow-hidden ${getFontFamilyClass()}`}
+                    style={{
+                      backgroundColor: theme.backgroundColor,
+                      color: theme.textColor,
+                    }}
+                  >
+                    {/* Base Background Layer (Theme / Image / URL with blur & brightness) */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 z-0 pointer-events-none transition-all duration-200"
+                      style={previewBgLayers.baseLayerStyle}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/15 to-black/35" />
-                  </div>
-                )}
+                    {/* Overlay Scrim Layer */}
+                    {previewBgLayers.overlayLayerStyle && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 z-[1] pointer-events-none transition-all duration-200"
+                        style={previewBgLayers.overlayLayerStyle}
+                      />
+                    )}
 
-                <div className="w-full flex-1 flex flex-col items-center text-center p-5">
+                    {/* Foreground Scrollable Bio Preview Content */}
+                    <div className="relative z-10 w-full h-full overflow-y-auto hide-scrollbar flex flex-col items-center text-center">
+                      {/* Live Cover Banner Preview */}
+                      {(bannerImage || business.banner || business.coverImage) && (
+                        <div className="w-full h-24 shrink-0 relative overflow-hidden">
+                          <img
+                            src={bannerImage || business.banner || business.coverImage}
+                            alt="Cover banner"
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-b from-black/15 to-black/35" />
+                        </div>
+                      )}
+
+                      <div
+                        className={`w-full flex-1 flex flex-col items-center text-center ${
+                          isDesktopPreview ? 'max-w-sm mx-auto p-6' : 'p-5'
+                        }`}
+                      >
                   {/* Profile Avatar + Verified Checkmark Badge */}
                   <div
                     className={`relative mb-3 group ${
@@ -3023,15 +3195,18 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                   )}
                 </div>
 
-                {/* Phone Mockup Footer */}
-                <div className="mt-auto pt-4 pb-2 text-[10px] opacity-60 flex items-center gap-1 font-semibold">
-                  <Store className="w-3 h-3 text-emerald-400" />
-                  <span>Made with ❤️ by PageBee.in</span>
-                </div>
+                      {/* Phone Mockup Footer */}
+                      <div className="mt-auto pt-4 pb-2 text-[10px] opacity-60 flex items-center gap-1 font-semibold">
+                        <Store className="w-3 h-3 text-emerald-400" />
+                        <span>Made with ❤️ by PageBee.in</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

@@ -64,6 +64,7 @@ import {
   BIO_THEME_PRESETS,
 } from './SocialBrandIcons';
 import { DEFAULT_BIO_THEME } from './constants';
+import { getBioBackgroundLayersStyles } from './bioBackgroundThemes';
 import { getBusinessLogo } from '../../utils/branding';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
 import { getDesignFontCss } from '../../utils/designStudio';
@@ -86,6 +87,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [bgImageLoadFailed, setBgImageLoadFailed] = useState(false);
 
   const businessId = business?.id || '';
   const businessName = business?.name || 'Creator';
@@ -141,6 +143,10 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const canonicalBioUrl = getBioLinkUrl(businessSlug);
 
   const cleanBusinessName = (business?.name || 'Creator').replace(/["'\\]+$/, '').trim();
+
+  useEffect(() => {
+    setBgImageLoadFailed(false);
+  }, [businessId, rawTheme?.backgroundConfig?.imageUrl]);
 
   useEffect(() => {
     if (!businessId) return;
@@ -462,20 +468,63 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const digitalStoreHref = getDigitalStoreUrl(business);
   const portfolioHref = getPortfolioUrl(business);
 
+  const bgLayers = getBioBackgroundLayersStyles(
+    bgImageLoadFailed
+      ? { ...(rawTheme?.backgroundConfig || {}), type: 'none', imageUrl: '' }
+      : rawTheme?.backgroundConfig,
+    {
+      backgroundColor: theme.backgroundColor,
+      backgroundGradient: theme.backgroundGradient,
+      background: theme.background,
+    }
+  );
+
   return (
     <div
-      className={`min-h-screen w-full relative flex flex-col items-center justify-start ${getFontFamilyClass()}`}
+      className={`min-h-screen w-full relative overflow-x-clip flex flex-col items-center justify-start ${getFontFamilyClass()}`}
       style={{
-        background: theme.background,
+        backgroundColor: theme.backgroundColor,
         color: theme.textColor,
         ...(business.designStudio?.fontFamily
           ? { fontFamily: getDesignFontCss(business.designStudio.fontFamily) }
           : undefined),
       }}
     >
+      {/* Hidden Preflight Image Watcher for graceful fallback if external image URL becomes unreachable */}
+      {bgLayers.resolvedImageUrl && !bgImageLoadFailed && (
+        <img
+          src={bgLayers.resolvedImageUrl}
+          alt=""
+          aria-hidden="true"
+          className="hidden"
+          onError={() => setBgImageLoadFailed(true)}
+        />
+      )}
+
+      {/* Layer 1: Dedicated Full-Page Background Canvas (supports Scroll / Fixed, Blur, Brightness, Size, Position, Repeat) */}
+      <div
+        aria-hidden="true"
+        className={`${
+          bgLayers.effectiveAttachment === 'fixed' ? 'fixed' : 'absolute'
+        } inset-0 z-0 pointer-events-none overflow-hidden`}
+      >
+        <div className="w-full h-full" style={bgLayers.baseLayerStyle} />
+      </div>
+
+      {/* Layer 2: Dedicated Overlay Color & Opacity Scrim */}
+      {bgLayers.overlayLayerStyle && (
+        <div
+          aria-hidden="true"
+          className={`${
+            bgLayers.effectiveAttachment === 'fixed' ? 'fixed' : 'absolute'
+          } inset-0 z-[1] pointer-events-none`}
+          style={bgLayers.overlayLayerStyle}
+        />
+      )}
+
       {/* Decorative Cover / Top Banner if Available */}
       {(business.banner || business.coverImage) ? (
-        <div className="w-full h-44 sm:h-56 md:h-64 relative overflow-hidden">
+        <div className="w-full h-44 sm:h-56 md:h-64 relative z-10 overflow-hidden">
           <SmartImage
             src={business.banner || business.coverImage}
             alt={business.name}
