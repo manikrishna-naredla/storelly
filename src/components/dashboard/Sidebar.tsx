@@ -35,6 +35,7 @@ import {
   ChevronRight,
   ClipboardList,
   ListOrdered,
+  Printer,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES } from "../../services/businessConfig";
@@ -74,6 +75,7 @@ export type DashboardTab =
   | "notifications"
   | "biolink"
   | "share"
+  | "agency"
   | "settings"
   | "profile";
 
@@ -282,6 +284,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // 1. Overview & Customers (CRM) — always visible at top
     { id: "overview", label: t("sidebar.dashboard") || "Dashboard Overview", icon: LayoutDashboard, visible: true, section: "overview_crm" },
     { id: "customers", label: t("sidebar.customers") || "Customers & CRM", icon: Users, badge: customerCount.toString(), prominent: true, visible: true, section: "overview_crm" },
+    { id: "agency", label: "Agency & Print QR", icon: Printer, badge: "Multi", visible: true, section: "overview_crm" },
 
     // 2. My Page & Content — only enabled content/catalog/bio modules
     { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: isBioLinkEnabled, section: "my_public_page" },

@@ -1339,10 +1339,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <button
                 type="button"
                 onClick={onOpenShareModal}
-                className="w-full ds-btn-secondary py-2 px-3 font-bold text-xs shadow-[var(--shadow-xs)] transition flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full ds-btn-secondary py-2 px-3 font-bold text-xs shadow-[var(--shadow-xs)] transition flex items-center justify-center gap-1.5 cursor-pointer mb-2"
               >
                 <Share2 className="w-3.5 h-3.5 text-[var(--g600)]" />
                 <span>Full Digital Card &amp; Poster</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('agency')}
+                className="w-full py-2 px-3 rounded-xl bg-[#F6FAF7] hover:bg-emerald-50 border border-[#CFE3D5] text-[#14532D] font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Agency &amp; Print QR Mode</span>
               </button>
             </div>
 

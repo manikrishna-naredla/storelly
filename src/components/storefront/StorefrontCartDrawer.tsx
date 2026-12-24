@@ -65,7 +65,6 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
   const [customerPincode, setCustomerPincode] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi_on_delivery' | 'online' | 'cash_at_counter'>('online');
-  const [upiReferenceId, setUpiReferenceId] = useState('');
 
   // Coupon / Discount State
   const [couponCode, setCouponCode] = useState('');
@@ -235,11 +234,7 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
         if (customerPincode) localStorage.setItem(`storelly_customer_pincode_${business.id}`, customerPincode.trim());
       } catch (e) {}
 
-      let finalNotes = orderNotes.trim();
-      const trimmedUpiRef = upiReferenceId.trim();
-      if (trimmedUpiRef) {
-        finalNotes = finalNotes ? `${finalNotes} [UPI Ref: ${trimmedUpiRef}]` : `[UPI Ref: ${trimmedUpiRef}]`;
-      }
+      const finalNotes = orderNotes.trim();
 
       const orderData = {
         customerName: customerName.trim(),
@@ -285,7 +280,6 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
         paymentStatus: 'pending' as const,
         notes: finalNotes || undefined,
         couponCode: appliedOffer?.code || undefined,
-        upiReferenceId: trimmedUpiRef || undefined,
       };
 
       // 1. Create order record first (in pending-verification if online)
@@ -1119,19 +1113,19 @@ export const StorefrontCartDrawer: React.FC<StorefrontCartDrawerProps> = ({
                             )}
                           </div>
 
-                          <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Reference / UTR ID *</label>
-                            <input
-                              type="text"
-                              value={upiReferenceId}
-                              onChange={(e) => setUpiReferenceId(e.target.value)}
-                              placeholder="e.g. 423561829301"
-                              className="w-full h-11 px-4 bg-white/5 border border-white/10 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition-all text-xs font-black font-mono text-white placeholder:text-slate-600"
-                            />
-                            <p className="text-[9px] text-slate-500 font-bold px-1 italic">
-                              * Enter the 12-digit transaction ID from your payment app.
-                            </p>
-                          </div>
+                          {business.externalBuyUrl && /^https?:\/\//i.test(business.externalBuyUrl) && (
+                            <a
+                              href={business.externalBuyUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center justify-center gap-2 w-full h-11 bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl font-bold text-xs text-white transition-all"
+                            >
+                              <span>Pay via External Link (PayPal / Razorpay.me / Gumroad)</span>
+                            </a>
+                          )}
+                          <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                            Prefer to confirm manually? Place your order and share details directly on WhatsApp — no transaction ID needed.
+                          </p>
                         </div>
                       )}
                     </div>

@@ -60,7 +60,6 @@ export const EventCheckoutModal: React.FC<EventCheckoutModalProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [paymentMode, setPaymentMode] = useState<'online' | 'upi_qr'>('online');
-  const [upiUtr, setUpiUtr] = useState('');
   const [selectedSeatNumber, setSelectedSeatNumber] = useState<string | null>(null);
 
   // Date & Slot Selection State
@@ -363,8 +362,8 @@ export const EventCheckoutModal: React.FC<EventCheckoutModalProps> = ({
             eventTime: selectedTimeString,
             slotId: selectedSlotId || activeSlot?.id,
             timezone: event.timezone || 'Asia/Kolkata',
-            paymentId: upiUtr ? `UPI-${upiUtr.trim()}` : `UPI-${Date.now()}`,
-            notes: upiUtr ? `Paid via UPI QR, UTR: ${upiUtr}` : 'Paid via UPI QR',
+            paymentId: `UPI-${Date.now()}`,
+            notes: 'Paid via UPI QR — confirmed via WhatsApp',
             seatNumber: selectedSeatNumber || undefined,
             holdId,
           }),

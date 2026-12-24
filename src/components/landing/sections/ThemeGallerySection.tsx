@@ -25,6 +25,7 @@ import vendorSalonImg from '../../../assets/images/vendor_salon_spa_179717354851
 import vendorGroceryImg from '../../../assets/images/vendor_fresh_grocery_1797173547457.jpg';
 import testimonialAnanyaImg from '../../../assets/images/testimonial_ananya_boutique_1797215350432.jpg';
 import testimonialRahulImg from '../../../assets/images/testimonial_rahul_creator_1797215347330.jpg';
+import { MARKET_PRESETS, savePendingMarketPreset } from '../../../utils/marketPresets';
 
 interface RealBioThemeCard {
   id: string;
@@ -604,6 +605,66 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
               />
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Role-Tailored 1-Click Starter Templates */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-14 pt-12 border-t border-[#DCE8DF]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+          <div>
+            <p className="text-xs font-['Outfit',sans-serif] font-bold uppercase tracking-wider text-[#14532D]">
+              Ready-to-Launch Market Presets
+            </p>
+            <h3 className="text-2xl sm:text-3xl font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-tight mt-1">
+              Start with a 1-click industry template
+            </h3>
+          </div>
+          <p className="text-xs sm:text-sm text-[#475569] max-w-md">
+            Pre-built with sample schedules, property specs, QR menus, free PDF notes, or grievance forms.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {MARKET_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                savePendingMarketPreset(preset.id);
+                onOpenAuth('signup');
+              }}
+              className="text-left rounded-2xl bg-white border border-[#DCE8DF] hover:border-[#14532D] hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between group cursor-pointer"
+            >
+              <div>
+                <div className="relative h-32 bg-slate-100 overflow-hidden">
+                  <img
+                    src={preset.previewImage}
+                    alt={preset.title}
+                    loading="lazy"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                  <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-md bg-[#14532D] text-white text-[10px] font-bold">
+                    {preset.badge}
+                  </span>
+                </div>
+                <div className="p-4 space-y-1.5">
+                  <h4 className="text-sm font-['Outfit',sans-serif] font-extrabold text-[#0F172A] leading-snug">
+                    {preset.title}
+                  </h4>
+                  <p className="text-[11px] text-[#475569] leading-relaxed line-clamp-2">
+                    {preset.tagline}
+                  </p>
+                </div>
+              </div>
+              <div className="px-4 pb-4">
+                <span className="w-full py-2 px-3 rounded-xl bg-[#F6FAF7] group-hover:bg-[#14532D] text-[#14532D] group-hover:text-white border border-[#CFE3D5] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                  <span>Launch Free</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
+          ))}
         </div>
       </div>
     </section>

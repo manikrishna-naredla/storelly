@@ -12,13 +12,10 @@ import {
   Building2,
   AlertTriangle,
   Lock,
-  Landmark,
-  Pencil,
-  Unlink,
+  ExternalLink,
 } from 'lucide-react';
-import { BusinessProfile, RouteBankSettlement } from '../../types';
+import { BusinessProfile } from '../../types';
 import { updateBusinessProfile } from '../../services/firebaseService';
-import { auth } from '../../config/firebase';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { usePaymentValidation } from '../../hooks/usePaymentValidation';
 
@@ -72,36 +69,16 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
     business.paymentConfig?.razorpayKeySecret || ''
   );
 
+  // External Buy / Payment Link (optional)
+  const [externalBuyUrl, setExternalBuyUrl] = useState(
+    business.externalBuyUrl || ''
+  );
+
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
-
-  // Razorpay Route (0% Commission Direct Bank Settlement) local state
-  const [routeSettlement, setRouteSettlement] = useState<RouteBankSettlement | undefined>(
-    business.routeBankSettlement
-  );
-  const [isEditingRouteBank, setIsEditingRouteBank] = useState<boolean>(
-    business.routeBankSettlement?.routeStatus !== 'connected'
-  );
-  const [routeHolderName, setRouteHolderName] = useState(
-    business.routeBankSettlement?.accountHolderName || ''
-  );
-  const [routeAccountNumber, setRouteAccountNumber] = useState('');
-  const [routeConfirmAccountNumber, setRouteConfirmAccountNumber] = useState('');
-  const [routeIfsc, setRouteIfsc] = useState(business.routeBankSettlement?.ifscCode || '');
-  const [routePan, setRoutePan] = useState('');
-  const [routeAccountType, setRouteAccountType] = useState<'savings' | 'current'>(
-    business.routeBankSettlement?.accountType || 'savings'
-  );
-  const [isConnectingRoute, setIsConnectingRoute] = useState(false);
-  const [isDisconnectingRoute, setIsDisconnectingRoute] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
-  const [routeSuccess, setRouteSuccess] = useState<string | null>(null);
-
-  const isRouteConnected =
-    routeSettlement?.routeStatus === 'connected' && Boolean(routeSettlement?.routeAccountId);
 
   // Reset form when tenant business changes to prevent cross-business leakage
   useEffect(() => {
@@ -118,16 +95,7 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
     setPaymentInstructions(business.paymentInstructions || '');
     setRazorpayKeyId(business.paymentConfig?.razorpayKeyId || '');
     setRazorpayKeySecret(business.paymentConfig?.razorpayKeySecret || '');
-    setRouteSettlement(business.routeBankSettlement);
-    setIsEditingRouteBank(business.routeBankSettlement?.routeStatus !== 'connected');
-    setRouteHolderName(business.routeBankSettlement?.accountHolderName || '');
-    setRouteAccountNumber('');
-    setRouteConfirmAccountNumber('');
-    setRouteIfsc(business.routeBankSettlement?.ifscCode || '');
-    setRoutePan('');
-    setRouteAccountType(business.routeBankSettlement?.accountType || 'savings');
-    setRouteError(null);
-    setRouteSuccess(null);
+    setExternalBuyUrl(business.externalBuyUrl || '');
     setTouchedFields({});
     setError(null);
   }, [business.id]);
@@ -173,6 +141,12 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
       return;
     }
 
+    const trimmedExternalBuyUrl = externalBuyUrl.trim();
+    if (trimmedExternalBuyUrl && !/^https?:\/\//i.test(trimmedExternalBuyUrl)) {
+      setError('External Buy Link must start with https:// or http:// (e.g. https://razorpay.me/yourname).');
+      return;
+    }
+
     try {
       setIsSaving(true);
       setError(null);
@@ -181,6 +155,7 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
       const basePayload = getSanitizedPayload(business.id);
       const payload = {
         ...basePayload,
+        externalBuyUrl: trimmedExternalBuyUrl || undefined,
         paymentConfig: {
           ...(business.paymentConfig || {}),
           razorpayKeyId: razorpayKeyId.trim() || undefined,
@@ -216,127 +191,6 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
     navigator.clipboard.writeText(upiId);
     setCopiedUpi(true);
     setTimeout(() => setCopiedUpi(false), 2000);
-  };
-
-  const handleConnectRouteBank = async () => {
-    setRouteError(null);
-    setRouteSuccess(null);
-
-    const cleanHolder = routeHolderName.trim();
-    const cleanAcc = routeAccountNumber.replace(/\s+/g, '').trim();
-    const cleanConfirm = routeConfirmAccountNumber.replace(/\s+/g, '').trim();
-    const cleanIfsc = routeIfsc.replace(/\s+/g, '').toUpperCase().trim();
-    const cleanPan = routePan.replace(/\s+/g, '').toUpperCase().trim();
-
-    if (cleanHolder.length < 2) {
-      setRouteError('Please enter the Account Holder Name as per your bank passbook.');
-      return;
-    }
-    if (!/^\d{9,18}$/.test(cleanAcc)) {
-      setRouteError('Bank Account Number must be between 9 and 18 digits.');
-      return;
-    }
-    if (cleanAcc !== cleanConfirm) {
-      setRouteError('Account Number and Confirm Account Number do not match.');
-      return;
-    }
-    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-      setRouteError('IFSC Code must be 11 characters (e.g., HDFC0001234).');
-      return;
-    }
-    if (cleanPan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan)) {
-      setRouteError('PAN Number must be 10 characters (e.g., ABCDE1234F).');
-      return;
-    }
-
-    setIsConnectingRoute(true);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      const resp = await fetch('/api/razorpay/route/connect-bank', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          businessId: business.id,
-          accountHolderName: cleanHolder,
-          accountNumber: cleanAcc,
-          confirmAccountNumber: cleanConfirm,
-          ifscCode: cleanIfsc,
-          panNumber: cleanPan || undefined,
-          accountType: routeAccountType,
-        }),
-      });
-
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.success) {
-        setRouteError(
-          data?.error || 'Could not connect your bank account right now. Please try again.'
-        );
-        return;
-      }
-
-      const nextSettlement: RouteBankSettlement = data.routeBankSettlement;
-      setRouteSettlement(nextSettlement);
-      setIsEditingRouteBank(false);
-      // Clear raw sensitive inputs immediately after server submission
-      setRouteAccountNumber('');
-      setRouteConfirmAccountNumber('');
-      setRoutePan('');
-      setRouteSuccess('Bank account connected for 0% commission direct settlement!');
-      onBusinessUpdated({
-        ...business,
-        razorpayLinkedAccountId: data.routeAccountId,
-        routeAccountId: data.routeAccountId,
-        routeBankSettlement: nextSettlement,
-      });
-    } catch (err: any) {
-      setRouteError(err?.message || 'Network error while connecting bank settlement.');
-    } finally {
-      setIsConnectingRoute(false);
-    }
-  };
-
-  const handleDisconnectRouteBank = async () => {
-    setRouteError(null);
-    setRouteSuccess(null);
-    setIsDisconnectingRoute(true);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      const resp = await fetch('/api/razorpay/route/disconnect-bank', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ businessId: business.id }),
-      });
-
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.success) {
-        setRouteError(data?.error || 'Could not disconnect bank account. Please try again.');
-        return;
-      }
-
-      const nextSettlement: RouteBankSettlement = data.routeBankSettlement || {
-        routeStatus: 'disconnected',
-        updatedAt: Date.now(),
-      };
-      setRouteSettlement(nextSettlement);
-      setIsEditingRouteBank(true);
-      setRouteSuccess('Direct bank settlement disconnected. Payments will fall back to UPI or Custom Keys.');
-      onBusinessUpdated({
-        ...business,
-        razorpayLinkedAccountId: '',
-        routeAccountId: '',
-        routeBankSettlement: nextSettlement,
-      });
-    } catch (err: any) {
-      setRouteError(err?.message || 'Network error while disconnecting bank settlement.');
-    } finally {
-      setIsDisconnectingRoute(false);
-    }
   };
 
   return (
@@ -607,268 +461,35 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
             </div>
           )}
 
-          {/* Direct Bank Settlement (Razorpay Route — 0% Platform Fee) Card */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border-2 border-[#14532D]/20 ring-1 ring-[#14532D]/5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-emerald-100">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#14532D] text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <Landmark className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="font-bold text-slate-900 leading-snug">
-                    Direct Bank Settlement (Cards &amp; Global Payments — 0% Platform Fee)
-                  </h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    No Razorpay account needed. Enter your bank details once—customer card &amp; UPI payments settle 100% directly to your bank account with zero PageBee commission.
-                  </p>
-                </div>
+          {/* External Buy / Payment Link Card (Optional) */}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200/80 space-y-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
+                <ExternalLink className="w-5 h-5" />
               </div>
-
-              {isRouteConnected && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#14532D] text-[11px] font-extrabold shrink-0 self-start">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Bank Connected (0% PageBee Commission)</span>
-                </span>
-              )}
+              <div>
+                <h3 className="font-bold text-slate-900">External Buy / Payment Link (Optional)</h3>
+                <p className="text-xs text-slate-500">
+                  Link customers directly to your PayPal.me, Razorpay.me, or Gumroad checkout page
+                </p>
+              </div>
             </div>
 
-            {routeSuccess && (
-              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-[#14532D] text-xs font-semibold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{routeSuccess}</span>
-              </div>
-            )}
-
-            {routeError && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{routeError}</span>
-              </div>
-            )}
-
-            {isRouteConnected && !isEditingRouteBank ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-2xl bg-[#F6FAF7] border border-[#14532D]/15 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Account Holder
-                    </span>
-                    <span className="font-bold text-slate-900 mt-0.5 block truncate">
-                      {routeSettlement?.accountHolderName || 'Verified Account'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Account Number
-                    </span>
-                    <span className="font-mono font-bold text-[#14532D] mt-0.5 block">
-                      {routeSettlement?.maskedAccountNumber || '••••'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      IFSC Code
-                    </span>
-                    <span className="font-mono font-bold text-slate-900 mt-0.5 block">
-                      {routeSettlement?.ifscCode || '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Account Type
-                    </span>
-                    <span className="font-bold text-slate-900 mt-0.5 block capitalize">
-                      {routeSettlement?.accountType || 'savings'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-600">
-                    <ShieldCheck className="w-4 h-4 text-[#14532D] shrink-0" />
-                    <span>
-                      Only masked details are stored in your profile. Customer payouts deduct only standard Razorpay gateway fees (~2.36%) and <strong>0% PageBee fee</strong>.
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRouteError(null);
-                        setRouteSuccess(null);
-                        setIsEditingRouteBank(true);
-                      }}
-                      className="px-3.5 py-2 rounded-xl border border-[#14532D]/25 bg-white hover:bg-[#F6FAF7] text-[#14532D] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit Bank</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isDisconnectingRoute}
-                      onClick={handleDisconnectRouteBank}
-                      className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-                    >
-                      {isDisconnectingRoute ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Unlink className="w-3.5 h-3.5" />
-                      )}
-                      <span>Disconnect Bank</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Account Holder Name <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={routeHolderName}
-                      onChange={(e) => setRouteHolderName(e.target.value)}
-                      placeholder="Full name as per bank passbook"
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden transition"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Bank Account Number <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      value={routeAccountNumber}
-                      onChange={(e) => setRouteAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 18))}
-                      placeholder="9 to 18 digit account number"
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm text-slate-900 focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden transition"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Confirm Account Number <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      value={routeConfirmAccountNumber}
-                      onChange={(e) => setRouteConfirmAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 18))}
-                      placeholder="Re-enter account number"
-                      className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl font-mono text-sm text-slate-900 focus:ring-2 focus:bg-white focus:outline-hidden transition ${
-                        routeConfirmAccountNumber && routeAccountNumber !== routeConfirmAccountNumber
-                          ? 'border-rose-400 focus:ring-rose-400'
-                          : 'border-slate-200 focus:ring-[#14532D]'
-                      }`}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      IFSC Code <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={11}
-                      value={routeIfsc}
-                      onChange={(e) => setRouteIfsc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))}
-                      placeholder="e.g. HDFC0001234"
-                      className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl font-mono text-sm uppercase text-slate-900 focus:ring-2 focus:bg-white focus:outline-hidden transition ${
-                        routeIfsc.length > 0 && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(routeIfsc)
-                          ? 'border-amber-400 focus:ring-amber-400'
-                          : 'border-slate-200 focus:ring-[#14532D]'
-                      }`}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Account Type <span className="text-rose-500">*</span>
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['savings', 'current'] as const).map((accType) => (
-                        <button
-                          key={accType}
-                          type="button"
-                          onClick={() => setRouteAccountType(accType)}
-                          className={`py-2.5 px-3 rounded-xl border text-xs font-bold capitalize transition cursor-pointer ${
-                            routeAccountType === accType
-                              ? 'bg-[#14532D] border-[#14532D] text-white shadow-xs'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          {accType}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      PAN Number <span className="text-slate-400 font-normal normal-case">(Optional — recommended for KYC)</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={10}
-                      value={routePan}
-                      onChange={(e) => setRoutePan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
-                      placeholder="e.g. ABCDE1234F"
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm uppercase text-slate-900 focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden transition"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                    <Lock className="w-3.5 h-3.5 text-[#14532D] shrink-0" />
-                    <span>Encrypted server-side submission. Full account numbers are never stored in readable form.</span>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {isRouteConnected && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEditingRouteBank(false);
-                          setRouteError(null);
-                          setRouteAccountNumber('');
-                          setRouteConfirmAccountNumber('');
-                          setRoutePan('');
-                        }}
-                        className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={isConnectingRoute}
-                      onClick={handleConnectRouteBank}
-                      className="px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {isConnectingRoute ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Connecting Bank...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Landmark className="w-4 h-4" />
-                          <span>{isRouteConnected ? 'Update Bank Account' : 'Connect Bank Account (0% Fee)'}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                External Payment URL
+              </label>
+              <input
+                type="url"
+                value={externalBuyUrl}
+                onChange={(e) => setExternalBuyUrl(e.target.value)}
+                placeholder="https://razorpay.me/@yourname or https://paypal.me/yourname"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-hidden"
+              />
+              <p className="text-[11px] text-slate-400 mt-1.5">
+                Shown as an optional direct payment button during customer checkout alongside WhatsApp Order / Enquiry.
+              </p>
+            </div>
           </div>
 
           {/* Custom Razorpay Gateway Keys Card */}
@@ -1013,10 +634,10 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
                     <span>Cash on Delivery</span>
                   </span>
                 )}
-                {isRouteConnected && (
+                {externalBuyUrl.trim() && /^https?:\/\//i.test(externalBuyUrl.trim()) && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/25 text-emerald-200 text-[10px] font-bold">
                     <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                    <span>0% Fee Direct Bank</span>
+                    <span>External Buy Link</span>
                   </span>
                 )}
                 {enableBankTransfer && (

@@ -129,6 +129,7 @@ const VipClubManager = lazyWithRetry(() => import('./components/dashboard/VipClu
 const MembershipPassManager = lazyWithRetry(() => import('./components/dashboard/MembershipPassManager').then(m => ({ default: m.MembershipPassManager })));
 const CustomFormManager = lazyWithRetry(() => import('./components/dashboard/CustomFormManager').then(m => ({ default: m.CustomFormManager })));
 const RateCardManager = lazyWithRetry(() => import('./components/dashboard/RateCardManager').then(m => ({ default: m.RateCardManager })));
+const AgencyManager = lazyWithRetry(() => import('./components/dashboard/AgencyManager').then(m => ({ default: m.AgencyManager })));
 const AnalyticsView = lazyWithRetry(() => import('./components/dashboard/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
 const ModuleManager = lazyWithRetry(() => import('./components/dashboard/ModuleManager').then(m => ({ default: m.ModuleManager })));
 const CreatorModulesManager = lazyWithRetry(() => import('./components/dashboard/CreatorModulesManager').then(m => ({ default: m.CreatorModulesManager })));
@@ -1417,7 +1418,7 @@ function MainContent() {
       }
 
       // Public URLs must NEVER redirect into dashboard/onboarding or expose owner chrome to visitors.
-      // Floating "Edit Page" pill is strictly permitted ONLY when currentUser?.uid === targetBusiness.ownerId.
+      // Floating "Edit Page" pill and owner-only controls are strictly permitted ONLY when currentUser?.uid === targetBusiness.ownerId.
       const isVerifiedOwner =
         Boolean(
           currentUser?.uid &&
@@ -1427,7 +1428,7 @@ function MainContent() {
 
       const isExplicitOwnerPreview =
         publicRouteInfo.isExplicitPreview &&
-        (isVerifiedOwner || isAuthorizedAdminUser) &&
+        isVerifiedOwner &&
         targetBusiness.status !== 'deleted';
 
       const availability = evaluatePublicAvailability(targetBusiness, targetView, isExplicitOwnerPreview);
@@ -1955,6 +1956,27 @@ function MainContent() {
                   onOpenStore={() => navigateToStorefront(biz.slug)}
                 />
               </div>
+            )}
+
+            {activeTab === 'agency' && (
+              <AgencyManager
+                businesses={businesses}
+                selectedBusiness={biz}
+                onSelectBusiness={(clientBiz) => {
+                  selectBusiness(clientBiz);
+                  setActiveTab('overview');
+                }}
+                onBusinessCreated={(newClient) => {
+                  setBusinesses((prev) => [newClient, ...prev.filter((b) => b.id !== newClient.id)]);
+                }}
+                onBusinessUpdated={(updated) => {
+                  if (updated.id === biz.id) setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+                onOpenStorefront={(slug) => navigateToStorefront(slug, undefined, true)}
+              />
             )}
 
             {(activeTab === 'settings' || activeTab === 'profile') && (

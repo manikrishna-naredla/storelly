@@ -29,6 +29,7 @@ const TAB_IMPORTERS: Partial<Record<DashboardTab, () => Promise<unknown>>> = {
   membership_passes: () => import('../components/dashboard/MembershipPassManager'),
   custom_forms: () => import('../components/dashboard/CustomFormManager'),
   rate_card: () => import('../components/dashboard/RateCardManager'),
+  agency: () => import('../components/dashboard/AgencyManager'),
 };
 
 export function prefetchTabChunk(tab: DashboardTab): void {

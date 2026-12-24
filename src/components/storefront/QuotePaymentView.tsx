@@ -19,7 +19,6 @@ import { BusinessProfile, CustomQuoteRequest } from '../../types';
 import { getCustomQuoteRequest, acceptQuotePayment } from '../../services/firebaseService';
 import { loadRazorpayScript } from '../../services/razorpayService';
 import { SmartImage } from '../common/SmartImage';
-import { UpiPaymentsStrip } from '../common/UpiBrandIcons';
 
 interface QuotePaymentViewProps {
   business: BusinessProfile;
@@ -37,8 +36,6 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
   const [paying, setPaying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [upiRefInput, setUpiRefInput] = useState('');
-  const [submittingUpi, setSubmittingUpi] = useState(false);
 
   useEffect(() => {
     const fetchRequest = async () => {
@@ -353,9 +350,9 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
                   <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
                     <Clock className="w-6 h-6" />
                   </div>
-                  <h3 className="text-sm font-black text-amber-950">UPI Verification Pending</h3>
+                  <h3 className="text-sm font-black text-amber-950">Payment Confirmation Pending</h3>
                   <p className="text-[11px] text-amber-800">
-                    Your UTR reference has been submitted and is awaiting verification by {business.name}.
+                    Your confirmation has been shared and is awaiting review by {business.name}.
                   </p>
                 </div>
               ) : (
@@ -379,51 +376,17 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
                     )}
                   </button>
 
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                    <UpiPaymentsStrip compact label="Or Pay via Direct 0% Fee UPI" />
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={upiRefInput}
-                        onChange={(e) => setUpiRefInput(e.target.value)}
-                        placeholder="Enter UPI UTR / Transaction Reference ID..."
-                        className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!upiRefInput.trim()) {
-                            setErrorMessage('Please enter UTR ID');
-                            return;
-                          }
-                          try {
-                            setSubmittingUpi(true);
-                            setErrorMessage(null);
-                            const res = await fetch('/api/quotes/submit-upi', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                businessId: business.id,
-                                requestId: request.id,
-                                upiReferenceId: upiRefInput.trim(),
-                              }),
-                            });
-                            const data = await res.json();
-                            if (!res.ok || !data.success) throw new Error(data.error || 'Failed to submit UPI ref');
-                            setRequest(data.quote || { ...request, paymentStatus: 'pending-verification', paymentMethod: 'upi', upiReferenceId: upiRefInput.trim() });
-                          } catch (err: any) {
-                            setErrorMessage(err.message || 'Failed to submit UPI reference');
-                          } finally {
-                            setSubmittingUpi(false);
-                          }
-                        }}
-                        disabled={submittingUpi}
-                        className="px-4 py-2 bg-slate-900 hover:bg-black text-white font-bold text-xs rounded-xl transition cursor-pointer shrink-0"
-                      >
-                        {submittingUpi ? 'Submitting...' : 'Submit UTR'}
-                      </button>
-                    </div>
-                  </div>
+                  {business.externalBuyUrl && /^https?:\/\//i.test(business.externalBuyUrl) && (
+                    <a
+                      href={business.externalBuyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-3 px-4 rounded-2xl bg-slate-900 hover:bg-black text-white font-bold transition flex items-center justify-center gap-2 text-xs"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Pay via External Link (PayPal / Razorpay.me / Gumroad)</span>
+                    </a>
+                  )}
                 </div>
               )}
 

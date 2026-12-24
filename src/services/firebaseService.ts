@@ -168,8 +168,9 @@ function isRunningOnTenantHost(slug?: string, customDomain?: string): boolean {
 }
 
 /**
- * Always builds the canonical PageBee.in share URL (`https://{slug}.pagebee.in{subpath}` or verified custom domain)
+ * Always builds the canonical PageBee.in share URL (`https://pagebee.in/{slug}{subpath}` or verified custom domain)
  * for QR standees, copy-to-clipboard share badges, and WhatsApp order message footers.
+ * Legacy `/@<slug>` and `<slug>.pagebee.in` links remain backward-compatible via publicRouteResolver.
  */
 export function getCanonicalPageBeeUrl(businessOrSlug: any, subpath = ''): string {
   const cleanSubpath = subpath
@@ -186,10 +187,10 @@ export function getCanonicalPageBeeUrl(businessOrSlug: any, subpath = ''): strin
       .toString()
       .trim()
       .replace(/^@/, '');
-    return slug ? `https://${encodeURIComponent(slug)}.${PAGEBEE_ROOT_DOMAIN}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
+    return slug ? `${CANONICAL_PRODUCTION_URL}/${encodeURIComponent(slug)}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
   }
   const slug = (businessOrSlug || '').toString().trim().replace(/^@/, '');
-  return slug ? `https://${encodeURIComponent(slug)}.${PAGEBEE_ROOT_DOMAIN}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
+  return slug ? `${CANONICAL_PRODUCTION_URL}/${encodeURIComponent(slug)}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
 }
 
 /**

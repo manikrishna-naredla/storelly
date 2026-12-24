@@ -333,6 +333,36 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
           })}
         </div>
 
+        {/* One-Time Event / Campaign Pass */}
+        <div className="mt-8 max-w-4xl mx-auto p-6 sm:p-7 rounded-3xl bg-white border border-[#CFE3D5] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[#14532D] text-[11px] font-bold uppercase tracking-wider">
+              30-Day Validity · No Subscription
+            </span>
+            <h3 className="text-lg sm:text-xl font-heading font-black text-[#0F172A]">
+              One-Time Event / Campaign Pass
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 max-w-xl leading-relaxed">
+              Perfect for workshops, festive pop-ups, launches, and seasonal campaigns. Pay once for 30 days of full Pro tools with zero auto-renewal.
+            </p>
+          </div>
+          <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl sm:text-3xl font-heading font-black text-[#14532D] tabular-nums">
+                {selectedCurrency === 'INR' ? '₹149–₹499' : '$2–$6'}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">/ 30 days</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenAuth('signup', 'campaign_pass')}
+              className="px-5 min-h-[42px] rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              Get 30-Day Pass
+            </button>
+          </div>
+        </div>
+
         {/* Direct 0% Fee UPI Strip (shown prominently for Indian visitors) */}
         {selectedCurrency === 'INR' && (
           <div className="mt-12 flex justify-center">

@@ -111,16 +111,6 @@ export const OrderManager: React.FC<any> = ({ business }) => {
 
   const handleStatusChange = async (order: Order, newStatus: OrderStatus) => {
     setStatusError(null);
-    // If attempting to confirm an online payment order, check if UTR exists or payment is already verified
-    if (newStatus === 'confirmed' && order.paymentMethod === 'online') {
-      const isAlreadyPaid = order.paymentStatus === 'paid' || Boolean(order.razorpayPaymentId);
-      const hasUtr = isAlreadyPaid || Boolean(order.notes && (order.notes.toLowerCase().includes('utr') || order.notes.length >= 8));
-      if (!hasUtr) {
-        setStatusError('Cannot confirm this online order yet! A valid UPI UTR (Transaction Reference) must be verified first.');
-        setTimeout(() => setStatusError(null), 5000);
-        return;
-      }
-    }
 
     try {
       setIsUpdatingStatus(true);

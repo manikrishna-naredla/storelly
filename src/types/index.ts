@@ -208,6 +208,7 @@ export interface BusinessProfile {
     [key: string]: any;
   };
   paymentInstructions?: string;
+  externalBuyUrl?: string;
   checkoutMode?: 'cart' | 'direct_buy' | 'walkin_hold';
   primaryDestination?: 'portfolio' | 'biolink' | 'store' | 'consultations' | 'events' | 'quotes' | 'reviews' | 'recommendations';
   socialLinks?:

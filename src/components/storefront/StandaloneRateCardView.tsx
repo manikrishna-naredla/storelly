@@ -125,9 +125,18 @@ export const StandaloneRateCardView: React.FC<StandaloneRateCardViewProps> = ({
               </div>
             )}
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#166534]">
-                <ListOrdered className="w-3 h-3" />
-                Rate Card &amp; Price List
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#166534]">
+                  <ListOrdered className="w-3 h-3" />
+                  {business.type === 'restaurant' || business.type === 'bakery' || business.type === 'hotel'
+                    ? 'QR Table Digital Menu'
+                    : 'Rate Card & Price List'}
+                </div>
+                {(business.type === 'restaurant' || business.type === 'bakery' || business.type === 'hotel') && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[#14532D] text-[10px] font-bold">
+                    Pay at Counter
+                  </span>
+                )}
               </div>
               <h1 className="text-lg sm:text-xl font-extrabold text-[#0F172A] truncate">
                 {business.name}

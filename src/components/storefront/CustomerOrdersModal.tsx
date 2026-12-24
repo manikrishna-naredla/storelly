@@ -229,7 +229,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-black font-heading tracking-tight">My Orders & Tracking</h2>
-              <p className="text-xs text-emerald-100">View live status, time, date, UTR, and manage orders</p>
+              <p className="text-xs text-emerald-100">View live status, time, date, and manage orders</p>
             </div>
           </div>
           <button

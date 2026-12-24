@@ -639,17 +639,17 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     setConfirmModal({
       isOpen: true,
       title: 'Reset to Official Pricing Defaults?',
-      message: 'This will reset all platform pricing plans to the official tiers (FREE ₹0 and PRO ₹199/month) and restore the landing page copy to defaults. Are you sure?',
+      message: 'This will reset all platform pricing plans to the official tiers (FREE ₹0 and PRO ₹99/month) and restore the landing page copy to defaults. Are you sure?',
       onConfirm: async () => {
         await adminResetPricingToDefaults();
         await adminRecordAuditLog({
           adminEmail,
           action: 'RESET_PRICING_DEFAULTS',
           target: 'Platform Pricing',
-          details: 'Restored FREE ₹0 and PRO ₹199 base tiers and landing page CMS',
+          details: 'Restored FREE ₹0 and PRO ₹99 base tiers and landing page CMS',
         });
         await loadPlatformData();
-        showToast('Pricing successfully reset to official FREE ₹0 & PRO ₹199 defaults!');
+        showToast('Pricing successfully reset to official FREE ₹0 & PRO ₹99 defaults!');
       },
     });
   };

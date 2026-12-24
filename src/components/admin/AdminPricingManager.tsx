@@ -1745,7 +1745,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
       <ConfirmActionModal
         isOpen={showResetConfirm}
         title="Reset Pricing Tiers?"
-        message="Reset all pricing tiers and landing page CMS copy to the official PageBee.in defaults (FREE ₹0 & PRO ₹199)?"
+        message="Reset all pricing tiers and landing page CMS copy to the official PageBee.in defaults (FREE ₹0 & PRO ₹99)?"
         confirmText="Reset Defaults"
         isDestructive={false}
         isLoading={isConfirmLoading}

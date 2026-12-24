@@ -76,6 +76,13 @@ import {
   getPendingIntent,
   StarterPathId,
 } from '../../utils/intentRouting';
+import {
+  MARKET_PRESETS,
+  MarketPresetId,
+  consumePendingMarketPreset,
+  getMarketPresetById,
+  seedMarketPresetContent,
+} from '../../utils/marketPresets';
 
 const SHOP_STARTER_MODULE_KEYS: (keyof BusinessModuleConfig)[] = [
   'products',
@@ -246,6 +253,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [starterPath, setStarterPath] = useState<StarterPathId>(
     () => initialIntentMeta?.starterPath || 'shop_brand'
   );
+  const [selectedMarketPreset, setSelectedMarketPreset] = useState<MarketPresetId | null>(null);
   const [selectedProfileType, setSelectedProfileType] = useState<ProfileType>(
     () => initialIntentMeta?.profileType || 'vendor'
   );
@@ -417,7 +425,59 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
+  const handleSelectMarketPreset = (presetId: MarketPresetId, advanceStep = true) => {
+    const preset = getMarketPresetById(presetId);
+    if (!preset) return;
+    setSelectedMarketPreset(presetId);
+    setSelectedProfileType(preset.profileType);
+    setVendorType(preset.businessType);
+    setShowMoreTools(false);
+    setStarterPath(preset.profileType === 'creator' ? 'creator_coach' : 'shop_brand');
+
+    if (!name.trim()) {
+      setName(preset.sampleBusinessName);
+      setSlug(generateSlug(preset.sampleBusinessName));
+      setUsername(generateSlug(preset.sampleBusinessName));
+    }
+    if (!tagline.trim()) {
+      setTagline(preset.sampleTagline);
+    }
+    if (!professionTitle.trim()) {
+      setProfessionTitle(preset.title);
+    }
+
+    if (preset.profileType === 'creator') {
+      setCreatorModules(preset.modules);
+    } else {
+      setVendorModules(preset.modules);
+    }
+
+    setGrowthAddons({
+      offers: Boolean(preset.modules.offers),
+      stamp_card: Boolean(preset.modules.stamp_card),
+      counter_hub: Boolean(preset.modules.counter_hub),
+      reel_finder: Boolean(preset.modules.reel_finder),
+      vip_club: Boolean(preset.modules.vip_club),
+      membership_passes: Boolean(preset.modules.membership_passes),
+      custom_forms: Boolean(preset.modules.custom_forms),
+    });
+
+    if (advanceStep) {
+      setStep(1);
+    }
+  };
+
+  // Auto-apply preset selected from landing page Template Gallery
+  React.useEffect(() => {
+    const pendingPreset = consumePendingMarketPreset();
+    if (pendingPreset) {
+      handleSelectMarketPreset(pendingPreset, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleSelectStarterPath = (path: StarterPathId, advanceStep = false) => {
+    setSelectedMarketPreset(null);
     setStarterPath(path);
     setShowMoreTools(false);
 
@@ -874,15 +934,48 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         subscriptionPlan: 'trial',
       };
 
+      const activePreset = getMarketPresetById(selectedMarketPreset);
       const activeIntent = getPendingIntent() || initialIntent;
-      const finalPayload = activeIntent
+      const baseWithPreset = activePreset
         ? {
             ...businessData,
-            ...applyIntentToBusinessUpdates(businessData as BusinessProfile, activeIntent).updates,
+            type: activePreset.businessType,
+            primaryDestination: activePreset.primaryDestination,
+            modules: { ...finalModules, ...activePreset.modules, analytics: true },
+            enabledSections: { ...starterEnabledSections, ...activePreset.enabledSections },
+            address: businessData.address || activePreset.sampleAddress,
+            locationUrl: businessData.locationUrl || activePreset.sampleMapLink,
+            creatorModulesConfig: creatorModulesConfig
+              ? Object.fromEntries(
+                  Object.entries(creatorModulesConfig).map(([k, v]: [string, any]) => [
+                    k,
+                    v?.enabled ? { ...v, published: true } : v,
+                  ])
+                )
+              : undefined,
+            moduleStates: creatorModulesConfig
+              ? Object.fromEntries(
+                  Object.entries(creatorModulesConfig).map(([k, v]: [string, any]) => [
+                    k,
+                    v?.enabled ? { ...v, published: true } : v,
+                  ])
+                )
+              : undefined,
           }
         : businessData;
 
+      const finalPayload = activeIntent
+        ? {
+            ...baseWithPreset,
+            ...applyIntentToBusinessUpdates(baseWithPreset as BusinessProfile, activeIntent).updates,
+          }
+        : baseWithPreset;
+
       const newBiz = await createBusinessFn(finalPayload);
+
+      if (activePreset) {
+        await seedMarketPresetContent(newBiz, activePreset.id);
+      }
 
       // Create initial category and item for vendors if provided
       if (!isCreator && initialCategoryName.trim()) {
@@ -1394,6 +1487,78 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* 1-Click Role-Tailored Market Starter Presets */}
+              <div className="pt-8 mt-4 border-t border-slate-200/80 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#14532D]">
+                      <Sparkles className="w-3.5 h-3.5 text-[#14532D]" />
+                      1-Click Market Starter Templates
+                    </span>
+                    <h2 className="text-xl sm:text-2xl font-black text-slate-900 font-heading mt-0.5">
+                      Launch ready-made pages with sample content
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                      Pre-configures existing modules, sample cards, forms, and QR passes for your exact category.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                  {MARKET_PRESETS.map((preset) => {
+                    const isSelected = selectedMarketPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleSelectMarketPreset(preset.id, true)}
+                        className={`text-left rounded-2xl border-2 bg-white overflow-hidden transition-all cursor-pointer flex flex-col justify-between group ${
+                          isSelected
+                            ? 'border-[#14532D] ring-4 ring-[#14532D]/15 shadow-lg'
+                            : 'border-slate-200 hover:border-[#14532D]/60 hover:shadow-md'
+                        }`}
+                      >
+                        <div>
+                          <div className="relative h-28 bg-slate-100 overflow-hidden">
+                            <img
+                              src={preset.previewImage}
+                              alt={preset.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                            <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-md bg-[#14532D] text-white text-[10px] font-bold">
+                              {preset.badge}
+                            </span>
+                          </div>
+                          <div className="p-3.5 space-y-1.5">
+                            <h3 className="text-sm font-black text-slate-900 leading-snug">
+                              {preset.title}
+                            </h3>
+                            <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                              {preset.tagline}
+                            </p>
+                            <ul className="pt-1.5 space-y-1 text-[10px] text-slate-700">
+                              {preset.highlights.slice(0, 3).map((item) => (
+                                <li key={item} className="flex items-center gap-1.5">
+                                  <Check className="w-3 h-3 text-[#14532D] shrink-0" />
+                                  <span className="truncate">{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                        <div className="px-3.5 pb-3.5 pt-2">
+                          <span className="w-full py-2 px-3 rounded-xl bg-[#F6FAF7] group-hover:bg-[#14532D] text-[#14532D] group-hover:text-white border border-[#CFE3D5] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors">
+                            <span>Use Template</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
