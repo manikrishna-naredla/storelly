@@ -698,16 +698,16 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-[var(--t1)] font-heading">
             {activeTab === 'crm'
-              ? 'Customer Directory & CRM'
+              ? 'Leads & Enquiries'
               : activeTab === 'leads'
-              ? 'VIP & Offer Leads'
+              ? 'Leads & Enquiries by Tool'
               : 'Business Expenses & P&L'}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--t2)] mt-0.5">
             {activeTab === 'crm'
-              ? 'Track your customers, contact leads via WhatsApp, and view lifetime purchase stats.'
+              ? 'Every customer, booking, and enquiry captured across your active tools in one unified list.'
               : activeTab === 'leads'
-              ? 'Unified WhatsApp lead database from your VIP Offer Club and claimed Digital Gift Passes.'
+              ? 'Deduplicated WhatsApp leads showing exactly which PageBee tool each enquiry came from.'
               : 'Log store expenses, cost of goods, overheads, and compute net profit.'}
           </p>
         </div>
@@ -723,7 +723,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
                   : 'text-[var(--t2)] hover:text-[var(--t1)]'
               }`}
             >
-              CRM Customers ({customers.length})
+              All Contacts ({customers.length})
             </button>
             <button
               type="button"
@@ -735,7 +735,7 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
               }`}
             >
               <Crown className="w-3.5 h-3.5" />
-              <span>Unified CRM Leads ({unifiedLeads.length})</span>
+              <span>Tool Leads ({unifiedLeads.length})</span>
             </button>
             <button
               type="button"

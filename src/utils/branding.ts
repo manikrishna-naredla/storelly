@@ -131,3 +131,57 @@ export function getBusinessLogo(business?: BusinessProfile | null): string | nul
   }
   return null;
 }
+
+export const PAGEBEE_CANONICAL_ORIGIN = 'https://pagebee.in';
+
+export function formatPageBeeShareUrl(businessOrSlug: any, subpath = ''): string {
+  const cleanSubpath = subpath
+    ? subpath.startsWith('/') || subpath.startsWith('?')
+      ? subpath
+      : `/${subpath}`
+    : '';
+
+  if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
+    const rawDomain = String(businessOrSlug.customDomain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .split('/')[0]
+      .split(':')[0]
+      .replace(/\.$/, '');
+    if (rawDomain && businessOrSlug.customDomainVerified !== false) {
+      const normalizedCustom = rawDomain === 'www.pagebee.in' ? 'pagebee.in' : rawDomain;
+      return `https://${normalizedCustom}${cleanSubpath}`;
+    }
+    const rawSlug = String(businessOrSlug.slug || businessOrSlug.username || businessOrSlug.id || '')
+      .trim()
+      .replace(/^@+/, '')
+      .replace(/\/(bio|store)\/?$/i, '');
+    return rawSlug
+      ? `${PAGEBEE_CANONICAL_ORIGIN}/${encodeURIComponent(rawSlug)}${cleanSubpath}`
+      : `${PAGEBEE_CANONICAL_ORIGIN}${cleanSubpath}`;
+  }
+
+  const rawSlug = String(businessOrSlug || '')
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/\/(bio|store)\/?$/i, '');
+  return rawSlug
+    ? `${PAGEBEE_CANONICAL_ORIGIN}/${encodeURIComponent(rawSlug)}${cleanSubpath}`
+    : `${PAGEBEE_CANONICAL_ORIGIN}${cleanSubpath}`;
+}
+
+export function resolvePreviewableHref(url: string): string {
+  if (!url || typeof window === 'undefined' || !window.location?.origin) return url;
+  const host = (window.location.hostname || '').toLowerCase();
+  const isProdPageBee = host === 'pagebee.in' || host === 'www.pagebee.in' || host.endsWith('.pagebee.in');
+  if (isProdPageBee) return url;
+  if (url.startsWith(`${PAGEBEE_CANONICAL_ORIGIN}/`)) {
+    return `${window.location.origin}${url.slice(PAGEBEE_CANONICAL_ORIGIN.length)}`;
+  }
+  if (url === PAGEBEE_CANONICAL_ORIGIN) {
+    return window.location.origin;
+  }
+  return url;
+}
+

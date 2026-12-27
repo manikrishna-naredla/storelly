@@ -1,5 +1,5 @@
 import { BusinessProfile, ProfileType } from '../types';
-import { getBioLinkUrl, getPortfolioUrl, getDigitalStoreUrl } from '../services/firebaseService';
+import { getCanonicalPageBeeUrl, getDigitalStoreUrl } from '../services/firebaseService';
 import {
   getCreatorModulePublicUrl,
   getCreatorModuleDisplayPath,
@@ -221,6 +221,13 @@ export function getPublicDestinations(business: BusinessProfile): PublicDestinat
       // Default priority for creator: Portfolio -> BioLink -> Digital Store -> Consultations -> Events
       destinations[0].isPrimary = true;
     }
+
+    // Ensure the primary destination always exposes the clean root URL (`https://pagebee.in/{slug}`) and `/{slug}`
+    const primaryDest = destinations.find((d) => d.isPrimary) || destinations[0];
+    if (primaryDest) {
+      primaryDest.url = getCanonicalPageBeeUrl(business);
+      primaryDest.displayPath = `/${encodeURIComponent(slug)}`;
+    }
   } else {
     // Vendor Storefront
     destinations.push({
@@ -229,8 +236,8 @@ export function getPublicDestinations(business: BusinessProfile): PublicDestinat
       title: 'Digital Storefront',
       badgeLabel: 'Storefront',
       description: 'Online catalog, digital ordering, and instant WhatsApp customer checkout.',
-      url: getDigitalStoreUrl(slug),
-      displayPath: `/store/${slug}`,
+      url: getDigitalStoreUrl(business),
+      displayPath: `/${encodeURIComponent(slug)}`,
       isPrimary: true,
       enabled: true,
     });
@@ -240,21 +247,21 @@ export function getPublicDestinations(business: BusinessProfile): PublicDestinat
 }
 
 /**
- * Get primary public URL for a business or creator profile
+ * Get primary public URL for a business or creator profile (`https://pagebee.in/{slug}`)
  */
 export function getPrimaryPublicUrl(business: BusinessProfile): string {
-  const destinations = getPublicDestinations(business);
-  const primary = destinations.find((d) => d.isPrimary) || destinations[0];
-  return primary ? primary.url : getPortfolioUrl(business.slug);
+  return getCanonicalPageBeeUrl(business);
 }
 
 /**
- * Get primary public display path (e.g., /portfolio/slug or /store/slug or /@slug)
+ * Get primary public display path (`/{slug}`)
  */
 export function getPrimaryPublicDisplayPath(business: BusinessProfile): string {
-  const destinations = getPublicDestinations(business);
-  const primary = destinations.find((d) => d.isPrimary) || destinations[0];
-  return primary ? primary.displayPath : `/portfolio/${business.slug}`;
+  const cleanSlug = String(business.slug || business.username || business.id || '')
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/\/(bio|store)\/?$/i, '');
+  return `/${encodeURIComponent(cleanSlug)}`;
 }
 
 /**

@@ -52,8 +52,9 @@ import { SafeImage } from '../common/SafeImage';
 import { isCreatorProfile, getPrimaryPublicUrl, getPublicDestinations } from '../../utils/profileHelper';
 import { getEnabledCreatorModules, isCreatorModuleEnabled } from '../../utils/creatorModuleManager';
 import { VendorTrustShareModal } from '../common/VendorTrustShareModal';
-import { StandaloneGrowthModulesGrid } from './StandaloneGrowthModulesGrid';
 import { SpecializedTemplateEditor } from './SpecializedTemplateEditor';
+import { getIntentMetadata, resolveEnabledModuleIds } from '../../utils/intentRouting';
+import { resolvePreviewableHref } from '../../utils/branding';
 
 interface DashboardOverviewProps {
   business: BusinessProfile;
@@ -61,6 +62,7 @@ interface DashboardOverviewProps {
   onOpenStorefront: () => void;
   onOpenShareModal: () => void;
   onBusinessUpdated?: (updated: BusinessProfile) => void;
+  onOpenAddTools?: () => void;
   initialSectionTab?: 'content' | 'theme' | 'qr';
 }
 
@@ -93,7 +95,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   setActiveTab,
   onOpenStorefront,
   onOpenShareModal,
-  onBusinessUpdated,
+  onOpenAddTools,
 }) => {
   const { t } = useLanguage();
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
@@ -222,7 +224,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   };
 
   const handleOpenExternal = (urlToOpen?: string) => {
-    window.open(urlToOpen || activeUrl, '_blank');
+    window.open(resolvePreviewableHref(urlToOpen || activeUrl), '_blank');
   };
 
   const handleDownloadQr = () => {
@@ -386,7 +388,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
 
             {/* URL Display & 1-Click Copy */}
             <div className="flex items-center gap-1.5 bg-[var(--card)] rounded-[var(--r12)] border border-[var(--border)] p-1 shadow-[var(--shadow-xs)] w-full sm:max-w-md min-h-[44px] min-w-0">
-              <span className="w-2 h-2 rounded-full inline-block shrink-0 ml-1.5 bg-[var(--g500)] animate-pulse" />
+              <span className="w-2 h-2 rounded-full inline-block shrink-0 ml-1.5 bg-[var(--g500)]" />
               <input
                 type="text"
                 readOnly
@@ -774,12 +776,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       )}
 
-      {/* Independent Standalone Growth & QR Modules Hub */}
-      <StandaloneGrowthModulesGrid
-        business={business}
-        setActiveTab={setActiveTab}
-        onBusinessUpdated={onBusinessUpdated}
-      />
+      {/* Analytics & Trends */}
 
       {/* =========================================================================
           RECHARTS: SEPARATE CREATOR & VENDOR 7-DAY PERFORMANCE CHARTS
@@ -1080,83 +1077,39 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Action Hub */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Quick Action Buttons */}
+          {/* Quick Action Buttons strictly matching enabled modules */}
           <div className="p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
             <h3 className="text-xs font-bold text-[var(--t3)] uppercase tracking-wider mb-3">
-              {isCreator ? 'Creator Tools & Shortcuts' : 'Quick Operations'}
+              Active Tools &amp; Shortcuts
             </h3>
 
-            {isCreator ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {getEnabledCreatorModules(business).map((mod) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {resolveEnabledModuleIds(business).map((modId) => {
+                const meta = getIntentMetadata(modId);
+                if (!meta) return null;
+                return (
                   <button
-                    key={mod.id}
+                    key={modId}
                     type="button"
-                    onClick={() => setActiveTab(mod.tabId)}
+                    onClick={() => setActiveTab(meta.tab)}
                     className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
                   >
-                    <div className={`w-7 h-7 rounded-[var(--r8)] ${mod.activeBg} flex items-center justify-center`}>
-                      <mod.icon className="w-4 h-4" />
+                    <div className="w-7 h-7 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center">
+                      <Sparkles className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                        {mod.shortTitle}
+                      <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)] truncate">
+                        {meta.sidebarLabel}
                       </div>
-                      <div className="text-[10px] text-[var(--t3)] truncate">{mod.tabLabel}</div>
+                      <div className="text-[10px] text-[var(--t3)] truncate">
+                        {meta.shortTag}
+                      </div>
                     </div>
                   </button>
-                ))}
+                );
+              })}
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('modules')}
-                  className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-dashed border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
-                >
-                  <div className="w-7 h-7 rounded-[var(--r8)] bg-slate-100 text-slate-600 flex items-center justify-center">
-                    <Plus className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      + Add Module
-                    </div>
-                    <div className="text-[10px] text-[var(--t3)]">Customize tools</div>
-                  </div>
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('catalog')}
-                  className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
-                >
-                  <div className="w-7 h-7 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center">
-                    <Plus className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      Add {bizMeta.itemLabel}
-                    </div>
-                    <div className="text-[10px] text-[var(--t3)]">New item &amp; photos</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('categories')}
-                  className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
-                >
-                  <div className="w-7 h-7 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center">
-                    <Layers className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      Categories
-                    </div>
-                    <div className="text-[10px] text-[var(--t3)]">Sections &amp; order</div>
-                  </div>
-                </button>
-
+              {resolveEnabledModuleIds(business).includes('storefront') && (
                 <button
                   type="button"
                   onClick={() => setActiveTab('orders')}
@@ -1167,29 +1120,51 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   </div>
                   <div>
                     <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      Manage Orders
+                      Orders
                     </div>
                     <div className="text-[10px] text-[var(--t3)]">Status &amp; dispatch</div>
                   </div>
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('modules')}
-                  className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
-                >
-                  <div className="w-7 h-7 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center">
-                    <Sparkles className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => setActiveTab('customers')}
+                className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
+              >
+                <div className="w-7 h-7 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
+                    Leads &amp; Enquiries
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      + Manage Modules
-                    </div>
-                    <div className="text-[10px] text-[var(--t3)]">Enable / disable</div>
+                  <div className="text-[10px] text-[var(--t3)]">Unified contacts</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenAddTools) {
+                    onOpenAddTools();
+                  } else {
+                    setActiveTab('modules');
+                  }
+                }}
+                className="p-3 rounded-[var(--r12)] bg-[var(--bg)] hover:bg-[var(--g100)] hover:border-[var(--g300)] border border-dashed border-[var(--border)] text-left transition flex flex-col justify-between gap-2 group cursor-pointer shadow-[var(--shadow-xs)]"
+              >
+                <div className="w-7 h-7 rounded-[var(--r8)] bg-[#EDF7F0] text-[#14532D] flex items-center justify-center">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#14532D]">
+                    + Add More Tools
                   </div>
-                </button>
-              </div>
-            )}
+                  <div className="text-[10px] text-[var(--t3)]">Enable optional tools</div>
+                </div>
+              </button>
+            </div>
           </div>
 
           {/* Recent Orders / Client Activity List */}

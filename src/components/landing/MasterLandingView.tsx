@@ -3,12 +3,12 @@ import { LandingNavbar } from './LandingNavbar';
 import { LandingFooter } from './LandingFooter';
 import { TrustSection } from './sections/TrustSection';
 import { VerticalShowcaseCarousel } from './sections/VerticalShowcaseCarousel';
+import { PlatformMatrixAndStandeeSection } from './sections/PlatformMatrixAndStandeeSection';
 import {
   FannedPhoneShowcaseSection,
   InteractiveModuleKey,
 } from './sections/FannedPhoneShowcaseSection';
 import { ThemeGallerySection } from './sections/ThemeGallerySection';
-import { PlatformMatrixAndStandeeSection } from './sections/PlatformMatrixAndStandeeSection';
 import { VoiceReviewsShowcaseSection } from './sections/VoiceReviewsShowcaseSection';
 import { PricingSection } from './sections/PricingSection';
 import { FAQSection } from './sections/FAQSection';
@@ -30,19 +30,19 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
       {/* 1. Fixed 72px Sticky Navbar */}
       <LandingNavbar onOpenAuth={onOpenAuth} />
 
-      {/* 2. PageBee Hero Section with Animated 9:16 Mobile Deck */}
+      {/* 2. PageBee Hero Section with 3D Circular 9:16 Orbit Stage */}
       <HeroSection onOpenAuth={onOpenAuth} onSelectModule={setActiveModule} />
 
       {/* 3. Floating 4-Column White Trust Bar */}
       <TrustSection />
 
-      {/* 4. Step 01 (17 Vendor Verticals) & Step 02 (9 Creator Modules) — 9:16 Vertical Sliders */}
+      {/* 4. Step 01 (17 Vendor Verticals) & Step 02 (9 Creator Studio Modules) 9:16 Showcase */}
       <VerticalShowcaseCarousel
         onOpenAuth={onOpenAuth}
         onSelectModule={setActiveModule}
       />
 
-      {/* 5. Step 03 — New Growth, Loyalty & Counter Suite + Full Platform Matrix & A4 QR Standee */}
+      {/* 5. Step 03 (Growth & Loyalty Suite), Platform Matrix & Printable A4 Counter Standee */}
       <PlatformMatrixAndStandeeSection
         onOpenAuth={onOpenAuth}
         onSelectModule={setActiveModule}

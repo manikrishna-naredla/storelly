@@ -38,11 +38,7 @@ import {
   getCreatorModuleState,
   setCreatorModuleState,
 } from '../../utils/creatorModuleManager';
-import {
-  PageModeSelector,
-  PublicSectionsVisibilityPanel,
-  StandaloneToolsTogglePanel,
-} from './ModuleManager';
+import { ToolsCatalogList } from './ModuleManager';
 
 interface Props {
   business: BusinessProfile;
@@ -301,24 +297,22 @@ export const CreatorModulesManager: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Page Rendering Mode & Unified Section Order */}
-      <PageModeSelector
-        business={business}
-        onBusinessUpdated={onBusinessUpdated}
-      />
-
-      {/* Public Page Section Visibility Controls */}
-      <PublicSectionsVisibilityPanel
-        business={business}
-        onBusinessUpdated={onBusinessUpdated}
-      />
-
-      {/* Standalone Tools (Membership Passes, Custom Forms, Digital Rate Card) */}
-      <StandaloneToolsTogglePanel
-        business={business}
-        onBusinessUpdated={onBusinessUpdated}
-        onNavigateTab={onNavigateTab}
-      />
+      {/* Unified Tools & Apps ON/OFF Directory */}
+      <div className="p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
+        <div>
+          <h3 className="text-base font-black font-heading text-[var(--t1)]">
+            Add or Remove Tools
+          </h3>
+          <p className="text-xs text-[var(--t2)] mt-0.5">
+            Turn ON only the tools you want in your sidebar and on your public page.
+          </p>
+        </div>
+        <ToolsCatalogList
+          business={business}
+          onBusinessUpdated={onBusinessUpdated}
+          onNavigateTab={onNavigateTab}
+        />
+      </div>
 
       {/* SECTION: Active Modules */}
       <div>

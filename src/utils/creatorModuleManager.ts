@@ -10,7 +10,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { BusinessProfile, CreatorModuleState } from '../types';
-import { getBaseUrl, updateBusinessProfile } from '../services/firebaseService';
+import { getCanonicalPageBeeUrl, updateBusinessProfile } from '../services/firebaseService';
 
 export type CreatorModuleId =
   | 'portfolio'
@@ -368,7 +368,7 @@ export function getCreatorModuleDisplayPath(
   moduleType: CreatorModuleId | CanonicalCreatorPublicRouteType | string,
   optionalEntitySlug?: string
 ): string {
-  const handle = extractCreatorHandle(businessOrSlug);
+  const handle = extractCreatorHandle(businessOrSlug).replace(/^@+/, '').replace(/\/(bio|store)\/?$/i, '');
   const normalizedKey = String(moduleType).toLowerCase();
 
   switch (normalizedKey) {
@@ -376,7 +376,7 @@ export function getCreatorModuleDisplayPath(
     case 'bio_links':
     case 'biolink':
     case 'bio':
-      return `/@${encodeURIComponent(handle)}`;
+      return `/${encodeURIComponent(handle)}`;
 
     case 'portfolio':
     case 'work_portfolio':
@@ -415,38 +415,61 @@ export function getCreatorModuleDisplayPath(
     case 'digital':
     case 'digital_store':
     case 'store':
-      return `/store/${encodeURIComponent(handle)}${optionalEntitySlug ? `?item=${encodeURIComponent(optionalEntitySlug)}` : ''}`;
+      return `/${encodeURIComponent(handle)}${optionalEntitySlug ? `?item=${encodeURIComponent(optionalEntitySlug)}` : ''}`;
 
     default:
-      // Fails safely for unknown module ids instead of silently falling back to digital store or portfolio
-      return `/@${encodeURIComponent(handle)}`;
+      return `/${encodeURIComponent(handle)}`;
   }
 }
 
 /**
  * Central authoritative resolver for Creator Module public URLs.
- * Works seamlessly across local dev, staging, Vercel, and custom domains.
- * SINGLE SOURCE OF TRUTH for:
- * - Module Manager "Live" links
- * - Copy Link buttons
- * - QR Code generation
- * - Share modals
- * - Public navigation
+ * Always emits clean `https://pagebee.in/{slug}` primary URLs (or verified custom domain)
+ * and clean subpath URLs for secondary creator modules.
  */
 export function getCreatorModulePublicUrl(
   businessOrSlug: any,
   moduleType: CreatorModuleId | CanonicalCreatorPublicRouteType | string,
   optionalEntitySlug?: string
 ): string {
-  const path = getCreatorModuleDisplayPath(businessOrSlug, moduleType, optionalEntitySlug);
-
-  // If profile has custom domain configured and it's a root/bio/store path
-  if (typeof businessOrSlug === 'object' && businessOrSlug !== null && businessOrSlug.customDomain) {
-    return `https://${businessOrSlug.customDomain}${path}`;
+  const normalizedKey = String(moduleType).toLowerCase();
+  if (
+    normalizedKey === 'universal_links' ||
+    normalizedKey === 'bio_links' ||
+    normalizedKey === 'biolink' ||
+    normalizedKey === 'bio' ||
+    normalizedKey === 'digital_products' ||
+    normalizedKey === 'digitalproducts' ||
+    normalizedKey === 'digital' ||
+    normalizedKey === 'digital_store' ||
+    normalizedKey === 'store'
+  ) {
+    const query = optionalEntitySlug ? `?item=${encodeURIComponent(optionalEntitySlug)}` : '';
+    return getCanonicalPageBeeUrl(businessOrSlug, query);
   }
-
-  const base = getBaseUrl();
-  return `${base}${path}`;
+  const subpathMap: Record<string, string> = {
+    portfolio: '/portfolio',
+    work_portfolio: '/portfolio',
+    consultations: '/consult',
+    booking_appointments: '/consult',
+    bookings: '/consult',
+    consult: '/consult',
+    book: '/consult',
+    events_tickets: `/events${optionalEntitySlug ? `?event=${encodeURIComponent(optionalEntitySlug)}` : ''}`,
+    events_ticketing: `/events${optionalEntitySlug ? `?event=${encodeURIComponent(optionalEntitySlug)}` : ''}`,
+    events: `/events${optionalEntitySlug ? `?event=${encodeURIComponent(optionalEntitySlug)}` : ''}`,
+    event: `/events${optionalEntitySlug ? `?event=${encodeURIComponent(optionalEntitySlug)}` : ''}`,
+    custom_quotes: '/quote',
+    quotes: '/quote',
+    quote: '/quote',
+    reviews: '/reviews',
+    testimonials: '/reviews',
+    affiliate_products: '/recommendations',
+    recommendations: '/recommendations',
+    affiliate: '/recommendations',
+    recs: '/recommendations',
+  };
+  return getCanonicalPageBeeUrl(businessOrSlug, subpathMap[normalizedKey] || '');
 }
 
 /**

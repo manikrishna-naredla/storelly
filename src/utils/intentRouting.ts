@@ -1,11 +1,13 @@
 import type {
   BusinessModuleConfig,
   BusinessProfile,
+  BusinessType,
   CreatorModulesConfig,
   CreatorModuleState,
   EnabledSectionsConfig,
   ProfileType,
 } from '../types';
+import type { SpecializedTemplateId } from '../types/specializedTemplates';
 import type { DashboardTab } from '../components/dashboard/Sidebar';
 
 export const PENDING_INTENT_STORAGE_KEY = 'pagebee_pending_intent';
@@ -16,9 +18,12 @@ export interface IntentMetadata {
   intent: string;
   label: string;
   shortTag: string;
+  sidebarLabel: string;
+  description: string;
   tab: DashboardTab;
   starterPath: StarterPathId;
   profileType: ProfileType;
+  defaultBusinessType?: BusinessType;
   moduleKeys: (keyof BusinessModuleConfig)[];
   creatorModuleKey?:
     | 'universal_links'
@@ -30,97 +35,328 @@ export interface IntentMetadata {
     | 'reviews'
     | 'affiliate_products';
   enabledSectionKey?: keyof EnabledSectionsConfig;
+  secondarySectionKeys?: (keyof EnabledSectionsConfig)[];
   primaryDestination?: BusinessProfile['primaryDestination'];
+  specializedTemplate?: SpecializedTemplateId;
+  marketPresetId?:
+    | 'weddings_functions'
+    | 'real_estate'
+    | 'printing_agency'
+    | 'hotel_restaurant_dhaba'
+    | 'college_coaching_teacher'
+    | 'local_leader_trust_temple';
+  badge?: string;
 }
+
+const ALL_MODULES_FALSE: BusinessModuleConfig = {
+  products: false,
+  services: false,
+  menu: false,
+  rooms: false,
+  vehicles: false,
+  cart_ordering: false,
+  table_delivery: false,
+  booking_appointments: false,
+  stay_booking: false,
+  rental_booking: false,
+  inquiries: false,
+  reviews: false,
+  offers: false,
+  offers_promotions: false,
+  digital_card: false,
+  inventory_tracking: false,
+  digital_products: false,
+  digitalProducts: false,
+  universal_links: false,
+  bio_links: false,
+  biolink: false,
+  work_portfolio: false,
+  portfolio: false,
+  affiliate_products: false,
+  recommendations: false,
+  custom_quotes: false,
+  events_tickets: false,
+  events_ticketing: false,
+  rate_card: false,
+  membership_passes: false,
+  custom_forms: false,
+  stamp_card: false,
+  counter_hub: false,
+  reel_finder: false,
+  vip_club: false,
+  analytics: true,
+};
+
+const ALL_SECTIONS_FALSE: EnabledSectionsConfig = {
+  showBioLinks: false,
+  showCatalog: false,
+  showCollections: false,
+  showOffers: false,
+  showReelFinder: false,
+  showAffiliate: false,
+  showDigitalProducts: false,
+  showPortfolio: false,
+  showConsultations: false,
+  showEvents: false,
+  showRateCard: false,
+  showPasses: false,
+  showReviews: false,
+  showVipClub: false,
+};
 
 const INTENT_MAP: Record<string, IntentMetadata> = {
   bio: {
     intent: 'bio',
-    label: 'Bio Link Hub',
-    shortTag: 'Bio Link',
+    label: 'Bio Links',
+    shortTag: 'Bio Links',
+    sidebarLabel: 'My Bio Links',
+    description: 'Share all your social links, WhatsApp, and key buttons on one mobile link-in-bio page.',
     tab: 'biolink',
     starterPath: 'creator_coach',
     profileType: 'creator',
+    defaultBusinessType: 'digital_creator',
     moduleKeys: ['universal_links'],
     creatorModuleKey: 'universal_links',
     enabledSectionKey: 'showBioLinks',
     primaryDestination: 'biolink',
+    badge: '@link',
   },
-  affiliate: {
-    intent: 'affiliate',
-    label: 'Affiliate Grid & Reel Picks',
-    shortTag: 'Affiliate',
-    tab: 'recommendations',
-    starterPath: 'creator_coach',
-    profileType: 'creator',
-    moduleKeys: ['affiliate_products', 'recommendations', 'reel_finder'],
-    creatorModuleKey: 'affiliate_products',
-    enabledSectionKey: 'showAffiliate',
-    primaryDestination: 'recommendations',
+  storefront: {
+    intent: 'storefront',
+    label: 'WhatsApp Store',
+    shortTag: 'WhatsApp Store',
+    sidebarLabel: 'My Store & Products',
+    description: 'List products or services with cart checkout and direct WhatsApp orders.',
+    tab: 'catalog',
+    starterPath: 'shop_brand',
+    profileType: 'vendor',
+    defaultBusinessType: 'retail',
+    moduleKeys: ['products', 'cart_ordering'],
+    enabledSectionKey: 'showCatalog',
+    secondarySectionKeys: ['showCollections'],
+    primaryDestination: 'store',
+  },
+  rate_card: {
+    intent: 'rate_card',
+    label: 'QR Menu / Rate Card',
+    shortTag: 'Rate Card',
+    sidebarLabel: 'QR Menu & Rate Card',
+    description: 'Publish a clean scannable service price list or menu with instant WhatsApp enquiry.',
+    tab: 'rate_card',
+    starterPath: 'freelancer_pro',
+    profileType: 'vendor',
+    defaultBusinessType: 'services',
+    moduleKeys: ['rate_card'],
+    enabledSectionKey: 'showRateCard',
+    primaryDestination: 'store',
+    badge: '/menu',
   },
   digital_products: {
     intent: 'digital_products',
-    label: 'Digital Products & PDFs',
-    shortTag: 'Digital Store',
+    label: 'Digital PDFs',
+    shortTag: 'Digital PDFs',
+    sidebarLabel: 'Digital PDFs & Files',
+    description: 'Sell or distribute paid and free PDFs, templates, courses, and digital downloads.',
     tab: 'catalog',
     starterPath: 'creator_coach',
     profileType: 'creator',
+    defaultBusinessType: 'digital_creator',
     moduleKeys: ['digital_products'],
     creatorModuleKey: 'digital_products',
     enabledSectionKey: 'showDigitalProducts',
     primaryDestination: 'store',
+    badge: 'PDFs',
   },
-  storefront: {
-    intent: 'storefront',
-    label: 'WhatsApp Storefront',
-    shortTag: 'Storefront',
-    tab: 'catalog',
+  wedding: {
+    intent: 'wedding',
+    label: 'Wedding Invite',
+    shortTag: 'Wedding Invite',
+    sidebarLabel: 'Wedding Editor',
+    description: 'Create a digital wedding or family function invite with venue map, schedule, and free RSVP.',
+    tab: 'overview',
+    starterPath: 'creator_coach',
+    profileType: 'creator',
+    defaultBusinessType: 'custom',
+    moduleKeys: [],
+    primaryDestination: 'store',
+    specializedTemplate: 'wedding',
+    marketPresetId: 'weddings_functions',
+    badge: 'RSVP',
+  },
+  real_estate: {
+    intent: 'real_estate',
+    label: 'Real Estate',
+    shortTag: 'Real Estate',
+    sidebarLabel: 'Property Editor',
+    description: 'Showcase properties with pricing, Sq.Ft specs, map pin, and free site visit leads.',
+    tab: 'overview',
     starterPath: 'shop_brand',
     profileType: 'vendor',
-    moduleKeys: ['products', 'cart_ordering', 'inquiries'],
-    enabledSectionKey: 'showCatalog',
+    defaultBusinessType: 'real_estate',
+    moduleKeys: ['inquiries'],
+    primaryDestination: 'store',
+    specializedTemplate: 'real_estate',
+    marketPresetId: 'real_estate',
+    badge: 'Site Visit',
   },
-  stamp_card: {
-    intent: 'stamp_card',
-    label: 'Digital Loyalty Stamp Card',
-    shortTag: 'Stamp Card',
-    tab: 'stamp_card',
+  leader_trust: {
+    intent: 'leader_trust',
+    label: 'Leader / Trust',
+    shortTag: 'Leader / Trust',
+    sidebarLabel: 'Leader & Trust Editor',
+    description: 'Build a public profile for leaders, trusts, or temples with awards, grievance box, and volunteer ID.',
+    tab: 'overview',
+    starterPath: 'creator_coach',
+    profileType: 'creator',
+    defaultBusinessType: 'custom',
+    moduleKeys: [],
+    primaryDestination: 'store',
+    specializedTemplate: 'leader_trust',
+    marketPresetId: 'local_leader_trust_temple',
+    badge: 'Trust ID',
+  },
+  printing_agency: {
+    intent: 'printing_agency',
+    label: 'Printing Agency',
+    shortTag: 'Printing Agency',
+    sidebarLabel: 'Agency Editor',
+    description: 'Showcase printing services, capture Get Quote leads, and manage client QR pages.',
+    tab: 'overview',
     starterPath: 'shop_brand',
     profileType: 'vendor',
-    moduleKeys: ['stamp_card'],
+    defaultBusinessType: 'agency',
+    moduleKeys: ['inquiries'],
+    primaryDestination: 'store',
+    specializedTemplate: 'printing_agency',
+    marketPresetId: 'printing_agency',
+    badge: 'Agency',
+  },
+  restaurant: {
+    intent: 'restaurant',
+    label: 'Restaurant QR Menu',
+    shortTag: 'QR Menu',
+    sidebarLabel: 'QR Menu Editor',
+    description: 'Publish a visual food menu with veg/non-veg tags, prices, and table QR codes.',
+    tab: 'overview',
+    starterPath: 'shop_brand',
+    profileType: 'vendor',
+    defaultBusinessType: 'restaurant',
+    moduleKeys: [],
+    primaryDestination: 'store',
+    specializedTemplate: 'restaurant',
+    marketPresetId: 'hotel_restaurant_dhaba',
+    badge: 'Table QR',
+  },
+  coaching: {
+    intent: 'coaching',
+    label: 'Coaching & PDFs',
+    shortTag: 'Coaching',
+    sidebarLabel: 'Coaching Editor',
+    description: 'Share free study notes PDFs with student WhatsApp lead capture and class links.',
+    tab: 'overview',
+    starterPath: 'creator_coach',
+    profileType: 'creator',
+    defaultBusinessType: 'education',
+    moduleKeys: [],
+    primaryDestination: 'store',
+    specializedTemplate: 'coaching',
+    marketPresetId: 'college_coaching_teacher',
+    badge: 'Notes',
   },
   offers: {
     intent: 'offers',
     label: 'Offers & Counter Passes',
     shortTag: 'Offers & Passes',
+    sidebarLabel: 'Offers & Passes',
+    description: 'Publish discount coupons and claimable billing-counter passes for walk-in buyers.',
     tab: 'offers',
     starterPath: 'shop_brand',
     profileType: 'vendor',
     moduleKeys: ['offers', 'offers_promotions'],
     enabledSectionKey: 'showOffers',
+    badge: 'QR',
   },
-  rate_card: {
-    intent: 'rate_card',
-    label: 'Rate Card & Price List',
-    shortTag: 'Rate Card',
-    tab: 'rate_card',
-    starterPath: 'freelancer_pro',
+  stamp_card: {
+    intent: 'stamp_card',
+    label: 'Loyalty Stamp Card',
+    shortTag: 'Stamp Card',
+    sidebarLabel: 'Stamp Card',
+    description: 'Reward repeat visitors with digital loyalty stamps and counter reward codes.',
+    tab: 'stamp_card',
+    starterPath: 'shop_brand',
+    profileType: 'vendor',
+    moduleKeys: ['stamp_card'],
+    badge: 'Loyalty',
+  },
+  counter_hub: {
+    intent: 'counter_hub',
+    label: '1-Scan Counter Hub',
+    shortTag: 'Counter Hub',
+    sidebarLabel: 'Counter Hub',
+    description: 'Put one counter QR standee that connects offers, WhatsApp chat, and Google reviews.',
+    tab: 'counter_hub',
+    starterPath: 'shop_brand',
+    profileType: 'vendor',
+    moduleKeys: ['counter_hub'],
+    badge: '1-Scan',
+  },
+  reel_finder: {
+    intent: 'reel_finder',
+    label: 'Reel #Code Finder',
+    shortTag: 'Reel Search',
+    sidebarLabel: 'Reel Finder',
+    description: 'Let Instagram followers enter #12 from reels to open the matching link or item instantly.',
+    tab: 'reel_finder',
+    starterPath: 'creator_coach',
     profileType: 'creator',
-    moduleKeys: ['rate_card', 'universal_links'],
+    moduleKeys: ['reel_finder'],
+    enabledSectionKey: 'showReelFinder',
+    badge: '#Code',
+  },
+  vip_club: {
+    intent: 'vip_club',
+    label: 'VIP WhatsApp Club',
+    shortTag: 'VIP Club',
+    sidebarLabel: 'VIP Club',
+    description: 'Capture customer WhatsApp numbers on your page for direct drops and festive offers.',
+    tab: 'vip_club',
+    starterPath: 'shop_brand',
+    profileType: 'vendor',
+    moduleKeys: ['vip_club'],
+    enabledSectionKey: 'showVipClub',
+    badge: 'VIP',
+  },
+  membership_passes: {
+    intent: 'membership_passes',
+    label: 'Membership Passes',
+    shortTag: 'Passes',
+    sidebarLabel: 'Membership Passes',
+    description: 'Sell visit-based salon, gym, or clinic packs with downloadable QR check-in passes.',
+    tab: 'membership_passes',
+    starterPath: 'shop_brand',
+    profileType: 'vendor',
+    moduleKeys: ['membership_passes'],
+    enabledSectionKey: 'showPasses',
+    badge: 'Check-In',
   },
   forms: {
     intent: 'forms',
-    label: 'Custom Enquiry Forms',
+    label: 'Enquiry Forms',
     shortTag: 'Enquiry Forms',
+    sidebarLabel: 'Enquiry Forms',
+    description: 'Create custom intake, collab, or booking enquiry forms synced straight to your leads.',
     tab: 'custom_forms',
     starterPath: 'shop_brand',
     profileType: 'vendor',
     moduleKeys: ['custom_forms', 'inquiries'],
+    badge: 'Form',
   },
   bookings: {
     intent: 'bookings',
-    label: '1:1 Consultations & Bookings',
+    label: '1:1 Bookings',
     shortTag: 'Bookings',
+    sidebarLabel: '1:1 Bookings',
+    description: 'Let clients pick time slots and book 1:1 consultations or appointments.',
     tab: 'bookings',
     starterPath: 'creator_coach',
     profileType: 'creator',
@@ -131,8 +367,10 @@ const INTENT_MAP: Record<string, IntentMetadata> = {
   },
   events: {
     intent: 'events',
-    label: 'Events, Workshops & Tickets',
+    label: 'Events & Tickets',
     shortTag: 'Events',
+    sidebarLabel: 'Events & Tickets',
+    description: 'Host workshops, webinars, or live meetups and issue QR entry tickets.',
     tab: 'events',
     starterPath: 'creator_coach',
     profileType: 'creator',
@@ -141,22 +379,12 @@ const INTENT_MAP: Record<string, IntentMetadata> = {
     enabledSectionKey: 'showEvents',
     primaryDestination: 'events',
   },
-  reviews: {
-    intent: 'reviews',
-    label: 'Voice & Text Reviews Hub',
-    shortTag: 'Reviews',
-    tab: 'reviews',
-    starterPath: 'shop_brand',
-    profileType: 'vendor',
-    moduleKeys: ['reviews'],
-    creatorModuleKey: 'reviews',
-    enabledSectionKey: 'showReviews',
-    primaryDestination: 'reviews',
-  },
   portfolio: {
     intent: 'portfolio',
-    label: 'Work Portfolio Showcase',
+    label: 'Work Portfolio',
     shortTag: 'Portfolio',
+    sidebarLabel: 'Work Portfolio',
+    description: 'Display completed client projects, case studies, and visual work galleries.',
     tab: 'portfolio',
     starterPath: 'freelancer_pro',
     profileType: 'creator',
@@ -167,8 +395,10 @@ const INTENT_MAP: Record<string, IntentMetadata> = {
   },
   quotes: {
     intent: 'quotes',
-    label: 'Custom Quotes & Briefs',
+    label: 'Custom Quotes',
     shortTag: 'Custom Quotes',
+    sidebarLabel: 'Custom Quotes',
+    description: 'Accept detailed project briefs and send itemized custom quotes to clients.',
     tab: 'quotes',
     starterPath: 'freelancer_pro',
     profileType: 'creator',
@@ -176,47 +406,40 @@ const INTENT_MAP: Record<string, IntentMetadata> = {
     creatorModuleKey: 'custom_quotes',
     primaryDestination: 'quotes',
   },
-  counter_hub: {
-    intent: 'counter_hub',
-    label: '1-Scan Smart Counter Hub',
-    shortTag: 'Counter Hub',
-    tab: 'counter_hub',
-    starterPath: 'shop_brand',
-    profileType: 'vendor',
-    moduleKeys: ['counter_hub'],
-  },
-  vip_club: {
-    intent: 'vip_club',
-    label: 'VIP WhatsApp Offer Club',
-    shortTag: 'VIP Club',
-    tab: 'vip_club',
-    starterPath: 'shop_brand',
-    profileType: 'vendor',
-    moduleKeys: ['vip_club'],
-    enabledSectionKey: 'showVipClub',
-  },
-  reel_finder: {
-    intent: 'reel_finder',
-    label: 'Reel #Code Instant Finder',
-    shortTag: 'Reel Search',
-    tab: 'reel_finder',
+  affiliate: {
+    intent: 'affiliate',
+    label: 'Affiliate Picks',
+    shortTag: 'Affiliate',
+    sidebarLabel: 'Affiliate Picks',
+    description: 'Curate recommended gear, partner links, and discount codes on your public page.',
+    tab: 'recommendations',
     starterPath: 'creator_coach',
     profileType: 'creator',
-    moduleKeys: ['reel_finder'],
+    moduleKeys: ['affiliate_products', 'recommendations'],
+    creatorModuleKey: 'affiliate_products',
+    enabledSectionKey: 'showAffiliate',
+    primaryDestination: 'recommendations',
   },
-  membership_passes: {
-    intent: 'membership_passes',
-    label: 'Membership & Check-In Passes',
-    shortTag: 'Passes',
-    tab: 'membership_passes',
+  reviews: {
+    intent: 'reviews',
+    label: 'Customer Reviews',
+    shortTag: 'Reviews',
+    sidebarLabel: 'Customer Reviews',
+    description: 'Collect verified star ratings, text, voice, and video reviews to build buyer trust.',
+    tab: 'reviews',
     starterPath: 'shop_brand',
     profileType: 'vendor',
-    moduleKeys: ['membership_passes'],
+    moduleKeys: ['reviews'],
+    creatorModuleKey: 'reviews',
+    enabledSectionKey: 'showReviews',
+    primaryDestination: 'reviews',
   },
   customers: {
     intent: 'customers',
-    label: 'Customers & CRM',
-    shortTag: 'CRM',
+    label: 'Leads & Enquiries',
+    shortTag: 'Leads',
+    sidebarLabel: 'Leads & Enquiries',
+    description: 'View every enquiry, order contact, and tool lead captured across your public page.',
     tab: 'customers',
     starterPath: 'shop_brand',
     profileType: 'vendor',
@@ -224,15 +447,49 @@ const INTENT_MAP: Record<string, IntentMetadata> = {
   },
 };
 
+export const PRIMARY_GOAL_INTENTS: string[] = [
+  'bio',
+  'storefront',
+  'rate_card',
+  'digital_products',
+  'wedding',
+  'real_estate',
+  'leader_trust',
+  'printing_agency',
+  'restaurant',
+  'coaching',
+];
+
+export const ADD_MORE_TOOLS_IDS: string[] = [
+  'bio',
+  'storefront',
+  'rate_card',
+  'digital_products',
+  'offers',
+  'stamp_card',
+  'counter_hub',
+  'reel_finder',
+  'vip_club',
+  'membership_passes',
+  'forms',
+  'bookings',
+  'events',
+  'portfolio',
+  'quotes',
+  'affiliate',
+  'reviews',
+];
+
 export function normalizeIntent(rawIntent: string | null | undefined): string | null {
   if (!rawIntent) return null;
   const cleaned = rawIntent.trim().toLowerCase().replace(/-/g, '_');
   if (!cleaned) return null;
 
-  if (cleaned === 'biolink' || cleaned === 'universal_links' || cleaned === 'links') return 'bio';
+  if (cleaned === 'biolink' || cleaned === 'universal_links' || cleaned === 'bio_links' || cleaned === 'links') return 'bio';
   if (cleaned === 'recommendations' || cleaned === 'affiliate_products') return 'affiliate';
-  if (cleaned === 'digital' || cleaned === 'pdfs') return 'digital_products';
-  if (cleaned === 'store' || cleaned === 'catalog' || cleaned === 'vendor' || cleaned === 'shop') return 'storefront';
+  if (cleaned === 'digital' || cleaned === 'pdfs' || cleaned === 'digitalproducts') return 'digital_products';
+  if (cleaned === 'store' || cleaned === 'catalog' || cleaned === 'vendor' || cleaned === 'shop' || cleaned === 'products' || cleaned === 'standard_store') return 'storefront';
+  if (cleaned === 'standard_creator') return 'bio';
   if (cleaned === 'stamp') return 'stamp_card';
   if (cleaned === 'offer' || cleaned === 'offers_promotions' || cleaned === 'growth') return 'offers';
   if (cleaned === 'menu' || cleaned === 'rates') return 'rate_card';
@@ -246,7 +503,11 @@ export function normalizeIntent(rawIntent: string | null | undefined): string | 
   if (cleaned === 'vip') return 'vip_club';
   if (cleaned === 'reels') return 'reel_finder';
   if (cleaned === 'passes') return 'membership_passes';
-  if (cleaned === 'crm') return 'customers';
+  if (cleaned === 'crm' || cleaned === 'leads') return 'customers';
+  if (cleaned === 'weddings_functions' || cleaned === 'weddings') return 'wedding';
+  if (cleaned === 'local_leader_trust_temple' || cleaned === 'leader') return 'leader_trust';
+  if (cleaned === 'hotel_restaurant_dhaba') return 'restaurant';
+  if (cleaned === 'college_coaching_teacher') return 'coaching';
 
   return INTENT_MAP[cleaned] ? cleaned : null;
 }
@@ -255,6 +516,266 @@ export function getIntentMetadata(rawIntent: string | null | undefined): IntentM
   const normalized = normalizeIntent(rawIntent);
   if (!normalized) return null;
   return INTENT_MAP[normalized] || null;
+}
+
+/**
+ * Resolves the canonical list of active workspace module IDs for a business.
+ * - When `business.enabledModules` is explicitly stored (array), it acts as the strict allowlist.
+ * - When `business.enabledModules` is absent (pre-existing legacy documents), infers active tools
+ *   conservatively from legacy `modules`, `creatorModulesConfig`, and `specializedTemplate`.
+ */
+export function resolveEnabledModuleIds(business: BusinessProfile | null | undefined): string[] {
+  if (!business) return [];
+
+  if (Array.isArray(business.enabledModules)) {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    if (business.specializedTemplate) {
+      const tplId = normalizeIntent(business.specializedTemplate);
+      if (tplId) {
+        seen.add(tplId);
+        out.push(tplId);
+      }
+    }
+    for (const raw of business.enabledModules) {
+      const id = normalizeIntent(raw) || raw;
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
+  // Legacy fallback for existing Firestore records created before enabledModules
+  const inferred: string[] = [];
+  const push = (id: string) => {
+    if (!inferred.includes(id)) inferred.push(id);
+  };
+
+  if (business.specializedTemplate) {
+    const tplId = normalizeIntent(business.specializedTemplate);
+    if (tplId) push(tplId);
+  }
+
+  const m = business.modules;
+  const cm = business.creatorModulesConfig || business.moduleStates;
+
+  if (!m && !business.specializedTemplate) {
+    push(business.profileType === 'creator' ? 'bio' : 'storefront');
+    return inferred;
+  }
+
+  if (m) {
+    if (m.universal_links === true || m.bio_links === true || m.biolink === true || cm?.universal_links?.enabled === true) {
+      push('bio');
+    }
+    if (
+      m.products === true ||
+      m.menu === true ||
+      m.services === true ||
+      m.rooms === true ||
+      m.vehicles === true ||
+      m.catalog === true ||
+      m.cart_ordering === true ||
+      m.table_delivery === true
+    ) {
+      push('storefront');
+    }
+    if (m.rate_card === true) push('rate_card');
+    if (m.digital_products === true || m.digitalProducts === true || cm?.digital_products?.enabled === true) {
+      push('digital_products');
+    }
+    if (m.offers === true || m.offers_promotions === true) push('offers');
+    if (m.stamp_card === true) push('stamp_card');
+    if (m.counter_hub === true) push('counter_hub');
+    if (m.reel_finder === true) push('reel_finder');
+    if (m.vip_club === true) push('vip_club');
+    if (m.membership_passes === true) push('membership_passes');
+    if (m.custom_forms === true) push('forms');
+    if (m.booking_appointments === true || m.stay_booking === true || m.rental_booking === true || cm?.booking_appointments?.enabled === true) {
+      push('bookings');
+    }
+    if (m.events_tickets === true || m.events_ticketing === true || cm?.events_tickets?.enabled === true) {
+      push('events');
+    }
+    if (m.work_portfolio === true || m.portfolio === true || cm?.portfolio?.enabled === true) {
+      push('portfolio');
+    }
+    if (m.custom_quotes === true || cm?.custom_quotes?.enabled === true) push('quotes');
+    if (m.affiliate_products === true || m.recommendations === true || cm?.affiliate_products?.enabled === true) {
+      push('affiliate');
+    }
+    if (m.reviews === true || cm?.reviews?.enabled === true) push('reviews');
+  }
+
+  return inferred;
+}
+
+export function isWorkspaceToolEnabled(
+  business: BusinessProfile | null | undefined,
+  toolId: string
+): boolean {
+  const normalized = normalizeIntent(toolId) || toolId;
+  return resolveEnabledModuleIds(business).includes(normalized);
+}
+
+/**
+ * Builds a strict single-intent configuration payload for onboarding or creating a new page.
+ * Ensures ONLY the chosen primary module is enabled and all unrelated modules/sections are false.
+ */
+export function buildStrictSingleIntentConfig(
+  rawIntent: string,
+  verticalType?: BusinessType
+): {
+  intentId: string;
+  meta: IntentMetadata;
+  enabledModules: string[];
+  modules: BusinessModuleConfig;
+  enabledSections: EnabledSectionsConfig;
+  creatorModulesConfig: CreatorModulesConfig;
+  profileType: ProfileType;
+  businessType: BusinessType;
+  primaryDestination?: BusinessProfile['primaryDestination'];
+  specializedTemplate?: SpecializedTemplateId;
+} {
+  const normalized = normalizeIntent(rawIntent) || 'storefront';
+  const meta = INTENT_MAP[normalized] || INTENT_MAP.storefront;
+  const now = Date.now();
+
+  const modules: BusinessModuleConfig = { ...ALL_MODULES_FALSE };
+  const enabledSections: EnabledSectionsConfig = { ...ALL_SECTIONS_FALSE };
+
+  meta.moduleKeys.forEach((key) => {
+    modules[key] = true;
+  });
+
+  if (normalized === 'storefront' && verticalType) {
+    if (verticalType === 'restaurant' || verticalType === 'bakery') {
+      modules.menu = true;
+      modules.products = false;
+    } else if (verticalType === 'salon' || verticalType === 'clinic' || verticalType === 'services' || verticalType === 'agency') {
+      modules.services = true;
+      modules.products = false;
+    } else if (verticalType === 'hotel') {
+      modules.rooms = true;
+      modules.products = false;
+    } else if (verticalType === 'rental') {
+      modules.vehicles = true;
+      modules.products = false;
+    }
+  }
+
+  if (meta.enabledSectionKey) {
+    enabledSections[meta.enabledSectionKey] = true;
+  }
+  meta.secondarySectionKeys?.forEach((secKey) => {
+    enabledSections[secKey] = true;
+  });
+
+  const creatorModulesConfig: CreatorModulesConfig = {
+    universal_links: { enabled: false, published: false, updatedAt: now },
+    portfolio: { enabled: false, published: false, updatedAt: now },
+    digital_products: { enabled: false, published: false, updatedAt: now },
+    booking_appointments: { enabled: false, published: false, updatedAt: now },
+    custom_quotes: { enabled: false, published: false, updatedAt: now },
+    events_tickets: { enabled: false, published: false, updatedAt: now },
+    reviews: { enabled: false, published: false, updatedAt: now },
+    affiliate_products: { enabled: false, published: false, updatedAt: now },
+  };
+
+  if (meta.creatorModuleKey) {
+    creatorModulesConfig[meta.creatorModuleKey] = {
+      enabled: true,
+      published: true,
+      updatedAt: now,
+    };
+  }
+
+  return {
+    intentId: meta.intent,
+    meta,
+    enabledModules: [meta.intent],
+    modules,
+    enabledSections,
+    creatorModulesConfig,
+    profileType: meta.profileType,
+    businessType: verticalType || meta.defaultBusinessType || (meta.profileType === 'creator' ? 'digital_creator' : 'retail'),
+    primaryDestination: meta.primaryDestination,
+    specializedTemplate: meta.specializedTemplate,
+  };
+}
+
+/**
+ * Toggles a single optional tool ON or OFF cleanly in Firestore while preserving all other enabled tools
+ * and migrating legacy businesses smoothly onto the `enabledModules` allowlist.
+ */
+export function toggleWorkspaceTool(
+  business: BusinessProfile,
+  toolId: string,
+  enabled: boolean
+): Partial<BusinessProfile> {
+  const normalized = normalizeIntent(toolId) || toolId;
+  const meta = INTENT_MAP[normalized];
+  const currentIds = resolveEnabledModuleIds(business);
+  const nextIds = enabled
+    ? Array.from(new Set([...currentIds, normalized]))
+    : currentIds.filter((id) => id !== normalized);
+
+  const baseModules: BusinessModuleConfig = {
+    ...ALL_MODULES_FALSE,
+    ...(business.modules || {}),
+    analytics: true,
+  };
+
+  if (meta) {
+    meta.moduleKeys.forEach((key) => {
+      baseModules[key] = enabled;
+    });
+    if (normalized === 'storefront' && enabled) {
+      baseModules.products = true;
+      baseModules.cart_ordering = true;
+    }
+  } else {
+    (baseModules as Record<string, boolean | undefined>)[normalized] = enabled;
+  }
+
+  const nextSections: EnabledSectionsConfig = {
+    ...ALL_SECTIONS_FALSE,
+    ...(business.enabledSections || {}),
+  };
+  if (meta?.enabledSectionKey) {
+    nextSections[meta.enabledSectionKey] = enabled;
+  }
+  meta?.secondarySectionKeys?.forEach((secKey) => {
+    nextSections[secKey] = enabled;
+  });
+
+  const updates: Partial<BusinessProfile> = {
+    enabledModules: nextIds,
+    modules: baseModules,
+    enabledSections: nextSections,
+  };
+
+  if (meta?.creatorModuleKey) {
+    const now = Date.now();
+    const existingConfig: CreatorModulesConfig =
+      business.creatorModulesConfig || business.moduleStates || {};
+    const prevEntry: Partial<CreatorModuleState> = existingConfig[meta.creatorModuleKey] || {};
+    const nextConfig: CreatorModulesConfig = {
+      ...existingConfig,
+      [meta.creatorModuleKey]: {
+        ...prevEntry,
+        enabled,
+        published: enabled ? true : prevEntry.published ?? false,
+        updatedAt: now,
+      },
+    };
+    updates.creatorModulesConfig = nextConfig;
+    updates.moduleStates = nextConfig;
+  }
+
+  return updates;
 }
 
 export function persistPendingIntent(rawIntent: string | null | undefined): string | null {
@@ -355,42 +876,7 @@ export function applyIntentToBusinessUpdates(
     };
   }
 
-  const nextModules: BusinessModuleConfig = {
-    ...(business.modules || {}),
-  };
-  meta.moduleKeys.forEach((key) => {
-    nextModules[key] = true;
-  });
-
-  const updates: Partial<BusinessProfile> = {
-    modules: nextModules,
-  };
-
-  if (meta.creatorModuleKey) {
-    const now = Date.now();
-    const existingConfig: CreatorModulesConfig =
-      business.creatorModulesConfig || business.moduleStates || {};
-    const prevEntry: Partial<CreatorModuleState> =
-      existingConfig[meta.creatorModuleKey] || {};
-    const nextConfig: CreatorModulesConfig = {
-      ...existingConfig,
-      [meta.creatorModuleKey]: {
-        ...prevEntry,
-        enabled: true,
-        published: prevEntry.published ?? (meta.creatorModuleKey === 'universal_links'),
-        updatedAt: now,
-      },
-    };
-    updates.creatorModulesConfig = nextConfig;
-    updates.moduleStates = nextConfig;
-  }
-
-  if (meta.enabledSectionKey) {
-    updates.enabledSections = {
-      ...(business.enabledSections || {}),
-      [meta.enabledSectionKey]: true,
-    };
-  }
+  const updates = toggleWorkspaceTool(business, meta.intent, true);
 
   const updatedBusiness: BusinessProfile = {
     ...business,

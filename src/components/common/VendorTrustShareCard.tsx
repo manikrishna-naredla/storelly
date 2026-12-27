@@ -26,6 +26,7 @@ import {
 import { BusinessProfile } from '../../types';
 import { getStorefrontUrl, getTrustCardUrl, updateBusiness } from '../../services/firebaseService';
 import { SafeImage } from './SafeImage';
+import { resolvePreviewableHref } from '../../utils/branding';
 
 interface VendorTrustShareCardProps {
   business: BusinessProfile;
@@ -665,7 +666,7 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
               {/* Visit Store Button */}
               <button
                 type="button"
-                onClick={onOpenStore || (() => window.open(storeUrl, '_blank'))}
+                onClick={onOpenStore || (() => window.open(resolvePreviewableHref(storeUrl), '_blank'))}
                 className="px-3.5 sm:px-4 py-2 rounded-xl bg-linear-to-r from-[#BE185D] to-[#E11D48] hover:from-[#9D174D] hover:to-[#BE185D] text-white text-xs font-black shrink-0 shadow-sm transition flex items-center gap-1 cursor-pointer"
               >
                 <span>Visit Store</span>

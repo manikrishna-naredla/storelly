@@ -1559,4 +1559,82 @@ export async function adminSavePlatformConfig(config: Partial<PlatformConfigData
   }
 }
 
+export const LANDING_VISUALS_UPDATED_EVENT = 'pagebee_landing_visuals_changed';
+const LANDING_VISUALS_STORAGE_KEY = 'pagebee_landing_visuals_cache_v1';
+
+export async function getLandingVisualsConfig(
+  defaults: import('../types/admin').PlatformLandingVisualsConfig
+): Promise<import('../types/admin').PlatformLandingVisualsConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'system_settings', 'landing_visuals'));
+    if (snap.exists()) {
+      const data = snap.data() as Partial<import('../types/admin').PlatformLandingVisualsConfig>;
+      const mergedPersonas = defaults.personas.map((defPersona) => {
+        const override = Array.isArray(data.personas)
+          ? data.personas.find((p) => p.id === defPersona.id)
+          : undefined;
+        if (!override) return defPersona;
+        return {
+          ...defPersona,
+          ...override,
+          imageUrl: override.imageUrl && override.imageUrl.trim() ? override.imageUrl.trim() : defPersona.imageUrl,
+          features: Array.isArray(override.features) && override.features.length > 0 ? override.features : defPersona.features,
+        };
+      });
+      const merged: import('../types/admin').PlatformLandingVisualsConfig = {
+        heroHeadline: data.heroHeadline?.trim() ? data.heroHeadline : defaults.heroHeadline,
+        heroSubtitle: data.heroSubtitle?.trim() ? data.heroSubtitle : defaults.heroSubtitle,
+        heroImageUrl: data.heroImageUrl?.trim() ? data.heroImageUrl : defaults.heroImageUrl,
+        personas: mergedPersonas,
+        updatedAt: data.updatedAt || Date.now(),
+      };
+      try {
+        localStorage.setItem(LANDING_VISUALS_STORAGE_KEY, JSON.stringify(merged));
+      } catch {}
+      return merged;
+    }
+  } catch (err) {
+    console.warn('Error fetching landing visuals from system_settings/landing_visuals:', err);
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(LANDING_VISUALS_STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as Partial<import('../types/admin').PlatformLandingVisualsConfig>;
+        return {
+          heroHeadline: parsed.heroHeadline?.trim() ? parsed.heroHeadline : defaults.heroHeadline,
+          heroSubtitle: parsed.heroSubtitle?.trim() ? parsed.heroSubtitle : defaults.heroSubtitle,
+          heroImageUrl: parsed.heroImageUrl?.trim() ? parsed.heroImageUrl : defaults.heroImageUrl,
+          personas: defaults.personas.map((defP) => {
+            const ov = Array.isArray(parsed.personas) ? parsed.personas.find((p) => p.id === defP.id) : undefined;
+            return ov ? { ...defP, ...ov, imageUrl: ov.imageUrl?.trim() || defP.imageUrl } : defP;
+          }),
+          updatedAt: parsed.updatedAt || defaults.updatedAt,
+        };
+      }
+    } catch {}
+  }
+
+  return defaults;
+}
+
+export async function saveLandingVisualsConfig(
+  config: import('../types/admin').PlatformLandingVisualsConfig
+): Promise<import('../types/admin').PlatformLandingVisualsConfig> {
+  const payload: import('../types/admin').PlatformLandingVisualsConfig = {
+    ...config,
+    updatedAt: Date.now(),
+  };
+  await setDoc(doc(db, 'system_settings', 'landing_visuals'), payload, { merge: true });
+  try {
+    localStorage.setItem(LANDING_VISUALS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {}
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(LANDING_VISUALS_UPDATED_EVENT, { detail: payload }));
+  }
+  return payload;
+}
+
+
 

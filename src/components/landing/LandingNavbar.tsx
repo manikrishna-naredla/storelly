@@ -22,11 +22,12 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
   }, []);
 
   const navLinks = [
-    { label: 'Templates', href: '#specialized-templates' },
-    { label: 'Showcase', href: '#vertical-showcase' },
-    { label: 'Modules', href: '#interactive-modules' },
+    { label: 'Verticals', href: '#vertical-showcase' },
+    { label: 'Creator Studio', href: '#creator-showcase' },
+    { label: 'Live Preview', href: '#interactive-modules' },
     { label: 'Themes', href: '#themes-gallery' },
     { label: 'Pricing', href: '#pricing' },
+    { label: 'FAQ', href: '#faq' },
   ];
 
   const appLogo = getAppLogo();

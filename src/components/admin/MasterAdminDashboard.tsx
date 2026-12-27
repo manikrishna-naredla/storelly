@@ -46,6 +46,7 @@ import {
   Eye,
   ExternalLink,
   Copy,
+  Upload,
 } from 'lucide-react';
 import {
   MasterAdminTab,
@@ -55,6 +56,7 @@ import {
   PlatformSupportTicket,
   PlatformAnnouncement,
   PlatformSeoConfig,
+  PlatformLandingVisualsConfig,
 } from '../../types/admin';
 import { BusinessProfile } from '../../types';
 import {
@@ -95,7 +97,10 @@ import {
   adminSaveCustomDomains,
   adminGetPlatformConfig,
   adminSavePlatformConfig,
+  getLandingVisualsConfig,
+  saveLandingVisualsConfig,
 } from '../../services/adminService';
+import { DEFAULT_LANDING_VISUALS } from '../../data/landingVisualDefaults';
 import { uploadToCloudinary } from '../../services/cloudinary';
 import { getStorefrontUrl } from '../../services/firebaseService';
 import { AdminPricingManager } from './AdminPricingManager';
@@ -272,6 +277,9 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
   const [isSavingBranding, setIsSavingBranding] = useState(false);
   const [isSavingSeo, setIsSavingSeo] = useState(false);
   const [isSavingDomains, setIsSavingDomains] = useState(false);
+  const [landingVisuals, setLandingVisuals] = useState<PlatformLandingVisualsConfig>(DEFAULT_LANDING_VISUALS);
+  const [isSavingLandingVisuals, setIsSavingLandingVisuals] = useState(false);
+  const [uploadingVisualKey, setUploadingVisualKey] = useState<string | null>(null);
 
   // Global Settings Form State
   const [settingsForm, setSettingsForm] = useState({
@@ -360,6 +368,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
         brandsData,
         domainsData,
         cfgData,
+        visualsData,
       ] = await Promise.all([
         adminGetAllOrders(bizData),
         adminGetAllBookings(bizData),
@@ -375,6 +384,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
         adminGetBrands(),
         adminGetCustomDomains(),
         adminGetPlatformConfig(),
+        getLandingVisualsConfig(DEFAULT_LANDING_VISUALS),
       ]);
 
       setBusinesses(bizData);
@@ -393,12 +403,57 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
       setLandingBrands(brandsData);
       setCustomDomains(domainsData);
       setPlatformConfig(cfgData);
+      setLandingVisuals(visualsData);
     } catch (err: any) {
       console.error('Error loading Master Admin data:', err);
       setError(err?.message || 'Failed to connect to Firestore server. Stale cached data is not displayed.');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleUploadVisualImage = async (targetKey: string, file: File) => {
+    setUploadingVisualKey(targetKey);
+    try {
+      const url = await uploadToCloudinary(file, undefined, 'platform/landing_visuals');
+      if (targetKey === 'hero') {
+        setLandingVisuals((prev) => ({ ...prev, heroImageUrl: url }));
+      } else {
+        setLandingVisuals((prev) => ({
+          ...prev,
+          personas: prev.personas.map((p) => (p.id === targetKey ? { ...p, imageUrl: url } : p)),
+        }));
+      }
+      showToast('Visual uploaded to Cloudinary. Click "Save Visuals to Firestore" to publish.');
+    } catch (err: any) {
+      showToast('Image upload failed: ' + (err?.message || 'Unknown error'), 'error');
+    } finally {
+      setUploadingVisualKey(null);
+    }
+  };
+
+  const handleSaveLandingVisuals = async () => {
+    setIsSavingLandingVisuals(true);
+    try {
+      const saved = await saveLandingVisualsConfig(landingVisuals);
+      setLandingVisuals(saved);
+      await adminRecordAuditLog({
+        adminEmail,
+        action: 'UPDATE_LANDING_VISUALS',
+        target: 'system_settings/landing_visuals',
+        details: `Updated landing visuals (${saved.personas.length} personas)`,
+      });
+      showToast('Landing Page Visuals & 2D Showcase saved to Firestore!');
+    } catch (err: any) {
+      showToast('Error saving landing visuals: ' + (err?.message || 'Unknown error'), 'error');
+    } finally {
+      setIsSavingLandingVisuals(false);
+    }
+  };
+
+  const handleResetLandingVisuals = () => {
+    setLandingVisuals({ ...DEFAULT_LANDING_VISUALS, updatedAt: Date.now() });
+    showToast('Defaults loaded into editor. Click "Save Visuals to Firestore" to publish.');
   };
 
   // Pricing Plan CRUD Handlers
@@ -682,6 +737,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
     { id: 'clients', label: 'Happy Clients', icon: Users },
     { id: 'reviews', label: 'Reviews Moderation', icon: Star, badge: totalReviewsCount.toString() },
     { id: 'landing_cms', label: 'Landing Page CMS', icon: FileText },
+    { id: 'landing_visuals', label: 'Landing Visuals & 2D Showcase', icon: Sparkles },
     { id: 'branding', label: 'Global Branding', icon: Palette },
     { id: 'seo', label: 'SEO, AEO & Indexing', icon: Search },
     { id: 'faqs', label: 'FAQ Management', icon: HelpCircle },
@@ -1628,6 +1684,274 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* LANDING PAGE VISUALS & 2D SHOWCASE TAB */}
+              {activeTab === 'landing_visuals' && (
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-8">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-xl font-black text-slate-900">Landing Page Visuals &amp; 2D Showcase</h3>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Manage the Hero claim showcase and all 4 interactive persona showcase tabs shown on PageBee.in.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleResetLandingVisuals}
+                        className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Reset to Defaults
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingLandingVisuals || uploadingVisualKey !== null}
+                        onClick={handleSaveLandingVisuals}
+                        className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {isSavingLandingVisuals ? 'Saving to Firestore...' : 'Save Visuals to Firestore'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Hero Visuals & Claim Copy */}
+                  <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200 space-y-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">Hero Visual &amp; Claim Copy</h4>
+                        <p className="text-[11px] text-slate-500">
+                          Synced directly with the interactive claim bar &amp; 2D showcase above the fold.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-500 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                        16:9 Hero Asset
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                      <div className="lg:col-span-7 space-y-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">Hero Headline</label>
+                          <input
+                            type="text"
+                            value={landingVisuals.heroHeadline}
+                            onChange={(e) => setLandingVisuals({ ...landingVisuals, heroHeadline: e.target.value })}
+                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500 font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">Hero Subtitle</label>
+                          <textarea
+                            rows={3}
+                            value={landingVisuals.heroSubtitle}
+                            onChange={(e) => setLandingVisuals({ ...landingVisuals, heroSubtitle: e.target.value })}
+                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">Hero Image URL</label>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={landingVisuals.heroImageUrl}
+                              onChange={(e) => setLandingVisuals({ ...landingVisuals, heroImageUrl: e.target.value })}
+                              placeholder="https://res.cloudinary.com/..."
+                              className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500"
+                            />
+                            <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 font-bold text-xs cursor-pointer transition whitespace-nowrap shrink-0">
+                              <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                              {uploadingVisualKey === 'hero' ? 'Uploading...' : 'Upload Image'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={uploadingVisualKey !== null}
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) handleUploadVisualImage('hero', file);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-5">
+                        <div className="aspect-video w-full rounded-2xl overflow-hidden border border-slate-200 bg-white">
+                          <SmartImage
+                            src={landingVisuals.heroImageUrl}
+                            alt="Hero showcase preview"
+                            fallbackType="hero"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 Persona Showcase Cards Grid */}
+                  <div className="space-y-4">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">4 Interactive Persona Showcase Tabs</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Edit each persona tab label, CTA, sample pagebee.in slug, copy, and 4:3 showcase visual.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      {landingVisuals.personas.map((persona) => (
+                        <div
+                          key={persona.id}
+                          className="rounded-3xl border border-slate-200 bg-slate-50 p-5 space-y-4"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
+                              {persona.tabLabel}
+                            </span>
+                            <span className="text-[11px] font-mono text-slate-500 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">
+                              pagebee.in/{persona.sampleSlug || 'yourname'}
+                            </span>
+                          </div>
+
+                          <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-slate-200 bg-white">
+                            <SmartImage
+                              src={persona.imageUrl}
+                              alt={persona.tabLabel}
+                              fallbackType="banner"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">Tab Label</label>
+                              <input
+                                type="text"
+                                value={persona.tabLabel}
+                                onChange={(e) =>
+                                  setLandingVisuals((prev) => ({
+                                    ...prev,
+                                    personas: prev.personas.map((p) =>
+                                      p.id === persona.id ? { ...p, tabLabel: e.target.value } : p
+                                    ),
+                                  }))
+                                }
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500 font-semibold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">CTA Button Label</label>
+                              <input
+                                type="text"
+                                value={persona.ctaLabel}
+                                onChange={(e) =>
+                                  setLandingVisuals((prev) => ({
+                                    ...prev,
+                                    personas: prev.personas.map((p) =>
+                                      p.id === persona.id ? { ...p, ctaLabel: e.target.value } : p
+                                    ),
+                                  }))
+                                }
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500 font-semibold"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Sample Slug (pagebee.in/&lt;slug&gt;)
+                            </label>
+                            <input
+                              type="text"
+                              value={persona.sampleSlug}
+                              onChange={(e) =>
+                                setLandingVisuals((prev) => ({
+                                  ...prev,
+                                  personas: prev.personas.map((p) =>
+                                    p.id === persona.id
+                                      ? { ...p, sampleSlug: e.target.value.replace(/^@+|\/+/g, '').trim() }
+                                      : p
+                                  ),
+                                }))
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-mono focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Headline</label>
+                            <input
+                              type="text"
+                              value={persona.headline}
+                              onChange={(e) =>
+                                setLandingVisuals((prev) => ({
+                                  ...prev,
+                                  personas: prev.personas.map((p) =>
+                                    p.id === persona.id ? { ...p, headline: e.target.value } : p
+                                  ),
+                                }))
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-bold focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Subtitle</label>
+                            <textarea
+                              rows={2}
+                              value={persona.subtitle}
+                              onChange={(e) =>
+                                setLandingVisuals((prev) => ({
+                                  ...prev,
+                                  personas: prev.personas.map((p) =>
+                                    p.id === persona.id ? { ...p, subtitle: e.target.value } : p
+                                  ),
+                                }))
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Image URL</label>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={persona.imageUrl}
+                                onChange={(e) =>
+                                  setLandingVisuals((prev) => ({
+                                    ...prev,
+                                    personas: prev.personas.map((p) =>
+                                      p.id === persona.id ? { ...p, imageUrl: e.target.value } : p
+                                    ),
+                                  }))
+                                }
+                                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-emerald-500"
+                              />
+                              <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 font-bold text-xs cursor-pointer transition whitespace-nowrap shrink-0">
+                                <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                                {uploadingVisualKey === persona.id ? 'Uploading...' : 'Upload'}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  disabled={uploadingVisualKey !== null}
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleUploadVisualImage(persona.id, file);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>

@@ -3368,6 +3368,21 @@ async function resolveAuthoritativePricingPlan(planId: string): Promise<{ id: st
       };
     }
   } catch {}
+  if (targetId.toLowerCase() === "plan_one_time_pass" || targetId.toLowerCase() === "one_time_pass") {
+    return {
+      id: "plan_one_time_pass",
+      name: "One-Time Pass",
+      monthlyPrice: 149,
+    };
+  }
+  if (targetId.toLowerCase() === "plan_pro" || targetId.toLowerCase() === "pro") {
+    return {
+      id: "plan_pro",
+      name: "PRO",
+      monthlyPrice: 99,
+      yearlyPrice: 999,
+    };
+  }
   return null;
 }
 
@@ -3441,12 +3456,14 @@ app.post("/api/subscription/create-order", paymentLimiter, async (req, res) => {
     }
 
     // Authoritative price override from platform_pricing_plans/pro_multi_currency for Pro plan or non-INR checkout
+    const isOneTimePass = plan.id.toLowerCase().includes("one_time_pass");
     const isProPlan =
-      String(plan.id || "").toLowerCase().includes("pro") ||
-      String(plan.name || "").toLowerCase().includes("pro");
+      !isOneTimePass &&
+      (String(plan.id || "").toLowerCase().includes("pro") ||
+        String(plan.name || "").toLowerCase().includes("pro"));
 
     let authoritativeAmount = basePlanAmount;
-    if (isProPlan || safeCurrency !== "INR") {
+    if (!isOneTimePass && (isProPlan || safeCurrency !== "INR")) {
       const configuredAmount = await resolveAuthoritativeMultiCurrencyPrice(safeCurrency, interval);
       if (configuredAmount && configuredAmount > 0) {
         authoritativeAmount = configuredAmount;

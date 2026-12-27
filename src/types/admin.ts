@@ -10,6 +10,7 @@ export type MasterAdminTab =
   | 'clients'
   | 'reviews'
   | 'landing_cms'
+  | 'landing_visuals'
   | 'branding'
   | 'seo'
   | 'faqs'
@@ -204,6 +205,32 @@ export interface PlatformLandingBrandItem {
 export interface PlatformLandingCMSConfig {
   hero: PlatformLandingHeroConfig;
   brands: PlatformLandingBrandItem[];
+  updatedAt?: number;
+}
+
+export type LandingPersonaId = 'creators' | 'shops' | 'weddings_pros' | 'leaders_agencies';
+
+export interface PlatformLandingPersonaVisual {
+  id: LandingPersonaId;
+  tabLabel: string;
+  headline: string;
+  subtitle: string;
+  imageUrl: string;
+  ctaLabel: string;
+  defaultIntent: string;
+  sampleSlug: string;
+  features: {
+    title: string;
+    detail: string;
+    intent: string;
+  }[];
+}
+
+export interface PlatformLandingVisualsConfig {
+  heroHeadline: string;
+  heroSubtitle: string;
+  heroImageUrl: string;
+  personas: PlatformLandingPersonaVisual[];
   updatedAt?: number;
 }
 

@@ -36,6 +36,7 @@ import {
 import { BUSINESS_TYPES } from '../../services/businessConfig';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
 import { SPECIALIZED_TEMPLATE_META } from '../../utils/specializedTemplateDefaults';
+import { buildStrictSingleIntentConfig, normalizeIntent } from '../../utils/intentRouting';
 
 interface AgencyManagerProps {
   businesses: BusinessProfile[];
@@ -83,9 +84,9 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
   const [clientSlug, setClientSlug] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [clientCity, setClientCity] = useState('');
-  const [clientPreset, setClientPreset] = useState<MarketPresetId | 'standard_store' | 'standard_creator'>(
-    'hotel_restaurant_dhaba'
-  );
+  const [clientPreset, setClientPreset] = useState<
+    MarketPresetId | 'bio' | 'storefront' | 'rate_card' | 'digital_products'
+  >('storefront');
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -236,17 +237,20 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         return;
       }
       const preset = getMarketPresetById(clientPreset);
-      const isCreator = preset ? preset.profileType === 'creator' : clientPreset === 'standard_creator';
-      const bizType = preset ? preset.businessType : isCreator ? 'custom' : 'retail';
+      const intentId = preset
+        ? normalizeIntent(preset.specializedTemplate) || 'storefront'
+        : clientPreset;
+      const strict = buildStrictSingleIntentConfig(intentId, preset?.businessType);
+      const isCreator = strict.profileType === 'creator';
 
       const newBiz = await createBusiness({
         ownerId: auth.currentUser.uid,
         name: cleanName,
         slug: cleanSlug,
         username: cleanSlug,
-        profileType: isCreator ? 'creator' : 'vendor',
-        type: bizType,
-        tagline: preset?.sampleTagline || `Official digital page for ${cleanName}`,
+        profileType: strict.profileType,
+        type: strict.businessType,
+        tagline: preset?.sampleTagline || `Official page for ${cleanName}`,
         description: preset?.description || `Managed via PageBee.in`,
         phone: cleanPhone,
         whatsapp: cleanPhone,
@@ -257,33 +261,18 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         currencySymbol: '₹',
         deliveryAvailable: false,
         themeColor: '#14532D',
-        primaryDestination: preset?.primaryDestination || (isCreator ? 'biolink' : 'store'),
+        primaryDestination: strict.primaryDestination || (isCreator ? 'biolink' : 'store'),
         status: 'active',
         publicProfileStatus: 'published',
         isPublished: true,
         storefrontActive: true,
         subscriptionStatus: 'trial',
         subscriptionPlan: 'trial',
-        modules: preset
-          ? { ...preset.modules, analytics: true }
-          : isCreator
-          ? { universal_links: true, digital_products: true, reviews: true, digital_card: true, analytics: true }
-          : { products: true, cart_ordering: true, offers: true, reviews: true, digital_card: true, analytics: true },
-        enabledSections: preset
-          ? { ...preset.enabledSections }
-          : isCreator
-          ? { showBioLinks: true, showDigitalProducts: true, showReviews: true }
-          : { showCatalog: true, showCollections: true, showOffers: true, showReviews: true },
-        specializedTemplate: preset?.specializedTemplate,
-        creatorModulesConfig: isCreator && !preset
-          ? {
-              universal_links: { enabled: true, published: true, updatedAt: Date.now() },
-              portfolio: { enabled: false, published: false, updatedAt: Date.now() },
-              digital_products: { enabled: true, published: true, updatedAt: Date.now() },
-              events_tickets: { enabled: false, published: false, updatedAt: Date.now() },
-              reviews: { enabled: true, published: true, updatedAt: Date.now() },
-            }
-          : undefined,
+        enabledModules: strict.enabledModules,
+        modules: strict.modules,
+        enabledSections: strict.enabledSections,
+        specializedTemplate: preset?.specializedTemplate || strict.specializedTemplate,
+        creatorModulesConfig: isCreator && !preset ? strict.creatorModulesConfig : undefined,
       });
 
       if (preset) {
@@ -870,20 +859,22 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Starter Template Preset
+                  Primary Page Purpose
                 </label>
                 <select
                   value={clientPreset}
                   onChange={(e) => setClientPreset(e.target.value as any)}
                   className="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden"
                 >
+                  <option value="bio">Bio Links (@username Hub)</option>
+                  <option value="storefront">WhatsApp Store &amp; Catalog</option>
+                  <option value="rate_card">QR Menu / Service Rate Card</option>
+                  <option value="digital_products">Digital PDFs &amp; Downloads</option>
                   {MARKET_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title} — {p.badge}
                     </option>
                   ))}
-                  <option value="standard_store">Standard Shop / Retail Catalog</option>
-                  <option value="standard_creator">Creator / Bio Link Hub</option>
                 </select>
               </div>
 

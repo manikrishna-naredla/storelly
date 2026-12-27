@@ -898,10 +898,11 @@ export function resolveTargetViewForBusiness(
   const isCreator = isCreatorProfile(business);
   const slug = business.slug || route.slug || business.id;
   const isSubdomainOrCustom = Boolean(route.isSubdomainRoute || route.customDomainHost);
+  const rootCanonicalPath = isSubdomainOrCustom ? '/' : `/${slug}`;
 
   const subPathFor = (view: Exclude<CanonicalPublicView, null | 'quote_pay'>): string => {
     if (!isSubdomainOrCustom) {
-      if (view === 'bio') return `/@${slug}`;
+      if (view === 'bio') return `/${slug}`;
       if (view === 'portfolio') return `/portfolio/${slug}`;
       if (view === 'consultations') return `/consult/${slug}`;
       if (view === 'events') return `/events/${slug}`;
@@ -912,7 +913,7 @@ export function resolveTargetViewForBusiness(
         return route.formSlug ? `/${slug}/form/${route.formSlug}` : `/${slug}/form`;
       }
       if (view === 'store') {
-        return route.categoryDeepLink ? `/${slug}/collection/${route.categoryDeepLink}` : `/store/${slug}`;
+        return route.categoryDeepLink ? `/${slug}/collection/${route.categoryDeepLink}` : `/${slug}`;
       }
       return `/${slug}/${view}`;
     }
@@ -945,7 +946,7 @@ export function resolveTargetViewForBusiness(
       if (singleFocus) {
         return {
           targetView: singleFocus.targetView,
-          canonicalPath: isSubdomainOrCustom ? '/' : subPathFor(singleFocus.targetView),
+          canonicalPath: rootCanonicalPath,
         };
       }
     }
@@ -960,7 +961,7 @@ export function resolveTargetViewForBusiness(
           return { targetView: 'portfolio', canonicalPath: subPathFor('portfolio') };
         }
         if (isCreatorModuleEnabled(business, 'universal_links')) {
-          return { targetView: 'bio', canonicalPath: subPathFor('bio') };
+          return { targetView: 'bio', canonicalPath: rootCanonicalPath };
         }
         if (isCreatorModuleEnabled(business, 'booking_appointments')) {
           return { targetView: 'consultations', canonicalPath: subPathFor('consultations') };
@@ -992,67 +993,71 @@ export function resolveTargetViewForBusiness(
     if (singleFocus) {
       return {
         targetView: singleFocus.targetView,
-        canonicalPath: isSubdomainOrCustom ? '/' : subPathFor(singleFocus.targetView),
+        canonicalPath: rootCanonicalPath,
       };
     }
   }
 
   // 3. Handle Root Handle `/{slug}` or Subdomain Root `/`:
   if (!isCreator) {
-    return { targetView: 'store', canonicalPath: subPathFor('store') };
+    return { targetView: 'store', canonicalPath: rootCanonicalPath };
   }
 
-  // For Creators, root handle resolves according to their configured primary destination:
+  // For Creators, root handle resolves according to their configured primary destination
+  // while keeping canonicalPath strictly as `/{slug}` (or `/` on subdomain/custom domain).
   const preferred = business.primaryDestination;
   if (preferred === 'biolink') {
-    return { targetView: 'bio', canonicalPath: isSubdomainOrCustom ? '/' : `/@${slug}` };
+    return { targetView: 'bio', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'portfolio') {
-    return { targetView: 'portfolio', canonicalPath: isSubdomainOrCustom ? '/' : `/portfolio/${slug}` };
+    return { targetView: 'portfolio', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'store') {
-    return { targetView: 'store', canonicalPath: subPathFor('store') };
+    return { targetView: 'store', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'consultations') {
-    return { targetView: 'consultations', canonicalPath: isSubdomainOrCustom ? '/' : `/consult/${slug}` };
+    return { targetView: 'consultations', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'events') {
-    return { targetView: 'events', canonicalPath: isSubdomainOrCustom ? '/' : `/events/${slug}` };
+    return { targetView: 'events', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'quotes') {
-    return { targetView: 'quotes', canonicalPath: isSubdomainOrCustom ? '/' : `/quote/${slug}` };
+    return { targetView: 'quotes', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'reviews') {
-    return { targetView: 'reviews', canonicalPath: isSubdomainOrCustom ? '/' : `/reviews/${slug}` };
+    return { targetView: 'reviews', canonicalPath: rootCanonicalPath };
   }
   if (preferred === 'recommendations') {
-    return { targetView: 'recommendations', canonicalPath: isSubdomainOrCustom ? '/' : `/recommendations/${slug}` };
+    return { targetView: 'recommendations', canonicalPath: rootCanonicalPath };
   }
 
   // Default creator fallback priority if preferred is not set:
+  if (isCreatorModuleEnabled(business, 'universal_links') && !isCreatorModuleEnabled(business, 'portfolio')) {
+    return { targetView: 'bio', canonicalPath: rootCanonicalPath };
+  }
   if (isCreatorModuleEnabled(business, 'portfolio')) {
-    return { targetView: 'portfolio', canonicalPath: isSubdomainOrCustom ? '/' : `/portfolio/${slug}` };
+    return { targetView: 'portfolio', canonicalPath: rootCanonicalPath };
   }
   if (isCreatorModuleEnabled(business, 'universal_links')) {
-    return { targetView: 'bio', canonicalPath: isSubdomainOrCustom ? '/' : `/@${slug}` };
+    return { targetView: 'bio', canonicalPath: rootCanonicalPath };
   }
   if (isCreatorModuleEnabled(business, 'digital_products')) {
-    return { targetView: 'store', canonicalPath: subPathFor('store') };
+    return { targetView: 'store', canonicalPath: rootCanonicalPath };
   }
   if (isCreatorModuleEnabled(business, 'events_tickets')) {
-    return { targetView: 'events', canonicalPath: isSubdomainOrCustom ? '/' : `/events/${slug}` };
+    return { targetView: 'events', canonicalPath: rootCanonicalPath };
   }
   if (isCreatorModuleEnabled(business, 'booking_appointments')) {
-    return { targetView: 'consultations', canonicalPath: isSubdomainOrCustom ? '/' : `/consult/${slug}` };
+    return { targetView: 'consultations', canonicalPath: rootCanonicalPath };
   }
   if (isCreatorModuleEnabled(business, 'reviews')) {
-    return { targetView: 'reviews', canonicalPath: isSubdomainOrCustom ? '/' : `/reviews/${slug}` };
+    return { targetView: 'reviews', canonicalPath: rootCanonicalPath };
   }
   if (isCreatorModuleEnabled(business, 'affiliate_products')) {
-    return { targetView: 'recommendations', canonicalPath: isSubdomainOrCustom ? '/' : `/recommendations/${slug}` };
+    return { targetView: 'recommendations', canonicalPath: rootCanonicalPath };
   }
 
-  return { targetView: 'bio', canonicalPath: isSubdomainOrCustom ? '/' : `/@${slug}` };
+  return { targetView: 'bio', canonicalPath: rootCanonicalPath };
 }
 
 export interface ModuleStatusResult {

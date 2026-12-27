@@ -48,6 +48,7 @@ import {
 } from '../../services/firebaseService';
 import { BUSINESS_TYPES } from '../../services/businessConfig';
 import { VerifiedBadge } from './VerifiedBadge';
+import { resolvePreviewableHref } from '../../utils/branding';
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { SafeImage } from './SafeImage';
 import { ModuleQrModal } from './ModuleQrModal';
@@ -347,7 +348,10 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
   };
 
   const previewImage = business.banner || business.coverImage || business.logo || business.profileImage || '';
-  const domainName = typeof window !== 'undefined' ? window.location.host : 'pagebee.in';
+  const domainName =
+    business.customDomain && business.customDomainVerified !== false
+      ? business.customDomain.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+      : 'pagebee.in';
 
   return (
     <div className="space-y-8">
@@ -365,8 +369,8 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
             <div>
               <h3 className="text-sm sm:text-base font-bold text-[var(--t1)] flex items-center gap-2 font-heading">
                 <span>Public Shareable Storefront URL</span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--g100)] text-[var(--g800)] border border-[var(--g200)]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--g600)] animate-pulse" /> Live Online
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--g100)] text-[var(--g800)] border border-[var(--g200)]">
+                  Live Online
                 </span>
               </h3>
               <p className="text-xs text-[var(--t2)]">
@@ -391,7 +395,7 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
 
             <button
               type="button"
-              onClick={() => window.open(storeUrl, '_blank')}
+              onClick={() => window.open(resolvePreviewableHref(storeUrl), '_blank')}
               className="p-2 bg-[var(--card)] hover:bg-[var(--bg)] text-[var(--t1)] border border-[var(--border)] rounded-xl transition cursor-pointer"
               title="Open storefront in new tab"
             >
@@ -819,7 +823,7 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
               <div className="bg-white rounded-xl overflow-hidden border border-slate-200/80 shadow-2xs hover:shadow-xs transition">
                 <div className="h-32 bg-slate-100 overflow-hidden relative">
                   <SmartImage
-                    src={previewImage || '/main logo.jpg'}
+                    src={previewImage}
                     alt={business.name}
                     fallbackType="banner"
                     className="w-full h-full object-cover"

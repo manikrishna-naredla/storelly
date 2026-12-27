@@ -235,6 +235,7 @@ export interface BusinessProfile {
   seoMetaDescription?: string;
   seoMetaKeywords?: string;
   seoMetaImage?: string;
+  enabledModules?: string[];
   modules: BusinessModuleConfig;
   enabledSections?: EnabledSectionsConfig;
   status: 'active' | 'inactive' | 'draft' | 'suspended' | 'maintenance' | 'deleted';

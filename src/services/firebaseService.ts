@@ -179,24 +179,30 @@ export function getCanonicalPageBeeUrl(businessOrSlug: any, subpath = ''): strin
       : `/${subpath}`
     : '';
   if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
+    const rawDomain = normalizeDomainHost(businessOrSlug.customDomain);
+    const customDomain = rawDomain === 'www.pagebee.in' ? PAGEBEE_ROOT_DOMAIN : rawDomain;
     if (customDomain && businessOrSlug.customDomainVerified !== false) {
       return `https://${customDomain}${cleanSubpath}`;
     }
     const slug = (businessOrSlug.slug || businessOrSlug.username || businessOrSlug.id || '')
       .toString()
       .trim()
-      .replace(/^@/, '');
+      .replace(/^@+/, '')
+      .replace(/\/(bio|store)\/?$/i, '');
     return slug ? `${CANONICAL_PRODUCTION_URL}/${encodeURIComponent(slug)}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
   }
-  const slug = (businessOrSlug || '').toString().trim().replace(/^@/, '');
+  const slug = (businessOrSlug || '')
+    .toString()
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/\/(bio|store)\/?$/i, '');
   return slug ? `${CANONICAL_PRODUCTION_URL}/${encodeURIComponent(slug)}${cleanSubpath}` : `${CANONICAL_PRODUCTION_URL}${cleanSubpath}`;
 }
 
 /**
  * Resolves the authoritative base URL for public links, QR codes, and sharing.
- * Uses window.location.origin on localhost/preview so links open immediately in preview browsers,
- * and resolves cleanly to https://pagebee.in / *.pagebee.in in production.
+ * Uses window.location.origin on localhost/preview when specifically requested,
+ * and defaults to canonical https://pagebee.in for clean share links.
  */
 export function getBaseUrl(_allowLocalDev = true): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
@@ -209,62 +215,22 @@ export function getBaseUrl(_allowLocalDev = true): string {
 }
 
 /**
- * Get dynamic, accurate storefront URL for any environment
+ * Get canonical primary share URL (`https://pagebee.in/{slug}` or verified custom domain)
  */
 export function getStorefrontUrl(businessOrSlug: any): string {
-  const slug = typeof businessOrSlug === 'object' && businessOrSlug !== null ? businessOrSlug.slug : (businessOrSlug || '');
-  return getDigitalStoreUrl(businessOrSlug || slug);
+  return getCanonicalPageBeeUrl(businessOrSlug);
 }
 
 export function getBioLinkUrl(businessOrSlug: any): string {
-  if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
-    if (customDomain && businessOrSlug.customDomainVerified !== false) {
-      return `https://${customDomain}/bio`;
-    }
-    if (isRunningOnPageBeeProduction() || isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) {
-      return getCanonicalPageBeeUrl(businessOrSlug, '/bio');
-    }
-    return `${getBaseUrl()}/@${encodeURIComponent(businessOrSlug.slug || '')}`;
-  }
-  if (isRunningOnPageBeeProduction()) {
-    return getCanonicalPageBeeUrl(businessOrSlug, '/bio');
-  }
-  return `${getBaseUrl()}/@${encodeURIComponent(businessOrSlug || '')}`;
+  return getCanonicalPageBeeUrl(businessOrSlug);
 }
 
 export function getPortfolioUrl(businessOrSlug: any): string {
-  if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
-    if (customDomain && businessOrSlug.customDomainVerified !== false) {
-      return `https://${customDomain}/portfolio`;
-    }
-    if (isRunningOnPageBeeProduction() || isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) {
-      return getCanonicalPageBeeUrl(businessOrSlug, '/portfolio');
-    }
-    return `${getBaseUrl()}/portfolio/${encodeURIComponent(businessOrSlug.slug || '')}`;
-  }
-  if (isRunningOnPageBeeProduction()) {
-    return getCanonicalPageBeeUrl(businessOrSlug, '/portfolio');
-  }
-  return `${getBaseUrl()}/portfolio/${encodeURIComponent(businessOrSlug || '')}`;
+  return getCanonicalPageBeeUrl(businessOrSlug, '/portfolio');
 }
 
 export function getDigitalStoreUrl(businessOrSlug: any): string {
-  if (typeof businessOrSlug === 'object' && businessOrSlug !== null) {
-    const customDomain = normalizeDomainHost(businessOrSlug.customDomain);
-    if (customDomain && businessOrSlug.customDomainVerified !== false) {
-      return `https://${customDomain}`;
-    }
-    if (isRunningOnPageBeeProduction() || isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) {
-      return getCanonicalPageBeeUrl(businessOrSlug);
-    }
-    return `${getBaseUrl()}/store/${encodeURIComponent(businessOrSlug.slug || '')}`;
-  }
-  if (isRunningOnPageBeeProduction()) {
-    return getCanonicalPageBeeUrl(businessOrSlug);
-  }
-  return `${getBaseUrl()}/store/${encodeURIComponent(businessOrSlug || '')}`;
+  return getCanonicalPageBeeUrl(businessOrSlug);
 }
 
 export function getQuotePayUrl(businessId: string, requestId: string): string {
@@ -298,79 +264,32 @@ export function getModuleDeepUrl(
     | 'card'
     | 'biolink'
 ): string {
-  const isObj = typeof businessOrSlug === 'object' && businessOrSlug !== null;
-  const handle = isObj
-    ? (businessOrSlug.username || businessOrSlug.slug || businessOrSlug.id || '')
-    : (businessOrSlug || '');
-  const useSubdomain =
-    isRunningOnPageBeeProduction() ||
-    (isObj && isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain)) ||
-    (isObj && Boolean(businessOrSlug.customDomain && businessOrSlug.customDomainVerified !== false));
-
-  if (useSubdomain) {
-    const subpathMap: Record<string, string> = {
-      biolink: '/bio',
-      portfolio: '/portfolio',
-      consultations: '/consult',
-      bookings: '/consult',
-      events: '/events',
-      quotes: '/quote',
-      reviews: '/reviews',
-      card: '/card',
-    };
-    return getCanonicalPageBeeUrl(businessOrSlug, subpathMap[moduleType] || '');
-  }
-
-  if (moduleType === 'biolink') {
-    return `${getBaseUrl()}/@${encodeURIComponent(handle)}`;
-  }
-  if (moduleType === 'portfolio') {
-    return `${getBaseUrl()}/portfolio/${encodeURIComponent(handle)}`;
-  }
-  if (moduleType === 'consultations' || moduleType === 'bookings') {
-    return `${getBaseUrl()}/consult/${encodeURIComponent(handle)}`;
-  }
-  if (moduleType === 'events') {
-    return `${getBaseUrl()}/events/${encodeURIComponent(handle)}`;
-  }
-  if (moduleType === 'quotes') {
-    return `${getBaseUrl()}/quote/${encodeURIComponent(handle)}`;
-  }
-  if (moduleType === 'reviews') {
-    return `${getBaseUrl()}/reviews/${encodeURIComponent(handle)}`;
-  }
-  if (moduleType === 'card') {
-    return `${getBaseUrl()}/card/${encodeURIComponent(handle)}`;
-  }
-  return `${getBaseUrl()}/store/${encodeURIComponent(handle)}`;
+  const subpathMap: Record<string, string> = {
+    biolink: '',
+    catalog: '',
+    digital: '',
+    services: '',
+    portfolio: '/portfolio',
+    consultations: '/consult',
+    bookings: '/consult',
+    events: '/events',
+    quotes: '/quote',
+    reviews: '/reviews',
+    card: '/card',
+  };
+  return getCanonicalPageBeeUrl(businessOrSlug, subpathMap[moduleType] || '');
 }
 
 export function getGrowthModuleUrl(
   businessOrSlug: any,
   subpath: string
 ): string {
-  const isObj = typeof businessOrSlug === 'object' && businessOrSlug !== null;
-  const slug = isObj ? (businessOrSlug.slug || businessOrSlug.id || '') : (businessOrSlug || '');
   const cleanSubpath = subpath.startsWith('/') ? subpath : `/${subpath}`;
-  if (
-    isRunningOnPageBeeProduction() ||
-    (isObj && (isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain) || Boolean(businessOrSlug.customDomain && businessOrSlug.customDomainVerified !== false)))
-  ) {
-    return getCanonicalPageBeeUrl(businessOrSlug, cleanSubpath);
-  }
-  return `${getBaseUrl()}/${encodeURIComponent(slug)}${cleanSubpath}`;
+  return getCanonicalPageBeeUrl(businessOrSlug, cleanSubpath);
 }
 
 export function getTrustCardUrl(businessOrSlug: any): string {
-  const isObj = typeof businessOrSlug === 'object' && businessOrSlug !== null;
-  const slug = isObj ? businessOrSlug.slug : (businessOrSlug || '');
-  if (
-    isRunningOnPageBeeProduction() ||
-    (isObj && (isRunningOnTenantHost(businessOrSlug.slug, businessOrSlug.customDomain) || Boolean(businessOrSlug.customDomain && businessOrSlug.customDomainVerified !== false)))
-  ) {
-    return getCanonicalPageBeeUrl(businessOrSlug, '/card');
-  }
-  return `${getBaseUrl()}/card/${encodeURIComponent(slug)}`;
+  return getCanonicalPageBeeUrl(businessOrSlug, '/card');
 }
 
 // Local Storage Business Cache Helpers

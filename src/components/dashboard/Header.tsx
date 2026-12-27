@@ -25,7 +25,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { isCreatorProfile, getPrimaryPublicUrl } from '../../utils/profileHelper';
 import { SafeImage } from '../common/SafeImage';
 import { useFirestoreSyncStatus } from '../../services/firestoreSyncService';
-import { getBusinessLogo } from '../../utils/branding';
+import { getBusinessLogo, resolvePreviewableHref } from '../../utils/branding';
 
 interface HeaderProps {
   business: BusinessProfile | null;
@@ -193,7 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
   const handleOpenInNewTab = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!storeUrl) return;
-    window.open(storeUrl, '_blank');
+    window.open(resolvePreviewableHref(storeUrl), '_blank');
   };
 
   return (
@@ -339,7 +339,7 @@ export const Header: React.FC<HeaderProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            window.open(bUrl, '_blank');
+                            window.open(resolvePreviewableHref(bUrl), '_blank');
                           }}
                           title="Open Storefront in New Tab"
                           className="p-1.5 rounded-lg hover:bg-[var(--card)] text-[var(--t3)] hover:text-[var(--t1)] transition cursor-pointer"

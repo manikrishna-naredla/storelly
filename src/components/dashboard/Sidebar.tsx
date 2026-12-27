@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { useLanguage } from "../../context/LanguageContext";
 import {
   LayoutDashboard,
   Package,
@@ -9,10 +8,7 @@ import {
   Users,
   Star,
   Tag,
-  BarChart3,
-  Sliders,
   Settings,
-  Share2,
   Link,
   CreditCard,
   ExternalLink,
@@ -21,7 +17,6 @@ import {
   Store,
   Sparkles,
   ShieldCheck,
-  Bell,
   Briefcase,
   Ticket,
   FileText,
@@ -31,24 +26,31 @@ import {
   Award,
   Film,
   Crown,
-  ChevronDown,
-  ChevronRight,
   ClipboardList,
   ListOrdered,
   Printer,
   Palette,
+  Plus,
+  Building2,
+  GraduationCap,
+  UtensilsCrossed,
+  Heart,
 } from "lucide-react";
 import { BusinessProfile } from "../../types";
 import { BUSINESS_TYPES } from "../../services/businessConfig";
-import { subscribeToPendingOrdersCount, getStorefrontUrl } from "../../services/firebaseService";
+import {
+  subscribeToPendingOrdersCount,
+  getStorefrontUrl,
+  getCanonicalPageBeeUrl,
+} from "../../services/firebaseService";
 import { CRM_UPDATED_EVENT, getUniqueCrmContactCount } from "../../services/crmSyncService";
 import { auth } from "../../config/firebase";
 import { isCreatorProfile } from "../../utils/profileHelper";
-import { isCreatorModuleEnabled } from "../../utils/creatorModuleManager";
 import { SafeImage } from "../common/SafeImage";
 import { getBusinessLogo } from "../../utils/branding";
 import { StorellyLogo } from "../common/StorellyLogo";
 import { prefetchTabChunk } from "../../utils/prefetchTabs";
+import { getIntentMetadata, resolveEnabledModuleIds } from "../../utils/intentRouting";
 
 export type DashboardTab =
   | "overview"
@@ -90,7 +92,34 @@ interface SidebarProps {
   onOpenStorefront: () => void;
   onLogout: () => void;
   onOpenMasterAdmin?: () => void;
+  onOpenAddTools?: () => void;
 }
+
+const MODULE_ICON_MAP: Record<string, React.ElementType> = {
+  bio: Link,
+  storefront: Store,
+  rate_card: ListOrdered,
+  digital_products: FileText,
+  wedding: Heart,
+  real_estate: Building2,
+  leader_trust: Award,
+  printing_agency: Printer,
+  restaurant: UtensilsCrossed,
+  coaching: GraduationCap,
+  offers: Tag,
+  stamp_card: Award,
+  counter_hub: QrCode,
+  reel_finder: Film,
+  vip_club: Crown,
+  membership_passes: Ticket,
+  forms: ClipboardList,
+  bookings: CalendarCheck,
+  events: Ticket,
+  portfolio: Briefcase,
+  quotes: FileText,
+  affiliate: Tag,
+  reviews: Star,
+};
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
@@ -101,34 +130,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenStorefront,
   onLogout,
   onOpenMasterAdmin,
+  onOpenAddTools,
 }) => {
-  const { t } = useLanguage();
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [customerCount, setCustomerCount] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  type SidebarGroupId =
-    | "workspace"
-    | "products_services"
-    | "orders_bookings"
-    | "growth_qr"
-    | "insights_settings";
-  const [expandedGroups, setExpandedGroups] = useState<Record<SidebarGroupId, boolean>>({
-    workspace: true,
-    products_services: false,
-    orders_bookings: false,
-    growth_qr: false,
-    insights_settings: true,
-  });
-
-  const toggleGroup = (groupId: SidebarGroupId) => {
-    setExpandedGroups((prev) => ({
-      ...prev,
-      [groupId]: !prev[groupId],
-    }));
-  };
-
-  const storeUrl = business ? getStorefrontUrl(business) : '';
+  const storeUrl = business ? getCanonicalPageBeeUrl(business) : "";
+  const canonicalDisplayUrl = storeUrl
+    ? storeUrl.replace(/^https?:\/\//, "")
+    : "pagebee.in";
 
   const handleCopyLink = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -136,12 +147,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     navigator.clipboard.writeText(storeUrl);
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
-  };
-
-  const handleOpenExternal = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!storeUrl) return;
-    window.open(storeUrl, '_blank');
   };
 
   useEffect(() => {
@@ -189,222 +194,150 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Lock body scroll on mobile when sidebar drawer is open
   useEffect(() => {
     if (isOpen) {
-      document.body.style.overflow = 'hidden';
+      document.body.style.overflow = "hidden";
     } else {
-      document.body.style.overflow = '';
+      document.body.style.overflow = "";
     }
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = "";
     };
   }, [isOpen]);
 
   // Close sidebar on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === "Escape" && isOpen) {
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
   const bizMeta = business
     ? BUSINESS_TYPES[business.type] || BUSINESS_TYPES.retail
     : BUSINESS_TYPES.retail;
-  const modules = business?.modules;
   const isCreator = isCreatorProfile(business);
+  const enabledModuleIds = resolveEnabledModuleIds(business);
 
-  const isCatalogEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "digital_products")
-    : !modules ||
-      Boolean(
-        modules.products ||
-          modules.menu ||
-          modules.services ||
-          modules.rooms ||
-          modules.vehicles ||
-          modules.digital_products ||
-          modules.digitalProducts ||
-          modules.catalog ||
-          modules.cart_ordering ||
-          modules.table_delivery
-      );
-  const isPortfolioEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "portfolio")
-    : Boolean(modules?.work_portfolio || modules?.portfolio);
-  const isBioLinkEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "universal_links")
-    : modules?.universal_links !== false &&
-      modules?.bio_links !== false &&
-      modules?.biolink !== false;
-  const isBookingsEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "booking_appointments")
-    : Boolean(
-        modules?.booking_appointments ||
-          modules?.stay_booking ||
-          modules?.rental_booking
-      );
-  const isQuotesEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "custom_quotes")
-    : Boolean(modules?.custom_quotes);
-  const isEventsEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "events_tickets")
-    : Boolean(modules?.events_tickets || modules?.events_ticketing);
-  const isAffiliateEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "affiliate_products")
-    : Boolean(modules?.affiliate_products || modules?.recommendations);
-  const isReviewsEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "reviews")
-    : modules?.reviews !== false;
-  const isOrdersEnabled = isCreator
-    ? isCreatorModuleEnabled(business, "digital_products") ||
-      isCreatorModuleEnabled(business, "events_tickets")
-    : !modules ||
-      Boolean(
-        modules.cart_ordering ||
-          modules.table_delivery ||
-          modules.products ||
-          modules.menu ||
-          modules.digital_products ||
-          modules.digitalProducts ||
-          modules.offers
-      );
-
-  const isRateCardEnabled = modules?.rate_card === true;
-  const isOffersEnabled = modules?.offers === true;
-  const isPassesEnabled = modules?.membership_passes === true;
-  const isStampCardEnabled = modules?.stamp_card === true;
-  const isCounterHubEnabled = modules?.counter_hub === true;
-  const isReelFinderEnabled = modules?.reel_finder === true;
-  const isVipClubEnabled = modules?.vip_club === true;
-  const isCustomFormsEnabled = modules?.custom_forms === true;
-
-  const specializedTpl = business?.specializedTemplate;
-  const isSpecializedMode = Boolean(specializedTpl);
-
-  const navItems: {
-    id: DashboardTab;
+  // Build Slot 2: Active Module(s) strictly from enabledModuleIds
+  const activeModuleNavItems: {
+    key: string;
+    tab: DashboardTab;
     label: string;
     icon: React.ElementType;
     badge?: string;
-    prominent?: boolean;
-    visible: boolean;
-    section: SidebarGroupId;
-  }[] = [
-    // 1. Workspace — Overview, My Pages / My Stores, My Modules, Design Studio
-    {
-      id: "overview",
-      label: isSpecializedMode ? "Overview & Editor" : t("sidebar.dashboard") || "Overview",
-      icon: LayoutDashboard,
-      visible: true,
-      section: "workspace",
-    },
-    {
-      id: "agency",
-      label: "My Pages / Stores",
-      icon: specializedTpl === "printing_agency" ? Printer : Store,
-      badge: "Manage",
-      prominent: true,
-      visible: true,
-      section: "workspace",
-    },
-    {
-      id: "modules",
-      label: isSpecializedMode ? "My Modules / Switch" : "My Modules",
-      icon: Sliders,
-      visible: true,
-      section: "workspace",
-    },
-    {
-      id: "design",
-      label: "Design Studio",
-      icon: Palette,
-      visible: true,
-      section: "workspace",
-    },
+    isActive: boolean;
+  }[] = [];
 
-    // 2. Products & Services (shown based on enabled modules & category)
-    { id: "catalog", label: bizMeta.itemPlural || t("sidebar.catalog") || "Products & Services", icon: Package, visible: !isSpecializedMode && isCatalogEnabled, section: "products_services" },
-    { id: "categories", label: t("sidebar.categories") || "Categories", icon: Layers, visible: !isSpecializedMode && isCatalogEnabled, section: "products_services" },
-    { id: "rate_card", label: "Digital Rate Card", icon: ListOrdered, visible: !isSpecializedMode && isRateCardEnabled, section: "products_services" },
-    { id: "portfolio", label: "Work Portfolio", icon: Briefcase, visible: !isSpecializedMode && isPortfolioEnabled, section: "products_services" },
-    { id: "recommendations", label: "Affiliate Picks", icon: Tag, visible: !isSpecializedMode && isAffiliateEnabled, section: "products_services" },
-    { id: "biolink", label: "Bio Link Hub", icon: Link, badge: "@link", visible: !isSpecializedMode && isBioLinkEnabled, section: "products_services" },
+  const seenTabs = new Set<string>();
 
-    // 3. Orders & Bookings
-    { id: "orders", label: t("sidebar.orders") || "Orders & Sales", icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount.toString() : undefined, visible: !isSpecializedMode && isOrdersEnabled, section: "orders_bookings" },
-    { id: "bookings", label: t("sidebar.bookings") || "Bookings", icon: CalendarCheck, visible: !isSpecializedMode && isBookingsEnabled, section: "orders_bookings" },
-    { id: "quotes", label: "Custom Quotes", icon: FileText, visible: !isSpecializedMode && isQuotesEnabled, section: "orders_bookings" },
-    { id: "events", label: "Events & Tickets", icon: Ticket, visible: !isSpecializedMode && isEventsEnabled, section: "orders_bookings" },
+  enabledModuleIds.forEach((modId) => {
+    const meta = getIntentMetadata(modId);
+    if (!meta) return;
 
-    // 4. Growth & QR Tools (only enabled modules)
-    { id: "offers", label: t("sidebar.offers") || "Offers & Passes", icon: Tag, badge: "QR", visible: !isSpecializedMode && isOffersEnabled, section: "growth_qr" },
-    { id: "membership_passes", label: "Membership Passes", icon: Ticket, badge: "Check-In", visible: !isSpecializedMode && isPassesEnabled, section: "growth_qr" },
-    { id: "stamp_card", label: "Stamp Card", icon: Award, badge: "Loyalty", visible: !isSpecializedMode && isStampCardEnabled, section: "growth_qr" },
-    { id: "counter_hub", label: "Counter Hub", icon: QrCode, badge: "1-Scan", visible: !isSpecializedMode && isCounterHubEnabled, section: "growth_qr" },
-    { id: "reel_finder", label: "Reel Finder", icon: Film, badge: "#Code", visible: !isSpecializedMode && isReelFinderEnabled, section: "growth_qr" },
-    { id: "vip_club", label: "VIP Club", icon: Crown, badge: "VIP", visible: !isSpecializedMode && isVipClubEnabled, section: "growth_qr" },
-    { id: "custom_forms", label: "Enquiry Forms", icon: ClipboardList, badge: "Form", visible: !isSpecializedMode && isCustomFormsEnabled, section: "growth_qr" },
+    const IconComp = MODULE_ICON_MAP[modId] || Sparkles;
 
-    // 5. Customers, Reviews, Analytics & Settings
-    { id: "customers", label: t("sidebar.customers") || "Customers", icon: Users, badge: customerCount.toString(), visible: true, section: "insights_settings" },
-    { id: "reviews", label: t("sidebar.reviews") || "Reviews", icon: Star, visible: !isSpecializedMode && isReviewsEnabled, section: "insights_settings" },
-    { id: "analytics", label: t("sidebar.analytics") || "Analytics", icon: BarChart3, visible: !isSpecializedMode && modules?.analytics !== false, section: "insights_settings" },
-    { id: "payments", label: t("sidebar.payments") || "Payments & Bank", icon: CreditCard, visible: !isSpecializedMode, section: "insights_settings" },
-    { id: "share", label: "Share & QR Links", icon: Share2, badge: "Live", visible: true, section: "insights_settings" },
-    { id: "notifications", label: t("sidebar.notifications") || "Activity Alerts", icon: Bell, visible: !isSpecializedMode, section: "insights_settings" },
-    { id: "settings", label: t("sidebar.settings") || "Settings", icon: Settings, visible: true, section: "insights_settings" },
-  ];
-
-  // Ensure the group holding the active tab automatically expands when navigating
-  useEffect(() => {
-    const matchedItem = navItems.find((i) => i.id === activeTab && i.visible);
-    if (matchedItem && !expandedGroups[matchedItem.section]) {
-      setExpandedGroups((prev) => ({
-        ...prev,
-        [matchedItem.section]: true,
-      }));
+    if (modId === "storefront") {
+      if (!seenTabs.has("catalog")) {
+        seenTabs.add("catalog");
+        activeModuleNavItems.push({
+          key: "storefront-catalog",
+          tab: "catalog",
+          label: meta.sidebarLabel,
+          icon: Store,
+          isActive: activeTab === "catalog",
+        });
+      }
+      if (!seenTabs.has("categories")) {
+        seenTabs.add("categories");
+        activeModuleNavItems.push({
+          key: "storefront-categories",
+          tab: "categories",
+          label: "Categories",
+          icon: Layers,
+          isActive: activeTab === "categories",
+        });
+      }
+      if (!seenTabs.has("orders")) {
+        seenTabs.add("orders");
+        activeModuleNavItems.push({
+          key: "storefront-orders",
+          tab: "orders",
+          label: "Orders",
+          icon: ShoppingBag,
+          badge: pendingOrdersCount > 0 ? String(pendingOrdersCount) : undefined,
+          isActive: activeTab === "orders",
+        });
+      }
+      return;
     }
-  }, [activeTab]);
 
-  const navGroups: {
-    id: SidebarGroupId;
-    title: string;
-    statusPill: string;
-    items: typeof navItems;
-  }[] = [
-    {
-      id: "workspace",
-      title: "Workspace",
-      items: navItems.filter((item) => item.visible && item.section === "workspace"),
-      statusPill: isSpecializedMode ? "Template" : "Core",
-    },
-    {
-      id: "products_services",
-      title: "Products & Services",
-      items: navItems.filter((item) => item.visible && item.section === "products_services"),
-      statusPill: `${navItems.filter((item) => item.visible && item.section === "products_services").length} active`,
-    },
-    {
-      id: "orders_bookings",
-      title: "Orders & Bookings",
-      items: navItems.filter((item) => item.visible && item.section === "orders_bookings"),
-      statusPill: pendingOrdersCount > 0 ? `${pendingOrdersCount} pending` : `${navItems.filter((item) => item.visible && item.section === "orders_bookings").length} active`,
-    },
-    {
-      id: "growth_qr",
-      title: "Growth & QR Tools",
-      items: navItems.filter((item) => item.visible && item.section === "growth_qr"),
-      statusPill: `${navItems.filter((item) => item.visible && item.section === "growth_qr").length} tools`,
-    },
-    {
-      id: "insights_settings",
-      title: "Customers & Settings",
-      items: navItems.filter((item) => item.visible && item.section === "insights_settings"),
-      statusPill: `${customerCount} leads`,
-    },
-  ];
+    if (modId === "digital_products") {
+      if (!seenTabs.has("catalog")) {
+        seenTabs.add("catalog");
+        activeModuleNavItems.push({
+          key: "digital-catalog",
+          tab: "catalog",
+          label: meta.sidebarLabel,
+          icon: FileText,
+          badge: meta.badge,
+          isActive: activeTab === "catalog",
+        });
+      }
+      if (!seenTabs.has("orders")) {
+        seenTabs.add("orders");
+        activeModuleNavItems.push({
+          key: "digital-orders",
+          tab: "orders",
+          label: "Digital Orders",
+          icon: ShoppingBag,
+          badge: pendingOrdersCount > 0 ? String(pendingOrdersCount) : undefined,
+          isActive: activeTab === "orders",
+        });
+      }
+      return;
+    }
+
+    if (meta.specializedTemplate) {
+      activeModuleNavItems.push({
+        key: `tpl-${modId}`,
+        tab: "overview",
+        label: meta.sidebarLabel,
+        icon: IconComp,
+        badge: meta.badge,
+        isActive: activeTab === "overview",
+      });
+      if (modId === "printing_agency" && !seenTabs.has("agency")) {
+        seenTabs.add("agency");
+        activeModuleNavItems.push({
+          key: "printing-client-pages",
+          tab: "agency",
+          label: "Client QR Pages",
+          icon: QrCode,
+          isActive: activeTab === "agency",
+        });
+      }
+      return;
+    }
+
+    if (!seenTabs.has(meta.tab)) {
+      seenTabs.add(meta.tab);
+      activeModuleNavItems.push({
+        key: `mod-${modId}`,
+        tab: meta.tab,
+        label: meta.sidebarLabel,
+        icon: IconComp,
+        badge: meta.badge,
+        isActive: activeTab === meta.tab,
+      });
+    }
+  });
+
+  const navigateTo = (tab: DashboardTab) => {
+    setActiveTab(tab);
+    onClose();
+  };
 
   return (
     <>
@@ -416,7 +349,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
 
-      {/* Sidebar Container: z-50 on mobile with shadow-2xl, lg:z-30 lg:w-64 on desktop */}
+      {/* Clean Intent-First Workspace Sidebar */}
       <aside
         className={`fixed top-0 left-0 z-50 h-screen w-72 max-w-[85vw] bg-[var(--card)] border-r border-[var(--border)] flex flex-col transition-transform duration-200 ease-in-out lg:z-30 lg:w-64 lg:translate-x-0 ${
           isOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
@@ -424,254 +357,360 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Brand Header */}
         <div className="shrink-0 h-16 px-5 flex items-center justify-between border-b border-[var(--border)]">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenStorefront();
+              onClose();
+            }}
+            title="Click to view live public page"
+            className="touch-target-accessible min-h-[44px] flex items-center text-left group cursor-pointer"
+          >
+            <StorellyLogo size="sm" badge={isCreator ? "CREATOR" : "OS"} />
+          </button>
+          <button
+            onClick={onClose}
+            aria-label="Close menu"
+            className="lg:hidden touch-target-accessible min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-[var(--t3)] hover:text-[var(--t1)] rounded-[var(--r8)] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Active Business Identity + Multi-Page Switch Link */}
+        {business && (
+          <div className="shrink-0 px-3.5 pt-3 pb-2 border-b border-[var(--border)] bg-[var(--bg)]/40">
+            <div className="p-2.5 rounded-[var(--r12)] border border-[var(--border)] bg-[var(--card)] flex items-center gap-2.5 shadow-[var(--shadow-xs)]">
+              <div className="w-9 h-9 rounded-[var(--r8)] bg-[var(--bg)] border border-[var(--border)] overflow-hidden shrink-0">
+                {getBusinessLogo(business) ? (
+                  <SafeImage
+                    src={getBusinessLogo(business)!}
+                    alt={business.name}
+                    fallbackType="avatar"
+                    loading="lazy"
+                    className="w-full h-full object-contain object-center"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center font-black text-xs text-white bg-[var(--g600)]">
+                    {business.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-xs font-heading font-bold truncate text-[var(--t1)]">
+                  {business.name}
+                </h4>
+                <p className="text-[10px] font-medium truncate text-[var(--t3)]">
+                  {isCreator ? "Creator Page" : bizMeta.label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateTo("agency")}
+                title="Switch or create pages"
+                className={`px-2 py-1 rounded-[var(--r6)] text-[10px] font-bold border transition cursor-pointer shrink-0 ${
+                  activeTab === "agency"
+                    ? "bg-[#14532D] text-white border-[#14532D]"
+                    : "bg-[var(--bg)] hover:bg-[var(--g100)] text-[var(--g700)] border-[var(--border)]"
+                }`}
+              >
+                Pages
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 5 Clean Navigation Slots (plus Slot 6 in footer) */}
+        <nav
+          aria-label="Workspace navigation"
+          className="flex-1 min-h-0 px-3 py-3 space-y-4 overflow-y-auto"
+        >
+          {/* 1. Home / Overview */}
+          <div className="space-y-1">
+            <button
+              type="button"
+              onMouseEnter={() => prefetchTabChunk("overview")}
+              onClick={() => navigateTo("overview")}
+              className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                activeTab === "overview" && !business?.specializedTemplate
+                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                  : activeTab === "overview" && business?.specializedTemplate
+                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+              }`}
+            >
+              <div
+                className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                  activeTab === "overview"
+                    ? "bg-[var(--g600)] text-white"
+                    : "bg-[var(--bg)] text-[var(--t3)]"
+                }`}
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+              </div>
+              <span className="truncate">Home / Overview</span>
+            </button>
+          </div>
+
+          {/* 2. Active Module(s) ONLY */}
+          <div className="space-y-1">
+            <div className="px-3 pb-0.5 text-[10px] font-black uppercase tracking-wider text-[var(--t3)]">
+              Active {activeModuleNavItems.length === 1 ? "Module" : "Modules"}
+            </div>
+            {activeModuleNavItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onMouseEnter={() => prefetchTabChunk(item.tab)}
+                  onFocus={() => prefetchTabChunk(item.tab)}
+                  onClick={() => navigateTo(item.tab)}
+                  className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                    item.isActive
+                      ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                      : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                        item.isActive
+                          ? "bg-[var(--g600)] text-white"
+                          : "bg-[var(--bg)] text-[var(--t3)]"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="truncate">{item.label}</span>
+                  </div>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`text-[10px] font-extrabold tabular-nums px-2 py-0.5 rounded-[var(--r6)] shrink-0 ml-1 ${
+                        item.isActive
+                          ? "bg-[var(--g600)] text-white"
+                          : "bg-[var(--g100)] text-[var(--g700)]"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 3. Leads & Enquiries */}
+          <div className="space-y-1">
+            <button
+              type="button"
+              onMouseEnter={() => prefetchTabChunk("customers")}
+              onFocus={() => prefetchTabChunk("customers")}
+              onClick={() => navigateTo("customers")}
+              className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                activeTab === "customers"
+                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                    activeTab === "customers"
+                      ? "bg-[var(--g600)] text-white"
+                      : "bg-[var(--bg)] text-[var(--t3)]"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                </div>
+                <span className="truncate">Leads &amp; Enquiries</span>
+              </div>
+              {customerCount > 0 && (
+                <span
+                  className={`text-[10px] font-extrabold tabular-nums px-2 py-0.5 rounded-[var(--r6)] shrink-0 ml-1 ${
+                    activeTab === "customers"
+                      ? "bg-[var(--g600)] text-white"
+                      : "bg-[var(--g100)] text-[var(--g700)]"
+                  }`}
+                >
+                  {customerCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* 4. Design & Share Link */}
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onMouseEnter={() => prefetchTabChunk("design")}
+              onFocus={() => prefetchTabChunk("design")}
+              onClick={() => navigateTo("design")}
+              className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                activeTab === "design"
+                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                    activeTab === "design"
+                      ? "bg-[var(--g600)] text-white"
+                      : "bg-[var(--bg)] text-[var(--t3)]"
+                  }`}
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                </div>
+                <span className="truncate">Design &amp; Share Link</span>
+              </div>
+            </button>
+
+            {business && (
+              <div className="mx-1 p-2 rounded-[var(--r10)] bg-[var(--bg)] border border-[var(--border)] space-y-1.5">
+                <div className="text-[10px] font-mono font-semibold text-[var(--t2)] truncate px-1">
+                  https://{canonicalDisplayUrl}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="flex-1 min-h-[36px] px-2 py-1 rounded-[var(--r8)] bg-[var(--card)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] flex items-center justify-center gap-1 transition cursor-pointer"
+                  >
+                    {copiedUrl ? (
+                      <>
+                        <Check className="w-3 h-3 text-[var(--g600)]" />
+                        <span className="text-[var(--g700)]">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3 text-[var(--t3)]" />
+                        <span>Copy Link</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("share")}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-[var(--r8)] border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                      activeTab === "share"
+                        ? "bg-[var(--g600)] text-white border-[var(--g600)]"
+                        : "bg-[var(--card)] hover:bg-[var(--g100)] text-[var(--t1)] border-[var(--border)]"
+                    }`}
+                  >
+                    <QrCode className="w-3 h-3" />
+                    <span>QR</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 5. Payments & Settings */}
+          <div className="space-y-1 pt-1 border-t border-[var(--border)]">
+            <div className="px-3 pb-0.5 text-[10px] font-black uppercase tracking-wider text-[var(--t3)]">
+              Payments &amp; Settings
+            </div>
+            <button
+              type="button"
+              onMouseEnter={() => prefetchTabChunk("payments")}
+              onFocus={() => prefetchTabChunk("payments")}
+              onClick={() => navigateTo("payments")}
+              className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                activeTab === "payments"
+                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+              }`}
+            >
+              <div
+                className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                  activeTab === "payments"
+                    ? "bg-[var(--g600)] text-white"
+                    : "bg-[var(--bg)] text-[var(--t3)]"
+                }`}
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+              </div>
+              <span className="truncate">Payments &amp; Plan</span>
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => prefetchTabChunk("settings")}
+              onFocus={() => prefetchTabChunk("settings")}
+              onClick={() => navigateTo("settings")}
+              className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                activeTab === "settings"
+                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+              }`}
+            >
+              <div
+                className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                  activeTab === "settings"
+                    ? "bg-[var(--g600)] text-white"
+                    : "bg-[var(--bg)] text-[var(--t3)]"
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </div>
+              <span className="truncate">Settings</span>
+            </button>
+          </div>
+        </nav>
+
+        {/* 6. Prominent + Add More Tools CTA & Compact Footer Actions */}
+        <div className="shrink-0 p-3 border-t border-[var(--border)] space-y-2 bg-[var(--bg)] mt-auto">
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenAddTools) {
+                onOpenAddTools();
+              } else {
+                setActiveTab("modules");
+              }
+              onClose();
+            }}
+            className="w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 bg-[#14532D] hover:bg-[#166534] text-white rounded-[var(--r10)] text-xs font-bold shadow-[var(--shadow-xs)] transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>+ Add More Tools</span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 onOpenStorefront();
                 onClose();
               }}
-              title={isCreator ? "Click to view live creator portfolio" : "Click to view live storefront"}
-              className="touch-target-accessible min-h-[44px] flex items-center text-left group cursor-pointer"
+              className="flex-1 touch-target-accessible min-h-[40px] flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[var(--card)] hover:bg-[var(--g100)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] text-[11px] font-semibold transition cursor-pointer"
             >
-              <StorellyLogo size="sm" badge={isCreator ? 'CREATOR' : 'OS'} />
+              <ExternalLink className="w-3.5 h-3.5 text-[var(--g600)] shrink-0" />
+              <span className="truncate">View Live</span>
             </button>
+
             <button
-              onClick={onClose}
-              aria-label="Close menu"
-              className="lg:hidden touch-target-accessible min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-[var(--t3)] hover:text-[var(--t1)] rounded-[var(--r8)] cursor-pointer"
+              type="button"
+              onClick={onLogout}
+              className="touch-target-accessible min-h-[40px] flex items-center justify-center gap-1 py-1.5 px-2.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 bg-[var(--card)] border border-rose-200/70 rounded-[var(--r8)] text-[11px] font-bold transition cursor-pointer"
+              title="Sign Out"
             >
-              <X className="w-5 h-5" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>Sign Out</span>
             </button>
           </div>
 
-          {/* Current Business Card - Click to Open Storefront / Portfolio */}
-          {business && (
-            <div className="shrink-0 px-3.5 pt-3 pb-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenStorefront();
-                  onClose();
-                }}
-                title={isCreator ? "Click to view your live portfolio / public page" : "Click to open your live public storefront"}
-                className="w-full text-left p-2.5 rounded-[var(--r12)] border border-[var(--border)] hover:border-[var(--g400)] bg-[var(--bg)] hover:bg-[var(--g100)] active:bg-[var(--g100)] flex items-center gap-2.5 transition group cursor-pointer shadow-[var(--shadow-xs)] touch-target-accessible min-h-[48px]"
-              >
-                <div className="w-9 h-9 rounded-[var(--r8)] bg-[var(--card)] border border-[var(--border)] group-hover:border-[var(--g500)] overflow-hidden shrink-0 transition">
-                  {getBusinessLogo(business) ? (
-                    <SafeImage
-                      src={getBusinessLogo(business)!}
-                      alt={business.name}
-                      fallbackType="avatar"
-                      loading="lazy"
-                      className="w-full h-full object-contain object-center group-hover:scale-110 transition duration-300"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center font-black text-xs text-white bg-[var(--g600)]">
-                      {business.name.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <h4 className="text-xs font-heading font-bold truncate text-[var(--t1)] group-hover:text-[var(--g700)]">
-                      {business.name}
-                    </h4>
-                    <ExternalLink className="w-3 h-3 text-[var(--t3)] shrink-0 group-hover:text-[var(--g600)]" />
-                  </div>
-                  <p className="text-[10px] font-medium truncate flex items-center justify-between gap-1 text-[var(--g600)]">
-                    <span className="flex items-center gap-1 truncate">
-                      <span className="w-1.5 h-1.5 rounded-full inline-block shrink-0 bg-[var(--g500)]" />
-                      <span className="truncate">{isCreator ? 'Creator Studio' : bizMeta.label}</span>
-                    </span>
-                    <span className="text-[9px] font-semibold shrink-0 text-[var(--t3)] group-hover:text-[var(--g700)]">
-                      {isCreator ? "Live Profile →" : "Open Store →"}
-                    </span>
-                  </p>
-                </div>
-              </button>
-
-              {/* Quick URL & QR Action Strip */}
-              <div className="mt-1.5 flex items-center justify-between gap-1 px-1 text-[11px] text-[var(--t2)]">
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  title="Copy store link"
-                  className="flex-1 touch-target-accessible min-h-[44px] py-1 px-2 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] text-[var(--t1)] font-medium flex items-center justify-center gap-1 transition cursor-pointer border border-[var(--border)]"
-                >
-                  {copiedUrl ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[var(--g600)]" />
-                      <span className="text-[var(--g700)] font-bold">Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 text-[var(--t3)]" />
-                      <span>Copy Link</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("share");
-                    onClose();
-                  }}
-                  title="Open Store QR Code"
-                  className="touch-target-accessible min-h-[44px] min-w-[44px] py-1 px-2.5 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] text-[var(--t1)] font-medium flex items-center justify-center gap-1 transition cursor-pointer border border-[var(--border)]"
-                >
-                  <QrCode className="w-3.5 h-3.5 text-[var(--t2)]" />
-                  <span>QR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOpenExternal}
-                  title="Open live store in a new browser tab"
-                  className="touch-target-accessible min-h-[44px] min-w-[44px] py-1 px-2.5 rounded-[var(--r8)] bg-[var(--bg)] hover:bg-[var(--g100)] text-[var(--t1)] font-medium flex items-center justify-center gap-1 transition cursor-pointer border border-[var(--border)]"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-[var(--t2)]" />
-                  <span>New Tab</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Navigation Links - 4 Clutter-Free Collapsible Groups */}
-          <div className="flex-1 min-h-0 px-3 py-2 space-y-2 overflow-y-auto">
-            {navGroups
-              .filter((group) => group.items.length > 0)
-              .map((group) => {
-                const isExpanded = expandedGroups[group.id];
-                const hasActiveChild = group.items.some((i) => i.id === activeTab);
-
-                return (
-                  <div
-                    key={group.id}
-                    className={`rounded-[var(--r12)] border transition-colors ${
-                      hasActiveChild
-                        ? "border-[var(--g500)]/30 bg-[var(--bg)]/50"
-                        : "border-transparent"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      onClick={() => toggleGroup(group.id)}
-                      className="w-full min-h-[40px] px-2.5 py-2 flex items-center justify-between gap-2 text-left rounded-[var(--r8)] hover:bg-[var(--bg)] transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isExpanded ? (
-                          <ChevronDown className="w-3.5 h-3.5 text-[var(--t3)] shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-[var(--t3)] shrink-0" />
-                        )}
-                        <span className="text-[11px] font-black uppercase tracking-wider text-[var(--t2)] truncate">
-                          {group.title}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-[var(--r6)] border shrink-0 tabular-nums ${
-                          hasActiveChild || (group.id === "orders_bookings" && pendingOrdersCount > 0)
-                            ? "bg-[var(--g100)] text-[var(--g700)] border-[var(--g200)]"
-                            : "bg-[var(--bg)] text-[var(--t3)] border-[var(--border)]"
-                        }`}
-                      >
-                        {group.statusPill}
-                      </span>
-                    </button>
-
-                    {isExpanded && (
-                      <div className="px-1 pb-1.5 space-y-0.5">
-                        {group.items.map((item) => {
-                          const Icon = item.icon;
-                          const isActive = activeTab === item.id;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onMouseEnter={() => prefetchTabChunk(item.id)}
-                              onFocus={() => prefetchTabChunk(item.id)}
-                                onClick={() => {
-                                  setActiveTab(item.id);
-                                  onClose();
-                                }}
-                                className={`w-full touch-target-accessible min-h-[44px] flex items-center justify-between px-2.5 py-1.5 text-xs font-semibold rounded-[var(--r8)] transition-all cursor-pointer ${
-                                  isActive
-                                    ? "bg-[var(--g100)] text-[var(--g700)] font-bold shadow-[var(--shadow-xs)] border border-[var(--g200)]"
-                                    : item.prominent
-                                    ? "bg-[var(--bg)] text-[var(--t1)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border border-[var(--border)] font-bold"
-                                    : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div
-                                    className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 transition-colors ${
-                                      isActive
-                                        ? "bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]"
-                                        : item.prominent
-                                        ? "bg-[var(--g100)] text-[var(--g700)]"
-                                        : "bg-[var(--bg)] text-[var(--t3)]"
-                                    }`}
-                                  >
-                                    <Icon className="w-3.5 h-3.5" />
-                                  </div>
-                                  <span className="truncate">{item.label}</span>
-                                </div>
-                                {item.badge !== undefined && (
-                                  <span
-                                    className={`text-[10px] font-extrabold tabular-nums px-2 py-0.5 rounded-[var(--r6)] shrink-0 ml-1 ${
-                                      isActive
-                                        ? "bg-[var(--g600)] text-white"
-                                        : item.prominent
-                                        ? "bg-[var(--g100)] text-[var(--g700)] border border-[var(--g200)]"
-                                        : "bg-[var(--g100)] text-[var(--g700)]"
-                                    }`}
-                                  >
-                                    {item.badge}
-                                  </span>
-                                )}
-                              </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-          </div>
-
-        {/* Footer Actions - Fixed at bottom, NEVER pushed off-screen or overlapped */}
-        <div className="shrink-0 p-3 border-t border-[var(--border)] space-y-2 bg-[var(--bg)] mt-auto">
           {onOpenMasterAdmin && (
             <button
               type="button"
               onClick={onOpenMasterAdmin}
-              className="w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 bg-[var(--card)] hover:bg-[var(--g100)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] text-xs font-bold transition shadow-[var(--shadow-xs)] cursor-pointer"
+              className="w-full min-h-[36px] flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[var(--card)] hover:bg-[var(--g100)] border border-[var(--border)] text-[var(--t2)] rounded-[var(--r8)] text-[11px] font-bold transition cursor-pointer"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-[var(--t2)]" />
-              <span>Master Admin Portal</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--t3)]" />
+              <span>Master Admin</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onOpenStorefront}
-            className="w-full touch-target-accessible min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 bg-[var(--card)] hover:bg-[var(--g100)] hover:text-[var(--g700)] border border-[var(--border)] text-[var(--t1)] rounded-[var(--r8)] text-xs font-semibold shadow-[var(--shadow-xs)] transition cursor-pointer"
-          >
-            {isCreator ? <Sparkles className="w-3.5 h-3.5 text-[var(--g600)]" /> : <Store className="w-3.5 h-3.5 text-[var(--g600)]" />}
-            <span>{isCreator ? 'View Public Profile' : 'View Public Store'}</span>
-            <ExternalLink className="w-3 h-3 text-[var(--t3)]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onLogout}
-            className="w-full touch-target-accessible min-h-[44px] flex items-center gap-2 py-2 px-3 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200/60 hover:border-rose-300 rounded-[var(--r8)] text-xs font-bold transition cursor-pointer shadow-xs"
-          >
-            <LogOut className="w-3.5 h-3.5 text-rose-500" />
-            <span>Sign Out</span>
-          </button>
         </div>
       </aside>
     </>

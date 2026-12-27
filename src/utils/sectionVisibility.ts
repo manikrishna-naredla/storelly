@@ -194,16 +194,44 @@ export const ALL_SECTIONS_ENABLED: Required<EnabledSectionsConfig> = {
   showVipClub: true,
 };
 
+const SECTION_TO_MODULE_ID: Record<EnabledSectionKey, string> = {
+  showBioLinks: 'bio',
+  showCatalog: 'storefront',
+  showCollections: 'storefront',
+  showOffers: 'offers',
+  showReelFinder: 'reel_finder',
+  showAffiliate: 'affiliate',
+  showDigitalProducts: 'digital_products',
+  showPortfolio: 'portfolio',
+  showConsultations: 'bookings',
+  showEvents: 'events',
+  showRateCard: 'rate_card',
+  showPasses: 'membership_passes',
+  showReviews: 'reviews',
+  showVipClub: 'vip_club',
+};
+
 /**
  * Resolves whether a public page section should render.
+ * - If `business.enabledModules` array is present, strictly gates sections by enabled module allowlist.
  * - Opt-in widgets (`showReelFinder`, `showAffiliate`, `showVipClub`) strictly default to `false`
  *   and render ONLY when `business.enabledSections[key] === true`.
- * - Core sections default to `true` when `undefined` so existing live pages never break.
+ * - Legacy profiles without `enabledModules` preserve backward compatibility.
  */
 export function isSectionVisible(
   business: BusinessProfile | null | undefined,
   key: EnabledSectionKey
 ): boolean {
+  if (Array.isArray(business?.enabledModules)) {
+    const reqMod = SECTION_TO_MODULE_ID[key];
+    if (!business.enabledModules.includes(reqMod)) {
+      return false;
+    }
+    if (business.enabledSections && business.enabledSections[key] === false) {
+      return false;
+    }
+    return true;
+  }
   if (OPT_IN_SECTION_KEYS.has(key)) {
     return business?.enabledSections?.[key] === true;
   }
@@ -217,6 +245,24 @@ export function isSectionVisible(
 export function resolveEnabledSections(
   business: BusinessProfile | null | undefined
 ): Required<EnabledSectionsConfig> {
+  if (Array.isArray(business?.enabledModules)) {
+    return {
+      showBioLinks: isSectionVisible(business, 'showBioLinks'),
+      showCatalog: isSectionVisible(business, 'showCatalog'),
+      showCollections: isSectionVisible(business, 'showCollections'),
+      showOffers: isSectionVisible(business, 'showOffers'),
+      showReelFinder: isSectionVisible(business, 'showReelFinder'),
+      showAffiliate: isSectionVisible(business, 'showAffiliate'),
+      showDigitalProducts: isSectionVisible(business, 'showDigitalProducts'),
+      showPortfolio: isSectionVisible(business, 'showPortfolio'),
+      showConsultations: isSectionVisible(business, 'showConsultations'),
+      showEvents: isSectionVisible(business, 'showEvents'),
+      showRateCard: isSectionVisible(business, 'showRateCard'),
+      showPasses: isSectionVisible(business, 'showPasses'),
+      showReviews: isSectionVisible(business, 'showReviews'),
+      showVipClub: isSectionVisible(business, 'showVipClub'),
+    };
+  }
   const raw = business?.enabledSections || {};
   return {
     showBioLinks: raw.showBioLinks !== false,

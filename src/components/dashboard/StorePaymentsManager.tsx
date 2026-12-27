@@ -1,77 +1,112 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CreditCard,
   QrCode,
   CheckCircle2,
   Loader2,
   ShieldCheck,
-  Zap,
-  HelpCircle,
   Copy,
   Check,
-  Building2,
   AlertTriangle,
-  Lock,
-  ExternalLink,
+  MessageCircle,
+  Crown,
+  Sparkles,
 } from 'lucide-react';
 import { BusinessProfile } from '../../types';
+import { PlatformPricingPlan } from '../../types/admin';
 import { updateBusinessProfile } from '../../services/firebaseService';
+import { initiateRazorpaySubscription } from '../../services/razorpayService';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { usePaymentValidation } from '../../hooks/usePaymentValidation';
+import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
 
 interface StorePaymentsManagerProps {
   business: BusinessProfile;
   onBusinessUpdated: (updated: BusinessProfile) => void;
 }
 
+const UPGRADE_OPTIONS: {
+  id: string;
+  title: string;
+  priceLabel: string;
+  cycleLabel: string;
+  description: string;
+  billingInterval: 'monthly' | 'yearly';
+  plan: PlatformPricingPlan;
+  badge?: string;
+}[] = [
+  {
+    id: 'pro_monthly',
+    title: 'PageBee Pro Monthly',
+    priceLabel: '₹99/mo',
+    cycleLabel: 'Billed monthly',
+    description: 'Unlock all Pro tools, custom domain, and priority WhatsApp checkout.',
+    billingInterval: 'monthly',
+    plan: {
+      id: 'plan_pro',
+      name: 'PageBee Pro',
+      tagline: 'Full business toolkit with zero platform commission',
+      currency: 'INR',
+      monthlyPrice: 99,
+      yearlyPrice: 999,
+      billingCycle: 'Monthly',
+      isActive: true,
+      features: ['All tools unlocked', 'Custom domain support', 'Zero PageBee commission'],
+    },
+  },
+  {
+    id: 'one_time_pass',
+    title: 'Starter Launch Pass',
+    priceLabel: '₹149 One-Time Pass',
+    cycleLabel: 'Single payment',
+    description: 'One-time pass to unlock Pro storefront & QR tools for your launch.',
+    billingInterval: 'monthly',
+    badge: 'Popular',
+    plan: {
+      id: 'plan_one_time_pass',
+      name: 'One-Time Pass',
+      tagline: '₹149 single launch pass',
+      currency: 'INR',
+      monthlyPrice: 149,
+      yearlyPrice: 149,
+      billingCycle: 'One-Time Pass',
+      isActive: true,
+      features: ['All starter tools unlocked', 'Downloadable QR kit', 'Zero recurring auto-charge'],
+    },
+  },
+  {
+    id: 'pro_yearly',
+    title: 'PageBee Pro Yearly',
+    priceLabel: '₹999/yr',
+    cycleLabel: 'Save ₹189/year',
+    description: 'Best value for year-round stores, agencies, and creators.',
+    billingInterval: 'yearly',
+    plan: {
+      id: 'plan_pro',
+      name: 'PageBee Pro Yearly',
+      tagline: 'Annual Pro subscription',
+      currency: 'INR',
+      monthlyPrice: 99,
+      yearlyPrice: 999,
+      billingCycle: 'Yearly',
+      isActive: true,
+      features: ['Full annual Pro access', 'All add-on tools', 'Priority support'],
+    },
+  },
+];
+
 export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
   business,
   onBusinessUpdated,
 }) => {
-  // UPI & Online Payment Local Form State
+  const [whatsapp, setWhatsapp] = useState(business.whatsapp || business.phone || '');
   const [upiId, setUpiId] = useState(business.upiId || '');
   const [upiQrImage, setUpiQrImage] = useState(business.upiQrImage || '');
   const [enableOnlinePayment, setEnableOnlinePayment] = useState(
     business.enableOnlinePayment ?? true
   );
   const [enableCod, setEnableCod] = useState(business.enableCod ?? true);
-  const [enableBankTransfer, setEnableBankTransfer] = useState(
-    business.enableBankTransfer ?? false
-  );
-
-  // Bank Details State
-  const [accountNumber, setAccountNumber] = useState(
-    business.bankDetails?.accountNumber || ''
-  );
-  const [ifscCode, setIfscCode] = useState(
-    business.bankDetails?.ifscCode || ''
-  );
-  const [accountHolderName, setAccountHolderName] = useState(
-    business.bankDetails?.accountHolderName || ''
-  );
-  const [bankName, setBankName] = useState(
-    business.bankDetails?.bankName || ''
-  );
-  const [branchName, setBranchName] = useState(
-    business.bankDetails?.branchName || ''
-  );
-
-  // Notes
   const [paymentInstructions, setPaymentInstructions] = useState(
     business.paymentInstructions || ''
-  );
-
-  // Custom Razorpay Credentials
-  const [razorpayKeyId, setRazorpayKeyId] = useState(
-    business.paymentConfig?.razorpayKeyId || ''
-  );
-  const [razorpayKeySecret, setRazorpayKeySecret] = useState(
-    business.paymentConfig?.razorpayKeySecret || ''
-  );
-
-  // External Buy / Payment Link (optional)
-  const [externalBuyUrl, setExternalBuyUrl] = useState(
-    business.externalBuyUrl || ''
   );
 
   const [isSaving, setIsSaving] = useState(false);
@@ -80,41 +115,33 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
 
-  // Reset form when tenant business changes to prevent cross-business leakage
+  // Platform Pro Subscription state
+  const [upgradingOptionId, setUpgradingOptionId] = useState<string | null>(null);
+  const [upgradeSuccessMsg, setUpgradeSuccessMsg] = useState<string | null>(null);
+  const [upgradeErrorMsg, setUpgradeErrorMsg] = useState<string | null>(null);
+
   useEffect(() => {
+    setWhatsapp(business.whatsapp || business.phone || '');
     setUpiId(business.upiId || '');
     setUpiQrImage(business.upiQrImage || '');
     setEnableOnlinePayment(business.enableOnlinePayment ?? true);
     setEnableCod(business.enableCod ?? true);
-    setEnableBankTransfer(business.enableBankTransfer ?? false);
-    setAccountNumber(business.bankDetails?.accountNumber || '');
-    setIfscCode(business.bankDetails?.ifscCode || '');
-    setAccountHolderName(business.bankDetails?.accountHolderName || '');
-    setBankName(business.bankDetails?.bankName || '');
-    setBranchName(business.bankDetails?.branchName || '');
     setPaymentInstructions(business.paymentInstructions || '');
-    setRazorpayKeyId(business.paymentConfig?.razorpayKeyId || '');
-    setRazorpayKeySecret(business.paymentConfig?.razorpayKeySecret || '');
-    setExternalBuyUrl(business.externalBuyUrl || '');
     setTouchedFields({});
     setError(null);
+    setUpgradeSuccessMsg(null);
+    setUpgradeErrorMsg(null);
   }, [business.id]);
 
   const formState = {
+    whatsapp,
     upiId,
     upiQrImage,
     enableOnlinePayment,
     enableCod,
-    enableBankTransfer,
-    accountHolderName,
-    bankName,
-    accountNumber,
-    ifscCode,
-    branchName,
     paymentInstructions,
   };
 
-  // Unified Validation Hook strictly scoped to business context
   const { errors, warnings, isValid, getSanitizedPayload } = usePaymentValidation(
     formState,
     business
@@ -126,14 +153,7 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Mark all fields touched
-    setTouchedFields({
-      upiId: true,
-      accountHolderName: true,
-      bankName: true,
-      accountNumber: true,
-      ifscCode: true,
-    });
+    setTouchedFields({ whatsapp: true, upiId: true });
 
     if (!isValid) {
       const firstError = Object.values(errors)[0];
@@ -141,29 +161,12 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
       return;
     }
 
-    const trimmedExternalBuyUrl = externalBuyUrl.trim();
-    if (trimmedExternalBuyUrl && !/^https?:\/\//i.test(trimmedExternalBuyUrl)) {
-      setError('External Buy Link must start with https:// or http:// (e.g. https://razorpay.me/yourname).');
-      return;
-    }
-
     try {
       setIsSaving(true);
       setError(null);
 
-      // Sanitize payload strictly for current business.id
-      const basePayload = getSanitizedPayload(business.id);
-      const payload = {
-        ...basePayload,
-        externalBuyUrl: trimmedExternalBuyUrl || undefined,
-        paymentConfig: {
-          ...(business.paymentConfig || {}),
-          razorpayKeyId: razorpayKeyId.trim() || undefined,
-          razorpayKeySecret: razorpayKeySecret.trim() || undefined,
-        },
-      };
-
-      await updateBusinessProfile(business.id, payload);
+      const payload = getSanitizedPayload(business.id);
+      await updateBusinessProfile(business.id, payload, business);
       onBusinessUpdated({
         ...business,
         ...payload,
@@ -172,18 +175,60 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3500);
     } catch (err: any) {
-      setError(err.message || 'Failed to save payment settings to Firestore');
+      setError(err?.message || 'Failed to save payment settings.');
     } finally {
       setIsSaving(false);
     }
   };
 
+  const handleUpgradePlan = async (option: (typeof UPGRADE_OPTIONS)[number]) => {
+    setUpgradeErrorMsg(null);
+    setUpgradeSuccessMsg(null);
+    setUpgradingOptionId(option.id);
+
+    try {
+      await initiateRazorpaySubscription({
+        plan: option.plan,
+        billingInterval: option.billingInterval,
+        currency: 'INR',
+        business,
+        customer: {
+          name: business.name,
+          email: business.email,
+          phone: whatsapp || business.phone,
+        },
+        onSuccess: () => {
+          const nextPlanKey = option.plan.id === 'plan_one_time_pass' ? 'one_time_pass' : 'pro';
+          const durationMs =
+            option.billingInterval === 'yearly' ? 365 * 86400000 : 30 * 86400000;
+          const updated: BusinessProfile = {
+            ...business,
+            subscriptionPlan: nextPlanKey,
+            subscriptionStatus: 'active',
+            subscriptionExpiry: Date.now() + durationMs,
+          };
+          onBusinessUpdated(updated);
+          setUpgradingOptionId(null);
+          setUpgradeSuccessMsg(`${option.title} (${option.priceLabel}) activated for ${business.name}.`);
+        },
+        onFailure: (err: any) => {
+          setUpgradingOptionId(null);
+          const msg = err?.message || 'Upgrade checkout could not be completed.';
+          if (!msg.toLowerCase().includes('dismissed')) {
+            setUpgradeErrorMsg(msg);
+          }
+        },
+      });
+    } catch (err: any) {
+      setUpgradingOptionId(null);
+      setUpgradeErrorMsg(err?.message || 'Unable to start subscription checkout.');
+    }
+  };
+
   const sampleDeepLink = upiId.trim()
-    ? `upi://pay?pa=${encodeURIComponent(
-        upiId.trim()
-      )}&pn=${encodeURIComponent(business.name)}&am=500&cu=INR&tn=${encodeURIComponent(
-        'StoreOrderPayment'
-      )}`
+    ? `upi://pay?pa=${encodeURIComponent(upiId.trim())}&pn=${encodeURIComponent(
+        business.name
+      )}&am=500&cu=INR&tn=${encodeURIComponent('OrderPayment')}`
     : '';
 
   const handleCopyUpi = () => {
@@ -193,69 +238,121 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
     setTimeout(() => setCopiedUpi(false), 2000);
   };
 
+  const currentPlanLabel =
+    business.subscriptionStatus === 'active'
+      ? business.subscriptionPlan === 'one_time_pass'
+        ? 'One-Time Pass Active'
+        : 'PageBee Pro Active'
+      : 'Free Trial';
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200 max-w-5xl mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white shadow-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            Direct Merchant Settlements • Scoped to {business.name}
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#14532D]">
+            <ShieldCheck className="w-4 h-4 text-[#14532D]" />
+            <span>Direct Customer Payments • {business.name}</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black font-heading text-white">
-            Payment Gateways &amp; UPI Configuration
+          <h2 className="text-xl sm:text-2xl font-black font-heading text-[var(--t1)]">
+            Payments &amp; Plan
           </h2>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-            Configure how customers pay for orders, bookings, and digital assets on <strong>{business.name}</strong>. All payment routes are isolated to your business account.
+          <p className="text-xs sm:text-sm text-[var(--t2)] max-w-xl">
+            Receive orders directly on your WhatsApp and optionally display your Direct UPI ID or QR. Zero PageBee commission on your customer payments.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 bg-white/10 px-3.5 py-2 rounded-2xl border border-white/10 text-xs font-semibold text-slate-200">
-          <Lock className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Tenant ID: <span className="font-mono text-[11px] text-emerald-300">{business.id.slice(0, 8)}...</span></span>
+        <div className="px-3.5 py-2 rounded-xl bg-[#EDF7F0] border border-[#CFE3D5] text-xs font-bold text-[#14532D] shrink-0 self-start sm:self-center">
+          Plan: {currentPlanLabel}
         </div>
       </div>
 
       {saveSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-semibold flex items-center gap-3 shadow-xs animate-in fade-in">
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span>Payment methods &amp; UPI settings successfully saved for {business.name}!</span>
+          <span>Payment settings saved for {business.name}.</span>
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold flex items-center gap-2.5 animate-in fade-in">
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {warnings.length > 0 && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-semibold flex items-center gap-2.5 animate-in fade-in">
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-medium flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
           <span>{warnings[0]}</span>
         </div>
       )}
 
       <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Settings Column */}
+        {/* Left 2 Columns: WhatsApp Order Number + Optional Direct UPI & QR */}
         <div className="lg:col-span-2 space-y-6">
-          {/* UPI Settings Card */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200/80 space-y-6">
-            <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                <CreditCard className="w-5 h-5" />
+          {/* 1. WhatsApp Order Number */}
+          <div className="bg-[var(--card)] rounded-2xl p-5 sm:p-6 shadow-[var(--shadow-xs)] border border-[var(--border)] space-y-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-[var(--border)]">
+              <div className="w-10 h-10 rounded-xl bg-[#EDF7F0] text-[#14532D] flex items-center justify-center shrink-0">
+                <MessageCircle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900">UPI Instant Payment Details</h3>
-                <p className="text-xs text-slate-500">Connected to GPay, PhonePe, Paytm, and BHIM checkout</p>
+                <h3 className="font-bold text-sm sm:text-base text-[var(--t1)]">
+                  WhatsApp Order Number
+                </h3>
+                <p className="text-xs text-[var(--t2)]">
+                  Customer cart orders, bookings, and enquiries open directly in this WhatsApp chat
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[var(--t1)] uppercase tracking-wider mb-1.5">
+                WhatsApp Number <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={whatsapp}
+                onChange={(e) => {
+                  setWhatsapp(sanitizePhoneNumberInput(e.target.value));
+                  if (error) setError(null);
+                }}
+                onBlur={() => handleBlur('whatsapp')}
+                placeholder="e.g. +91 9876543210"
+                className={`w-full px-4 py-3 bg-[var(--bg)] border rounded-xl text-[var(--t1)] font-mono text-sm focus:ring-2 focus:bg-white focus:outline-hidden transition ${
+                  touchedFields.whatsapp && errors.whatsapp
+                    ? 'border-rose-400 focus:ring-rose-400'
+                    : 'border-[var(--border)] focus:ring-[#14532D]'
+                }`}
+              />
+              {touchedFields.whatsapp && errors.whatsapp && (
+                <p className="text-xs text-rose-600 font-medium mt-1.5">{errors.whatsapp}</p>
+              )}
+            </div>
+          </div>
+
+          {/* 2. Optional Direct UPI ID / Custom UPI QR */}
+          <div className="bg-[var(--card)] rounded-2xl p-5 sm:p-6 shadow-[var(--shadow-xs)] border border-[var(--border)] space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-[var(--border)]">
+              <div className="w-10 h-10 rounded-xl bg-[#EDF7F0] text-[#14532D] flex items-center justify-center shrink-0">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm sm:text-base text-[var(--t1)]">
+                  Direct UPI ID &amp; Custom QR (Optional)
+                </h3>
+                <p className="text-xs text-[var(--t2)]">
+                  Show GPay / PhonePe / Paytm tap-to-pay and your QR code directly to customers
+                </p>
               </div>
             </div>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Your Store UPI ID (VPA) <span className="text-rose-500">*</span>
+                <label className="block text-xs font-bold text-[var(--t1)] uppercase tracking-wider mb-1.5">
+                  Direct UPI ID (Optional)
                 </label>
                 <div className="relative">
                   <input
@@ -266,299 +363,93 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
                       if (error) setError(null);
                     }}
                     onBlur={() => handleBlur('upiId')}
-                    placeholder="Enter your UPI ID"
-                    className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-slate-900 font-mono text-sm focus:ring-2 focus:bg-white focus:outline-hidden transition ${
+                    placeholder="e.g. yourname@okaxis or 9876543210@paytm"
+                    className={`w-full px-4 py-3 bg-[var(--bg)] border rounded-xl text-[var(--t1)] font-mono text-sm focus:ring-2 focus:bg-white focus:outline-hidden transition ${
                       touchedFields.upiId && errors.upiId
-                        ? 'border-rose-400 focus:ring-rose-400 bg-rose-50/20'
-                        : 'border-slate-200 focus:ring-emerald-500'
+                        ? 'border-rose-400 focus:ring-rose-400'
+                        : 'border-[var(--border)] focus:ring-[#14532D]'
                     }`}
                   />
                   {upiId && (
                     <button
                       type="button"
                       onClick={handleCopyUpi}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-white border border-[var(--border)] hover:bg-[var(--bg)] text-[var(--t1)] text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer"
                     >
                       {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
                     </button>
                   )}
                 </div>
-                {touchedFields.upiId && errors.upiId ? (
-                  <p className="text-xs text-rose-600 font-medium mt-1.5 flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    {errors.upiId}
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1">
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    Your customers can tap to pay directly via GPay / PhonePe / Paytm on mobile.
-                  </p>
+                {touchedFields.upiId && errors.upiId && (
+                  <p className="text-xs text-rose-600 font-medium mt-1.5">{errors.upiId}</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-[var(--t1)] uppercase tracking-wider mb-1.5">
                   Custom UPI QR Image (Optional)
                 </label>
                 <ImageUploadInput
                   value={upiQrImage}
                   onChange={(url) => setUpiQrImage(url)}
-                  label="Upload Printed Standee QR / Soundbox QR Code"
-                  placeholder="Paste direct image URL or upload your store QR code"
+                  label="Upload Store Counter QR Code"
+                  placeholder="Paste QR image URL or upload image"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  If uploaded, this custom QR code replaces the generated vector QR on customer checkout.
-                </p>
-              </div>
-            </div>
-
-            {/* Payment Acceptance Toggles */}
-            <div className="pt-4 border-t border-slate-100 space-y-3">
-              <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Payment Modes Available in Checkout
-              </span>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition">
-                <input
-                  type="checkbox"
-                  checked={enableOnlinePayment}
-                  onChange={(e) => setEnableOnlinePayment(e.target.checked)}
-                  className="w-4 h-4 text-emerald-600 rounded-md border-slate-300 focus:ring-emerald-500 mt-0.5"
-                />
-                <div>
-                  <span className="font-bold text-slate-900 text-sm">Online UPI Instant Payment</span>
-                  <p className="text-xs text-slate-500">Allow customers to pay via UPI QR and deep link buttons during checkout.</p>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition">
-                <input
-                  type="checkbox"
-                  checked={enableCod}
-                  onChange={(e) => setEnableCod(e.target.checked)}
-                  className="w-4 h-4 text-emerald-600 rounded-md border-slate-300 focus:ring-emerald-500 mt-0.5"
-                />
-                <div>
-                  <span className="font-bold text-slate-900 text-sm">Cash on Delivery (COD) / Pay on Delivery</span>
-                  <p className="text-xs text-slate-500">Allow customers to place orders with cash or physical UPI payment upon arrival.</p>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition">
-                <input
-                  type="checkbox"
-                  checked={enableBankTransfer}
-                  onChange={(e) => setEnableBankTransfer(e.target.checked)}
-                  className="w-4 h-4 text-emerald-600 rounded-md border-slate-300 focus:ring-emerald-500 mt-0.5"
-                />
-                <div>
-                  <span className="font-bold text-slate-900 text-sm">Direct Bank Transfer (NEFT / IMPS)</span>
-                  <p className="text-xs text-slate-500">Display your bank account details for high-value orders or bespoke invoices.</p>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          {/* Bank Account Details (Conditional) */}
-          {enableBankTransfer && (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200/80 space-y-4 animate-in fade-in duration-200">
-              <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
-                  <Building2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900">Bank Account Information</h3>
-                  <p className="text-xs text-slate-500">Shared with customers when selecting Bank Transfer</p>
-                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Account Holder Name <span className="text-rose-500">*</span>
-                  </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)]/50 cursor-pointer">
                   <input
-                    type="text"
-                    value={accountHolderName}
-                    onChange={(e) => setAccountHolderName(e.target.value)}
-                    onBlur={() => handleBlur('accountHolderName')}
-                    placeholder="Account holder name"
-                    className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm focus:ring-2 focus:bg-white focus:outline-hidden ${
-                      touchedFields.accountHolderName && errors.accountHolderName
-                        ? 'border-rose-400 focus:ring-rose-400'
-                        : 'border-slate-200 focus:ring-indigo-500'
-                    }`}
+                    type="checkbox"
+                    checked={enableOnlinePayment}
+                    onChange={(e) => setEnableOnlinePayment(e.target.checked)}
+                    className="w-4 h-4 text-[#14532D] rounded border-slate-300 mt-0.5"
                   />
-                  {touchedFields.accountHolderName && errors.accountHolderName && (
-                    <p className="text-xs text-rose-600 mt-1">{errors.accountHolderName}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Bank Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    onBlur={() => handleBlur('bankName')}
-                    placeholder="Bank name"
-                    className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm focus:ring-2 focus:bg-white focus:outline-hidden ${
-                      touchedFields.bankName && errors.bankName
-                        ? 'border-rose-400 focus:ring-rose-400'
-                        : 'border-slate-200 focus:ring-indigo-500'
-                    }`}
-                  />
-                  {touchedFields.bankName && errors.bankName && (
-                    <p className="text-xs text-rose-600 mt-1">{errors.bankName}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Account Number <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={accountNumber}
-                    onChange={(e) => setAccountNumber(e.target.value)}
-                    onBlur={() => handleBlur('accountNumber')}
-                    placeholder="Bank account number"
-                    className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl font-mono text-sm focus:ring-2 focus:bg-white focus:outline-hidden ${
-                      touchedFields.accountNumber && errors.accountNumber
-                        ? 'border-rose-400 focus:ring-rose-400'
-                        : 'border-slate-200 focus:ring-indigo-500'
-                    }`}
-                  />
-                  {touchedFields.accountNumber && errors.accountNumber && (
-                    <p className="text-xs text-rose-600 mt-1">{errors.accountNumber}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    IFSC Code <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={ifscCode}
-                    onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
-                    onBlur={() => handleBlur('ifscCode')}
-                    placeholder="IFSC code"
-                    className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl font-mono text-sm uppercase focus:ring-2 focus:bg-white focus:outline-hidden ${
-                      touchedFields.ifscCode && errors.ifscCode
-                        ? 'border-rose-400 focus:ring-rose-400'
-                        : 'border-slate-200 focus:ring-indigo-500'
-                    }`}
-                  />
-                  {touchedFields.ifscCode && errors.ifscCode && (
-                    <p className="text-xs text-rose-600 mt-1">{errors.ifscCode}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* External Buy / Payment Link Card (Optional) */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200/80 space-y-4">
-            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
-                <ExternalLink className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900">External Buy / Payment Link (Optional)</h3>
-                <p className="text-xs text-slate-500">
-                  Link customers directly to your PayPal.me, Razorpay.me, or Gumroad checkout page
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                External Payment URL
-              </label>
-              <input
-                type="url"
-                value={externalBuyUrl}
-                onChange={(e) => setExternalBuyUrl(e.target.value)}
-                placeholder="https://razorpay.me/@yourname or https://paypal.me/yourname"
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-hidden"
-              />
-              <p className="text-[11px] text-slate-400 mt-1.5">
-                Shown as an optional direct payment button during customer checkout alongside WhatsApp Order / Enquiry.
-              </p>
-            </div>
-          </div>
-
-          {/* Custom Razorpay Gateway Keys Card */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200/80 space-y-4">
-            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
-                <Zap className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900">Custom Razorpay Merchant Gateway (Optional)</h3>
-                <p className="text-xs text-slate-500">Provide your own Razorpay API keys for direct credit card &amp; netbanking settlements</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Razorpay Key ID
+                  <div>
+                    <span className="font-bold text-xs text-[var(--t1)] block">Show Direct UPI Pay</span>
+                    <span className="text-[11px] text-[var(--t2)]">Show UPI app buttons &amp; QR at checkout</span>
+                  </div>
                 </label>
-                <input
-                  type="text"
-                  value={razorpayKeyId}
-                  onChange={(e) => setRazorpayKeyId(e.target.value)}
-                  placeholder="rzp_live_..."
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:bg-white"
-                />
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)]/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={enableCod}
+                    onChange={(e) => setEnableCod(e.target.checked)}
+                    className="w-4 h-4 text-[#14532D] rounded border-slate-300 mt-0.5"
+                  />
+                  <div>
+                    <span className="font-bold text-xs text-[var(--t1)] block">Pay on Delivery / Counter</span>
+                    <span className="text-[11px] text-[var(--t2)]">Accept cash or UPI at delivery / pickup</span>
+                  </div>
+                </label>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Razorpay Key Secret
+                <label className="block text-xs font-bold text-[var(--t1)] uppercase tracking-wider mb-1.5">
+                  Payment Note for Customers (Optional)
                 </label>
-                <input
-                  type="password"
-                  value={razorpayKeySecret}
-                  onChange={(e) => setRazorpayKeySecret(e.target.value)}
-                  placeholder="••••••••••••••••"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:bg-white"
+                <textarea
+                  rows={2}
+                  value={paymentInstructions}
+                  onChange={(e) => setPaymentInstructions(e.target.value)}
+                  placeholder="e.g. Send payment screenshot on WhatsApp for quick dispatch."
+                  className="w-full px-4 py-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-xl text-xs text-[var(--t1)] focus:ring-2 focus:ring-[#14532D] focus:bg-white focus:outline-hidden"
                 />
               </div>
             </div>
-            <p className="text-[11px] text-slate-400">
-              When configured, store order payments route through your private Razorpay merchant account instead of the platform default gateway.
-            </p>
-          </div>
-
-          {/* Payment Notes Card */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200/80 space-y-3">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Customer Payment Instructions / Policies (Optional)
-            </label>
-            <textarea
-              rows={3}
-              value={paymentInstructions}
-              onChange={(e) => setPaymentInstructions(e.target.value)}
-              placeholder="e.g. Please share transaction screenshot on WhatsApp after UPI payment for faster dispatch."
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-hidden"
-            />
           </div>
 
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm rounded-2xl shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-3.5 bg-[#14532D] hover:bg-[#166534] disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSaving ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving to Firestore...</span>
+                <span>Saving...</span>
               </>
             ) : (
               <>
@@ -569,28 +460,23 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
           </button>
         </div>
 
-        {/* Live Preview Column */}
-        <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-7 flex flex-col justify-between shadow-xl space-y-6">
+        {/* Right Column: Live Direct UPI QR Preview */}
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 sm:p-6 flex flex-col justify-between shadow-[var(--shadow-xs)] space-y-5">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest bg-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full border border-emerald-500/30">
-                Live Storefront Preview
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#14532D]">
+                Checkout Preview
               </span>
-              <QrCode className="w-5 h-5 text-emerald-400" />
+              <QrCode className="w-4 h-4 text-[#14532D]" />
             </div>
 
-            <div>
-              <h4 className="font-bold text-lg text-white">Live Storefront QR</h4>
-              <p className="text-xs text-slate-400 mt-0.5">How customers see payment on {business.name}:</p>
-            </div>
-
-            <div className="bg-white p-4 rounded-2xl text-center space-y-3 shadow-inner">
+            <div className="bg-[var(--bg)] p-4 rounded-xl border border-[var(--border)] text-center space-y-3">
               <div className="flex justify-center">
                 {upiQrImage ? (
                   <img
                     src={upiQrImage}
                     alt="Custom UPI QR"
-                    className="w-36 h-36 rounded-xl object-contain border p-1 bg-white mx-auto shadow-xs"
+                    className="w-36 h-36 rounded-xl object-contain border border-[var(--border)] p-1 bg-white mx-auto"
                   />
                 ) : upiId.trim() ? (
                   <img
@@ -598,70 +484,128 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
                       sampleDeepLink
                     )}`}
                     alt="UPI QR Code"
-                    className="w-36 h-36 rounded-xl border p-1 bg-white mx-auto shadow-xs"
+                    className="w-36 h-36 rounded-xl border border-[var(--border)] p-1 bg-white mx-auto"
                   />
                 ) : (
-                  <div className="w-36 h-36 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 mx-auto p-2">
+                  <div className="w-36 h-36 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 mx-auto p-3">
                     <QrCode className="w-8 h-8 stroke-1 text-slate-300 mb-1" />
-                    <span className="text-[10px] text-center font-semibold">Enter UPI ID to generate QR</span>
+                    <span className="text-[10px] text-center font-semibold">
+                      Add optional UPI ID or QR
+                    </span>
                   </div>
                 )}
               </div>
 
-              <div className="text-[11px] font-mono font-bold text-slate-800 bg-slate-100 py-1.5 px-2 rounded-lg truncate">
-                {upiId.trim() || 'No UPI ID Configured'}
-              </div>
-
-              {upiId.trim() && (
-                <div className="text-[10px] text-emerald-700 font-bold bg-emerald-50 py-1 rounded-md">
-                  ⚡ Auto GPay / PhonePe / Paytm Link
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <div className="text-xs font-bold text-slate-300">Active Modes:</div>
-              <div className="flex flex-wrap gap-1.5">
-                {enableOnlinePayment && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                    <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                    <span>Online UPI</span>
-                  </span>
-                )}
-                {enableCod && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                    <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                    <span>Cash on Delivery</span>
-                  </span>
-                )}
-                {externalBuyUrl.trim() && /^https?:\/\//i.test(externalBuyUrl.trim()) && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/25 text-emerald-200 text-[10px] font-bold">
-                    <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                    <span>External Buy Link</span>
-                  </span>
-                )}
-                {enableBankTransfer && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">
-                    <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                    <span>Bank Transfer</span>
-                  </span>
-                )}
+              <div className="text-[11px] font-mono font-bold text-[var(--t1)] bg-white border border-[var(--border)] py-1.5 px-2 rounded-lg truncate">
+                {upiId.trim() || whatsapp.trim() || 'WhatsApp Direct Orders'}
               </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-2">
+          <div className="pt-3 border-t border-[var(--border)] text-[11px] text-[var(--t2)] space-y-1.5">
             <div className="flex items-center gap-2">
-              <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Instant mobile app redirect on Android &amp; iOS</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-[#14532D] shrink-0" />
+              <span>100% direct customer-to-owner settlement</span>
             </div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Direct customer-to-merchant settlements</span>
+              <Sparkles className="w-3.5 h-3.5 text-[#14532D] shrink-0" />
+              <span>0% PageBee commission on any order</span>
             </div>
           </div>
         </div>
       </form>
+
+      {/* 3. Platform Pro Subscription Upgrade Card */}
+      <section className="bg-[var(--card)] rounded-2xl p-5 sm:p-6 shadow-[var(--shadow-xs)] border border-[var(--border)] space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#EDF7F0] text-[#14532D] flex items-center justify-center shrink-0">
+              <Crown className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-black text-base sm:text-lg font-heading text-[var(--t1)]">
+                Platform Pro Subscription Upgrade
+              </h3>
+              <p className="text-xs text-[var(--t2)]">
+                Upgrade your PageBee workspace anytime with transparent pricing — ₹99/mo, ₹149 One-Time Pass, or ₹999/yr.
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold text-[#14532D] bg-[#EDF7F0] border border-[#CFE3D5] px-3 py-1 rounded-lg self-start sm:self-center">
+            {currentPlanLabel}
+          </span>
+        </div>
+
+        {upgradeSuccessMsg && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{upgradeSuccessMsg}</span>
+          </div>
+        )}
+
+        {upgradeErrorMsg && (
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{upgradeErrorMsg}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {UPGRADE_OPTIONS.map((option) => {
+            const isBusy = upgradingOptionId === option.id;
+            return (
+              <div
+                key={option.id}
+                className={`p-5 rounded-2xl border flex flex-col justify-between gap-4 transition ${
+                  option.badge
+                    ? 'border-[#14532D] bg-[#F6FAF7]'
+                    : 'border-[var(--border)] bg-[var(--bg)]/40'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--t2)]">{option.title}</span>
+                    {option.badge && (
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#14532D] text-white">
+                        {option.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xl font-black font-heading text-[var(--t1)]">
+                    {option.priceLabel}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#14532D]">
+                    {option.cycleLabel}
+                  </div>
+                  <p className="text-xs text-[var(--t2)] leading-relaxed">
+                    {option.description}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={Boolean(upgradingOptionId)}
+                  onClick={() => handleUpgradePlan(option)}
+                  className={`w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                    option.badge
+                      ? 'bg-[#14532D] hover:bg-[#166534] text-white'
+                      : 'bg-white hover:bg-[#EDF7F0] text-[#14532D] border border-[#CFE3D5]'
+                  }`}
+                >
+                  {isBusy ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Opening Checkout...</span>
+                    </>
+                  ) : (
+                    <span>Upgrade — {option.priceLabel}</span>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };

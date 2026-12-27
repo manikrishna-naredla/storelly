@@ -132,6 +132,7 @@ const RateCardManager = lazyWithRetry(() => import('./components/dashboard/RateC
 const AgencyManager = lazyWithRetry(() => import('./components/dashboard/AgencyManager').then(m => ({ default: m.AgencyManager })));
 const AnalyticsView = lazyWithRetry(() => import('./components/dashboard/AnalyticsView').then(m => ({ default: m.AnalyticsView })));
 const ModuleManager = lazyWithRetry(() => import('./components/dashboard/ModuleManager').then(m => ({ default: m.ModuleManager })));
+const AddMoreToolsDrawer = lazyWithRetry(() => import('./components/dashboard/ModuleManager').then(m => ({ default: m.AddMoreToolsDrawer })));
 const CreatorModulesManager = lazyWithRetry(() => import('./components/dashboard/CreatorModulesManager').then(m => ({ default: m.CreatorModulesManager })));
 const StorePaymentsManager = lazyWithRetry(() => import('./components/dashboard/StorePaymentsManager').then(m => ({ default: m.StorePaymentsManager })));
 const StoreSettings = lazyWithRetry(() => import('./components/dashboard/StoreSettings').then(m => ({ default: m.StoreSettings })));
@@ -591,6 +592,7 @@ function MainContent() {
   const [authModalIntent, setAuthModalIntent] = useState<string | null>(null);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isAddToolsOpen, setIsAddToolsOpen] = useState(false);
   const [isQuotaBannerVisible, setIsQuotaBannerVisible] = useState<boolean>(() => isQuotaCooldownActive());
   const [activeAlertNotification, setActiveAlertNotification] = useState<{
     id: string;
@@ -1137,6 +1139,7 @@ function MainContent() {
     selectBusiness(biz);
     // Reset to overview to ensure no cross-profile tab state leaks
     setActiveTab('overview');
+    setIsAddToolsOpen(false);
   };
 
   // Onboarding Complete Handler
@@ -1144,6 +1147,15 @@ function MainContent() {
     setIsOnboardingOpen(false);
     await refreshBusinesses();
     const pendingIntent = getPendingIntent() || captureIntentFromUrl(false);
+
+    if (Array.isArray(newBiz.enabledModules) && newBiz.enabledModules.length > 0) {
+      selectBusiness(newBiz);
+      setActiveTab(mapIntentToDashboardTab(newBiz.enabledModules[0]));
+      clearPendingIntent();
+      stripIntentFromUrl();
+      return;
+    }
+
     if (pendingIntent) {
       const { targetTab, updates, updatedBusiness } = applyIntentToBusinessUpdates(
         newBiz,
@@ -1185,11 +1197,7 @@ function MainContent() {
   const navigateToStorefront = (slug: string, explicitPath?: string, explicitPreview = false) => {
     let targetPath = explicitPath;
     if (!targetPath) {
-      if (selectedBusiness && isCreatorProfile(selectedBusiness)) {
-        targetPath = getPrimaryPublicDisplayPath(selectedBusiness);
-      } else {
-        targetPath = `/store/${encodeURIComponent(slug)}`;
-      }
+      targetPath = `/${encodeURIComponent(slug.replace(/^@+/, ''))}`;
     }
 
     if (explicitPreview && !/[?&](preview|mode)=(true|owner)\b/i.test(targetPath)) {
@@ -1411,12 +1419,7 @@ function MainContent() {
     const targetBusiness = normalizeBusinessData(rawTargetBusiness);
 
     if (targetBusiness && !publicStoreNotFound) {
-      const { targetView, canonicalPath } = resolveTargetViewForBusiness(publicRouteInfo, targetBusiness);
-
-      // If resolving /store/:slug redirected to /@:slug for a single-module creator, keep browser address bar in sync
-      if (typeof window !== 'undefined' && canonicalPath && window.location.pathname.startsWith('/store/') && targetView === 'bio') {
-        window.history.replaceState(null, '', canonicalPath);
-      }
+      const { targetView } = resolveTargetViewForBusiness(publicRouteInfo, targetBusiness);
 
       // Public URLs must NEVER redirect into dashboard/onboarding or expose owner chrome to visitors.
       // Floating "Edit Page" pill and owner-only controls are strictly permitted ONLY when currentUser?.uid === targetBusiness.ownerId.
@@ -1682,6 +1685,7 @@ function MainContent() {
           onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
           onLogout={logout}
           onOpenMasterAdmin={() => setIsMasterAdminMode(true)}
+          onOpenAddTools={() => setIsAddToolsOpen(true)}
         />
       </Suspense>
 
@@ -1757,6 +1761,7 @@ function MainContent() {
                 setActiveTab={setActiveTab}
                 onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
                 onOpenShareModal={() => setIsShareModalOpen(true)}
+                onOpenAddTools={() => setIsAddToolsOpen(true)}
                 onBusinessUpdated={(updated) => {
                   setSelectedBusiness(updated);
                   setBusinesses((prev) =>
@@ -2017,6 +2022,25 @@ function MainContent() {
           </Suspense>
         </main>
       </div>
+
+      {/* + Add More Tools Drawer */}
+      <Suspense fallback={null}>
+        <AddMoreToolsDrawer
+          isOpen={isAddToolsOpen}
+          onClose={() => setIsAddToolsOpen(false)}
+          business={biz}
+          onNavigateTab={(tab) => {
+            setActiveTab(tab);
+            setIsAddToolsOpen(false);
+          }}
+          onBusinessUpdated={(updated) => {
+            setSelectedBusiness(updated);
+            setBusinesses((prev) =>
+              prev.map((b) => (b.id === updated.id ? updated : b))
+            );
+          }}
+        />
+      </Suspense>
 
       {/* Share / QR Modal */}
       {isShareModalOpen && (
