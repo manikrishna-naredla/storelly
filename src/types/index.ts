@@ -250,6 +250,7 @@ export interface BusinessProfile {
   shareCount?: number;
   bioRouting?: 'standalone' | 'storefront' | 'both';
   pageMode?: 'unified' | 'single_focus';
+  publicPageConfig?: PublicPageDisplayConfig;
   sectionOrder?: UnifiedSectionKey[];
   bioTheme?: any;
   showStoreOnBio?: boolean;
@@ -269,6 +270,13 @@ export interface BusinessProfile {
   designStudio?: import('./designStudio').DesignStudioConfig;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface PublicPageDisplayConfig {
+  mode: 'single_module' | 'bio_selected';
+  selectedSingleModule?: string;
+  bioModules?: string[];
+  updatedAt?: number;
 }
 
 export interface StoreTrustCardSettings {

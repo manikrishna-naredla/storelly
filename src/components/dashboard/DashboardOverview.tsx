@@ -45,14 +45,15 @@ import {
   Legend,
 } from 'recharts';
 import { BusinessProfile, AnalyticsSummary, CreatorAnalyticsSummary, Order, Booking } from '../../types';
-import { getStorefrontUrl, getAnalyticsSummary, getCreatorAnalyticsSummary, getOrders } from '../../services/firebaseService';
+import { getStorefrontUrl, getCanonicalPageBeeUrl, getAnalyticsSummary, getCreatorAnalyticsSummary, getOrders } from '../../services/firebaseService';
 import { BUSINESS_TYPES } from '../../services/businessConfig';
 import { DashboardTab } from './Sidebar';
 import { SafeImage } from '../common/SafeImage';
-import { isCreatorProfile, getPrimaryPublicUrl, getPublicDestinations } from '../../utils/profileHelper';
+import { isCreatorProfile, getPrimaryPublicUrl } from '../../utils/profileHelper';
 import { getEnabledCreatorModules, isCreatorModuleEnabled } from '../../utils/creatorModuleManager';
 import { VendorTrustShareModal } from '../common/VendorTrustShareModal';
 import { SpecializedTemplateEditor } from './SpecializedTemplateEditor';
+import { PublicPageModuleController } from './PublicPageModuleController';
 import { getIntentMetadata, resolveEnabledModuleIds } from '../../utils/intentRouting';
 import { resolvePreviewableHref } from '../../utils/branding';
 
@@ -95,6 +96,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   setActiveTab,
   onOpenStorefront,
   onOpenShareModal,
+  onBusinessUpdated,
   onOpenAddTools,
 }) => {
   const { t } = useLanguage();
@@ -108,14 +110,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [isTrustCardModalOpen, setIsTrustCardModalOpen] = useState(false);
 
   const isCreator = isCreatorProfile(business);
-  const publicDestinations = getPublicDestinations(business);
-  const [selectedDestinationKey, setSelectedDestinationKey] = useState<string>(
-    publicDestinations[0]?.id || 'store'
-  );
-
-  const activeDestination =
-    publicDestinations.find((d) => d.id === selectedDestinationKey) || publicDestinations[0];
-  const activeUrl = activeDestination ? activeDestination.url : getStorefrontUrl(business);
+  const activeUrl = getCanonicalPageBeeUrl(business) || getStorefrontUrl(business);
   const primaryUrl = getPrimaryPublicUrl(business);
   const displayUrl = activeUrl.replace(/^https?:\/\//, '');
   const bizMeta = BUSINESS_TYPES[business.type] || BUSINESS_TYPES.retail;
@@ -321,10 +316,10 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 type="button"
                 onClick={() => handleOpenExternal(activeUrl)}
                 className="ds-btn-primary min-h-[44px] px-3 py-2 text-xs font-bold flex items-center justify-center gap-1.5 shadow-[var(--shadow-xs)] cursor-pointer"
-                title="Open live public store in a new browser tab"
+                title="Open live public page in a new browser tab"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>Open {isCreator && activeDestination ? activeDestination.badgeLabel : 'Store'} ↗</span>
+                <span>Open Public Page ↗</span>
               </button>
 
               <button
@@ -351,7 +346,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 type="button"
                 onClick={() => handleCopyLink(activeUrl)}
                 className="ds-btn-secondary min-h-[44px] px-3 py-2 text-xs font-bold flex items-center justify-center gap-1.5 shadow-[var(--shadow-xs)] cursor-pointer"
-                title="Copy public store link"
+                title="Copy public link"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Copied' : 'Copy Link'}</span>
@@ -359,32 +354,12 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           </div>
 
-          {/* Interactive URL Bar & Link Selector */}
+          {/* Single Clean Canonical Public URL Bar */}
           <div className="pt-2 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            {/* Multiple URL tabs if Creator */}
-            {isCreator && publicDestinations.length > 1 ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                {publicDestinations.map((dest) => (
-                  <button
-                    key={dest.id}
-                    type="button"
-                    onClick={() => setSelectedDestinationKey(dest.id)}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-[var(--r8)] text-xs font-bold transition flex items-center gap-1 shrink-0 cursor-pointer ${
-                      selectedDestinationKey === dest.id
-                        ? 'bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]'
-                        : 'bg-[var(--card)] hover:bg-[var(--bg)] text-[var(--t1)] border border-[var(--border)]'
-                    }`}
-                  >
-                    <span>{dest.title}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="text-xs font-bold text-[var(--t1)] flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-[var(--g600)]" />
-                <span>Your Public Store Link:</span>
-              </div>
-            )}
+            <div className="text-xs font-bold text-[var(--t1)] flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-[var(--g600)]" />
+              <span>Your Single Clean Public Link:</span>
+            </div>
 
             {/* URL Display & 1-Click Copy */}
             <div className="flex items-center gap-1.5 bg-[var(--card)] rounded-[var(--r12)] border border-[var(--border)] p-1 shadow-[var(--shadow-xs)] w-full sm:max-w-md min-h-[44px] min-w-0">
@@ -429,81 +404,14 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
       </div>
 
       {/* =========================================================================
-          CREATOR INDEPENDENT MODULE LINKS
+          PUBLIC PAGE & BIO MODULES CHOOSER (Single Clean URL Control)
          ========================================================================= */}
-      {isCreator && publicDestinations.length > 0 && (
-        <div className="bg-[var(--card)] rounded-[var(--r16)] p-5 sm:p-6 border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
-            <div>
-              <h2 className="text-sm sm:text-base font-black text-[var(--t1)] font-heading flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[var(--g600)]" />
-                <span>Your Independent Public Module URLs</span>
-              </h2>
-              <p className="text-xs text-[var(--t2)] mt-0.5">
-                Each module has its own independent page and URL. Share whichever one you need with your clients or audience.
-              </p>
-            </div>
-            <span className="text-[11px] font-bold text-[var(--t2)] bg-[var(--bg)] px-2.5 py-1 rounded-[var(--r8)] border border-[var(--border)] self-start sm:self-auto">
-              {publicDestinations.length} Public Module{publicDestinations.length === 1 ? '' : 's'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {publicDestinations.map((dest) => {
-              const isDestCopied = copiedUrlKey === dest.id;
-              return (
-                <div
-                  key={dest.id}
-                  className="rounded-[var(--r12)] border border-[var(--border)] p-4 bg-[var(--bg)] hover:bg-[var(--card)] transition flex flex-col justify-between space-y-3 shadow-[var(--shadow-xs)]"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-heading font-black text-[var(--t1)]">{dest.title}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-[var(--r4)] bg-[var(--g100)] text-[var(--g700)]">
-                        {dest.badgeLabel}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[var(--t2)] line-clamp-2">{dest.description}</p>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-[var(--border)]">
-                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--r8)] px-2.5 py-1.5 flex items-center gap-1.5">
-                      <Globe className="w-3.5 h-3.5 text-[var(--t3)] shrink-0" />
-                      <span className="text-[11px] font-mono text-[var(--t1)] font-semibold truncate flex-1 select-all">
-                        {dest.displayPath}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLink(dest.url, dest.id)}
-                        className={`flex-1 min-h-[36px] py-1.5 px-3 rounded-[var(--r8)] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                          isDestCopied
-                            ? 'bg-[var(--g600)] text-white shadow-[var(--shadow-xs)]'
-                            : 'bg-[var(--card)] border border-[var(--border)] text-[var(--t1)] hover:bg-[var(--bg)]'
-                        }`}
-                      >
-                        {isDestCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{isDestCopied ? 'Copied' : 'Copy Link'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleOpenExternal(dest.url)}
-                        className="ds-btn-primary min-h-[36px] px-3 py-1.5 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer shadow-[var(--shadow-xs)]"
-                        title={`Open ${dest.title} in new tab`}
-                      >
-                        <span>Open</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      {onBusinessUpdated && (
+        <PublicPageModuleController
+          business={business}
+          onBusinessUpdated={onBusinessUpdated}
+          onOpenAddTools={onOpenAddTools}
+        />
       )}
 
       {/* =========================================================================

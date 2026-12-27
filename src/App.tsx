@@ -1942,6 +1942,7 @@ function MainContent() {
             {activeTab === 'biolink' && (
               <BioProfileManager
                 business={biz}
+                onOpenAddTools={() => setIsAddToolsOpen(true)}
                 onBusinessUpdated={(updated) => {
                   setSelectedBusiness(updated);
                   setBusinesses((prev) =>

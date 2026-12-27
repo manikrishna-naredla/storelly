@@ -6,6 +6,7 @@ import type {
   CreatorModuleState,
   EnabledSectionsConfig,
   ProfileType,
+  PublicPageDisplayConfig,
 } from '../types';
 import type { SpecializedTemplateId } from '../types/specializedTemplates';
 import type { DashboardTab } from '../components/dashboard/Sidebar';
@@ -638,6 +639,7 @@ export function buildStrictSingleIntentConfig(
   businessType: BusinessType;
   primaryDestination?: BusinessProfile['primaryDestination'];
   specializedTemplate?: SpecializedTemplateId;
+  publicPageConfig: PublicPageDisplayConfig;
 } {
   const normalized = normalizeIntent(rawIntent) || 'storefront';
   const meta = INTENT_MAP[normalized] || INTENT_MAP.storefront;
@@ -692,6 +694,8 @@ export function buildStrictSingleIntentConfig(
     };
   }
 
+  const isBioPrimary = meta.intent === 'bio';
+
   return {
     intentId: meta.intent,
     meta,
@@ -703,12 +707,24 @@ export function buildStrictSingleIntentConfig(
     businessType: verticalType || meta.defaultBusinessType || (meta.profileType === 'creator' ? 'digital_creator' : 'retail'),
     primaryDestination: meta.primaryDestination,
     specializedTemplate: meta.specializedTemplate,
+    publicPageConfig: {
+      mode: isBioPrimary ? 'bio_selected' : 'single_module',
+      selectedSingleModule: meta.intent,
+      bioModules: [],
+      updatedAt: now,
+    },
   };
 }
 
 /**
  * Toggles a single optional tool ON or OFF cleanly in Firestore while preserving all other enabled tools
  * and migrating legacy businesses smoothly onto the `enabledModules` allowlist.
+ *
+ * Crucial separation:
+ * - Turning a secondary tool ON adds it to the user's Workspace Sidebar (`enabledModules`, `modules`)
+ *   so they can configure/edit it, WITHOUT auto-exposing it on their Bio Link or public page.
+ * - The user explicitly chooses from Dashboard/Bio whether `pagebee.in/{slug}` shows a single module
+ *   or Bio + selected enabled modules.
  */
 export function toggleWorkspaceTool(
   business: BusinessProfile,
@@ -740,22 +756,112 @@ export function toggleWorkspaceTool(
     (baseModules as Record<string, boolean | undefined>)[normalized] = enabled;
   }
 
+  const hadExistingWorkspace = currentIds.length > 0;
   const nextSections: EnabledSectionsConfig = {
     ...ALL_SECTIONS_FALSE,
     ...(business.enabledSections || {}),
   };
-  if (meta?.enabledSectionKey) {
-    nextSections[meta.enabledSectionKey] = enabled;
+
+  if (!enabled) {
+    if (meta?.enabledSectionKey) {
+      nextSections[meta.enabledSectionKey] = false;
+    }
+    meta?.secondarySectionKeys?.forEach((secKey) => {
+      nextSections[secKey] = false;
+    });
+  } else if (!hadExistingWorkspace) {
+    // First ever tool enabled: make its primary section visible
+    if (meta?.enabledSectionKey) {
+      nextSections[meta.enabledSectionKey] = true;
+    }
+    meta?.secondarySectionKeys?.forEach((secKey) => {
+      nextSections[secKey] = true;
+    });
+  } else {
+    // Secondary tool enabled from "+ Add More Tools": keep hidden on Bio/public until explicitly selected
+    if (meta?.enabledSectionKey && nextSections[meta.enabledSectionKey] !== true) {
+      nextSections[meta.enabledSectionKey] = false;
+    }
+    meta?.secondarySectionKeys?.forEach((secKey) => {
+      if (nextSections[secKey] !== true) {
+        nextSections[secKey] = false;
+      }
+    });
   }
-  meta?.secondarySectionKeys?.forEach((secKey) => {
-    nextSections[secKey] = enabled;
-  });
+
+  // Preserve or derive publicPageConfig without auto-adding newly enabled tools onto Bio
+  const prevPublicCfg = business.publicPageConfig;
+  let nextPublicCfg = prevPublicCfg;
+  if (!prevPublicCfg) {
+    const primaryExisting =
+      business.primaryDestination === 'biolink' || (currentIds.length === 1 && currentIds[0] === 'bio')
+        ? 'bio'
+        : currentIds[0] || normalized;
+    const isBioMode = primaryExisting === 'bio' && nextIds.includes('bio');
+    const rawTheme = (business.bioTheme || {}) as Record<string, any>;
+    const existingBioMods: string[] = [];
+    if (rawTheme.showStoreLink === true && nextIds.includes('storefront')) existingBioMods.push('storefront');
+    if (rawTheme.showPortfolioLink === true && nextIds.includes('portfolio')) existingBioMods.push('portfolio');
+    if (rawTheme.showOffersCard === true && nextIds.includes('offers')) existingBioMods.push('offers');
+    if (rawTheme.showServicesCard === true && nextIds.includes('digital_products')) existingBioMods.push('digital_products');
+    if (rawTheme.showServicesCard === true && nextIds.includes('rate_card')) existingBioMods.push('rate_card');
+    if (rawTheme.showServicesCard === true && nextIds.includes('bookings')) existingBioMods.push('bookings');
+    nextPublicCfg = {
+      mode: isBioMode ? 'bio_selected' : 'single_module',
+      selectedSingleModule: primaryExisting,
+      bioModules: existingBioMods,
+      updatedAt: Date.now(),
+    };
+  } else {
+    const nextIdSet = new Set(nextIds);
+    const cleanedBioMods = (prevPublicCfg.bioModules || []).filter((m) => nextIdSet.has(m));
+    const fallbackSingle = nextIds[0] || 'bio';
+    const nextSingle =
+      prevPublicCfg.selectedSingleModule && nextIdSet.has(prevPublicCfg.selectedSingleModule)
+        ? prevPublicCfg.selectedSingleModule
+        : fallbackSingle;
+    const nextMode =
+      prevPublicCfg.mode === 'bio_selected' && nextIdSet.has('bio')
+        ? 'bio_selected'
+        : 'single_module';
+    nextPublicCfg = {
+      mode: nextMode,
+      selectedSingleModule: nextSingle,
+      bioModules: nextMode === 'bio_selected' ? cleanedBioMods : [],
+      updatedAt: Date.now(),
+    };
+  }
 
   const updates: Partial<BusinessProfile> = {
     enabledModules: nextIds,
     modules: baseModules,
     enabledSections: nextSections,
+    publicPageConfig: nextPublicCfg,
   };
+
+  // If user disabled a module, clear its legacy Bio visibility flags so nothing lingers
+  if (!enabled) {
+    const rawTheme = { ...(business.bioTheme || {}) };
+    let themeTouched = false;
+    if (normalized === 'storefront') {
+      rawTheme.showStoreLink = false;
+      updates.showStoreOnBio = false;
+      themeTouched = true;
+    }
+    if (normalized === 'portfolio') {
+      rawTheme.showPortfolioLink = false;
+      updates.showPortfolioOnBio = false;
+      themeTouched = true;
+    }
+    if (normalized === 'offers') {
+      rawTheme.showOffersCard = false;
+      updates.showOffersOnBio = false;
+      themeTouched = true;
+    }
+    if (themeTouched) {
+      updates.bioTheme = rawTheme;
+    }
+  }
 
   if (meta?.creatorModuleKey) {
     const now = Date.now();

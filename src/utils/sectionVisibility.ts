@@ -222,6 +222,36 @@ export function isSectionVisible(
   business: BusinessProfile | null | undefined,
   key: EnabledSectionKey
 ): boolean {
+  if (business?.publicPageConfig) {
+    const reqMod = SECTION_TO_MODULE_ID[key];
+    if (Array.isArray(business.enabledModules) && !business.enabledModules.includes(reqMod)) {
+      return false;
+    }
+    if (business.publicPageConfig.mode === 'bio_selected') {
+      if (key === 'showBioLinks') {
+        return !Array.isArray(business.enabledModules) || business.enabledModules.includes('bio');
+      }
+      const allowedBio = Array.isArray(business.publicPageConfig.bioModules)
+        ? business.publicPageConfig.bioModules
+        : [];
+      return allowedBio.includes(reqMod) && business.enabledSections?.[key] !== false;
+    }
+    if (business.publicPageConfig.mode === 'single_module') {
+      const selected = business.publicPageConfig.selectedSingleModule;
+      if (!selected) return false;
+      if (selected === 'storefront') {
+        if (key === 'showCatalog' || key === 'showCollections') return true;
+        if (key === 'showReviews') {
+          return Array.isArray(business.enabledModules)
+            ? business.enabledModules.includes('reviews') && business.enabledSections?.showReviews !== false
+            : business.enabledSections?.showReviews !== false;
+        }
+        return false;
+      }
+      return reqMod === selected;
+    }
+  }
+
   if (Array.isArray(business?.enabledModules)) {
     const reqMod = SECTION_TO_MODULE_ID[key];
     if (!business.enabledModules.includes(reqMod)) {
@@ -344,6 +374,38 @@ export function detectSingleFocusModule(
 ): SingleFocusDetectionResult | null {
   if (!business) return null;
 
+  if (business.publicPageConfig?.mode === 'single_module' && business.publicPageConfig.selectedSingleModule) {
+    const sel = business.publicPageConfig.selectedSingleModule;
+    const singleMap: Record<string, SingleFocusDetectionResult> = {
+      bio: { targetView: 'bio', label: 'Bio Links' },
+      storefront: { targetView: 'store', label: 'WhatsApp Store', digitalOnly: false },
+      digital_products: { targetView: 'store', label: 'Digital PDFs & Downloads', digitalOnly: true },
+      rate_card: { targetView: 'menu', label: 'QR Menu / Rate Card' },
+      offers: { targetView: 'offers', label: 'Offers & Counter Passes' },
+      stamp_card: { targetView: 'stamp', label: 'Loyalty Stamp Card' },
+      counter_hub: { targetView: 'hub', label: '1-Scan Counter Hub' },
+      reel_finder: { targetView: 'reels', label: 'Reel #Code Finder' },
+      vip_club: { targetView: 'vip', label: 'VIP WhatsApp Club' },
+      membership_passes: { targetView: 'passes', label: 'Membership Passes' },
+      forms: { targetView: 'form', label: 'Enquiry Forms' },
+      bookings: { targetView: 'consultations', label: '1:1 Bookings' },
+      events: { targetView: 'events', label: 'Events & Tickets' },
+      portfolio: { targetView: 'portfolio', label: 'Work Portfolio' },
+      quotes: { targetView: 'quotes', label: 'Custom Quotes' },
+      affiliate: { targetView: 'recommendations', label: 'Affiliate Picks' },
+      reviews: { targetView: 'reviews', label: 'Customer Reviews' },
+      wedding: { targetView: 'store', label: 'Wedding Invite' },
+      real_estate: { targetView: 'store', label: 'Real Estate' },
+      leader_trust: { targetView: 'store', label: 'Leader / Trust' },
+      printing_agency: { targetView: 'store', label: 'Printing Agency' },
+      restaurant: { targetView: 'store', label: 'Restaurant QR Menu' },
+      coaching: { targetView: 'store', label: 'Coaching & PDFs' },
+    };
+    if (singleMap[sel]) {
+      return singleMap[sel];
+    }
+  }
+
   const isCreator = isCreatorProfile(business);
   const modules = business.modules || {};
 
@@ -377,6 +439,12 @@ export function detectSingleFocusModule(
           return { targetView: 'recommendations', label: 'Affiliate & Recommended Gear' };
         case 'showVipClub':
           return { targetView: 'vip', label: 'VIP Offer Club' };
+        case 'showRateCard':
+          return { targetView: 'menu', label: 'QR Menu / Rate Card' };
+        case 'showPasses':
+          return { targetView: 'passes', label: 'Membership Passes' };
+        case 'showReelFinder':
+          return { targetView: 'reels', label: 'Reel Code Finder' };
         case 'showCatalog':
           return { targetView: 'store', label: 'Product Catalog' };
       }

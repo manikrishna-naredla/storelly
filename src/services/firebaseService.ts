@@ -25,6 +25,11 @@ import {
   isQuotaCooldownActive,
   markQuotaExceeded,
 } from '../utils/firestoreQuotaGuard';
+import {
+  getNextBottomBioLinkOrder,
+  normalizeBioLinksOrder,
+  sortBioLinks,
+} from '../utils/bioLinkOrder';
 
 export enum OperationType {
   CREATE = 'create',
@@ -3044,9 +3049,9 @@ export const getBioLinks = async (businessId: string) => {
         limit(100)
       );
       const snapshot = await getDocs(q);
-      const items = snapshot.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+      const items = sortBioLinks(
+        snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+      );
 
       if (items.length > 0) {
         saveLocalBioLinks(businessId, items);
@@ -3062,7 +3067,7 @@ export const subscribeToBioLinks = (
   onError?: (err: unknown) => void
 ): (() => void) => {
   if (!businessId || isQuotaCooldownActive()) {
-    onData(getLocalBioLinks(businessId).sort((a: any, b: any) => (a.order || 0) - (b.order || 0)));
+    onData(sortBioLinks(getLocalBioLinks(businessId)));
     return () => {};
   }
 
@@ -3075,9 +3080,9 @@ export const subscribeToBioLinks = (
   return onSnapshot(
     q,
     (snapshot) => {
-      const items = snapshot.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+      const items = sortBioLinks(
+        snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+      );
       saveLocalBioLinks(businessId, items);
       onData(items);
     },
@@ -3085,9 +3090,7 @@ export const subscribeToBioLinks = (
       if (isFirestoreQuotaError(err)) {
         markQuotaExceeded('subscribeToBioLinks');
       }
-      const localItems = getLocalBioLinks(businessId).sort(
-        (a: any, b: any) => (a.order || 0) - (b.order || 0)
-      );
+      const localItems = sortBioLinks(getLocalBioLinks(businessId));
       if (localItems.length > 0) onData(localItems);
       onError?.(err);
     }
@@ -3095,8 +3098,15 @@ export const subscribeToBioLinks = (
 };
 
 export const createBioLink = async (businessId: string, data: any) => {
+  const current = getLocalBioLinks(businessId);
+  const resolvedOrder =
+    typeof data?.order === 'number' && Number.isFinite(data.order)
+      ? data.order
+      : getNextBottomBioLinkOrder(current);
+
   const newLink = {
     ...data,
+    order: resolvedOrder,
     businessId,
     ownerId: auth.currentUser?.uid || data.ownerId || '',
     createdAt: Date.now(),
@@ -3105,8 +3115,7 @@ export const createBioLink = async (businessId: string, data: any) => {
 
   const tempDocRef = doc(collection(db, 'biolinks'));
   const tempId = tempDocRef.id;
-  const current = getLocalBioLinks(businessId);
-  saveLocalBioLinks(businessId, [...current, { ...newLink, id: tempId }]);
+  saveLocalBioLinks(businessId, sortBioLinks([...current, { ...newLink, id: tempId }]));
   invalidateReadCache(`biolinks:${businessId}`);
 
   try {
@@ -3183,22 +3192,32 @@ export const deleteBioLink = async (linkId: string) => {
   }
 };
 
-export const updateBioLinksOrder = async (links: any[]) => {
-  if (links.length > 0 && links[0].businessId) {
-    saveLocalBioLinks(links[0].businessId, links);
-    invalidateReadCache(`biolinks:${links[0].businessId}`);
+export const updateBioLinksOrder = async (links: any[], fallbackBusinessId?: string) => {
+  const now = Date.now();
+  const resolvedBusinessId =
+    fallbackBusinessId || links.find((l) => l?.businessId)?.businessId || '';
+  const normalizedLinks = normalizeBioLinksOrder(links).map((link) => ({
+    ...link,
+    businessId: link.businessId || resolvedBusinessId,
+    updatedAt: now,
+  }));
+
+  if (resolvedBusinessId) {
+    saveLocalBioLinks(resolvedBusinessId, normalizedLinks);
+    invalidateReadCache(`biolinks:${resolvedBusinessId}`);
   }
 
   try {
     const batch = writeBatch(db);
-    links.forEach((link, index) => {
+    normalizedLinks.forEach((link, index) => {
+      if (!link?.id) return;
       const ref = doc(db, 'biolinks', link.id);
       batch.set(
         ref,
         sanitizeForFirestore({
           order: index,
-          updatedAt: Date.now(),
-          businessId: link.businessId,
+          updatedAt: now,
+          businessId: link.businessId || resolvedBusinessId,
           ownerId: link.ownerId || auth.currentUser?.uid || '',
         }),
         { merge: true }

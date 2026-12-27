@@ -199,8 +199,16 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       : 'store';
 
   // Dedicated 6 Specialized Template Public Page (prevents generic Portfolio/Store dump)
+  // Allow user's explicit publicPageConfig choice (e.g. switching to Bio Links) to override safely
+  const isExplicitOtherPublicChoice =
+    canonicalTargetView === 'bio' &&
+    (targetBusiness.publicPageConfig?.mode === 'bio_selected' ||
+      (targetBusiness.publicPageConfig?.mode === 'single_module' &&
+        targetBusiness.publicPageConfig.selectedSingleModule === 'bio'));
+
   if (
     targetBusiness.specializedTemplate &&
+    !isExplicitOtherPublicChoice &&
     (canonicalTargetView === 'store' ||
       canonicalTargetView === 'bio' ||
       canonicalTargetView === 'portfolio')
@@ -736,11 +744,19 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     );
   }
 
-  const singleFocusDigitalOnly =
-    targetBusiness.pageMode === 'single_focus' &&
-    Boolean(detectSingleFocusModule(targetBusiness)?.digitalOnly);
+  const explicitStorefrontMode =
+    targetBusiness.publicPageConfig?.selectedSingleModule === 'storefront' ||
+    (Array.isArray(targetBusiness.enabledModules) &&
+      targetBusiness.enabledModules.includes('storefront') &&
+      !targetBusiness.enabledModules.includes('digital_products'));
 
-  if (isCreator || singleFocusDigitalOnly) {
+  const singleFocusDigitalOnly =
+    (targetBusiness.publicPageConfig?.mode === 'single_module' &&
+      targetBusiness.publicPageConfig.selectedSingleModule === 'digital_products') ||
+    (targetBusiness.pageMode === 'single_focus' &&
+      Boolean(detectSingleFocusModule(targetBusiness)?.digitalOnly));
+
+  if ((isCreator && !explicitStorefrontMode) || singleFocusDigitalOnly) {
     return (
       <Suspense fallback={<PublicPageSkeleton />}>
         <StandaloneDigitalStoreView

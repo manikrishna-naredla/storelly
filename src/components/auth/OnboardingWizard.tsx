@@ -850,6 +850,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       // Create initial bio links ONLY if the user's selected intent includes Bio Links
       if (hasSocials && finalModules.universal_links) {
         try {
+          let initialBioOrder = 0;
           if (cleanWhatsApp) {
             await createBioLink(newBiz.id, {
               businessId: newBiz.id,
@@ -857,6 +858,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               title: 'Chat on WhatsApp',
               url: `https://wa.me/${cleanWhatsApp.replace(/[^0-9]/g, '')}`,
               enabled: true,
+              order: initialBioOrder++,
               clicks: 0,
             });
           }
@@ -867,6 +869,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               title: 'Follow on Instagram',
               url: cleanInstagram,
               enabled: true,
+              order: initialBioOrder++,
               clicks: 0,
             });
           }
@@ -877,6 +880,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               title: 'Official Website',
               url: cleanWebsite,
               enabled: true,
+              order: initialBioOrder++,
               clicks: 0,
             });
           }
@@ -887,6 +891,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               title: 'YouTube Channel',
               url: cleanYouTube,
               enabled: true,
+              order: initialBioOrder++,
               clicks: 0,
             });
           }
@@ -897,6 +902,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               title: 'Follow on X',
               url: cleanTwitter,
               enabled: true,
+              order: initialBioOrder++,
               clicks: 0,
             });
           }
@@ -907,6 +913,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               title: 'LinkedIn Profile',
               url: cleanLinkedIn,
               enabled: true,
+              order: initialBioOrder++,
               clicks: 0,
             });
           }

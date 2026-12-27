@@ -26,6 +26,7 @@ import {
   Loader2,
   MoveUp,
   MoveDown,
+  ArrowUpToLine,
   Plus,
   GripVertical,
   Edit2,
@@ -51,6 +52,8 @@ import {
   CheckCircle2,
   Store,
   Layers,
+  LayoutGrid,
+  Rows3,
   Zap,
   Save,
   Star,
@@ -61,6 +64,13 @@ import {
   Tag,
   FileText,
 } from 'lucide-react';
+import {
+  getNextBottomBioLinkOrder,
+  hasBioLinkOrderCollisionOrGaps,
+  normalizeBioLinksOrder,
+  reorderBioLinksToIndex,
+  sortBioLinks,
+} from '../../utils/bioLinkOrder';
 import QRCode from 'qrcode';
 import { normalizeSocialLinksToObject, getSocialLinkValue } from '../../utils/profileHelper';
 import {
@@ -76,10 +86,13 @@ import {
   getBioBackgroundLayersStyles,
   normalizeBioBackgroundSettings,
 } from './bioBackgroundThemes';
+import { PublicPageModuleController } from '../dashboard/PublicPageModuleController';
+import { isModuleVisibleOnBio, resolvePublicPageConfig } from '../../utils/publicPageControl';
 
 interface Props {
   business: BusinessProfile;
   onBusinessUpdated?: (updated: BusinessProfile) => void;
+  onOpenAddTools?: () => void;
 }
 
 // Quick Preset Links to Add with 1 Click
@@ -101,7 +114,7 @@ const QUICK_PRESET_ITEMS = [
   { type: 'custom', label: 'Custom Link', desc: 'Custom Destination', subtitle: 'Tap to view' },
 ];
 
-export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated }) => {
+export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated, onOpenAddTools }) => {
   const [activeTab, setActiveTab] = useState<'links' | 'appearance' | 'analytics'>('links');
   const [previewViewport, setPreviewViewport] = useState<'mobile' | 'desktop'>('mobile');
   const [themeCategoryFilter, setThemeCategoryFilter] = useState<string>('All');
@@ -134,6 +147,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
   const [highlight, setHighlight] = useState(false);
   const [linkToDelete, setLinkToDelete] = useState<BioLink | null>(null);
   const [isDeletingLink, setIsDeletingLink] = useState(false);
+  const [insertPosition, setInsertPosition] = useState<'top' | 'bottom'>('bottom');
+  const [editTargetIndex, setEditTargetIndex] = useState<number>(0);
+  const [isReordering, setIsReordering] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const pendingOrderSyncRef = useRef(false);
+  const normalizedLegacyBizRef = useRef<string | null>(null);
 
   // Appearance & Theme State
   const [bannerImage, setBannerImage] = useState(business.banner || business.coverImage || '');
@@ -166,6 +186,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     showVerifiedBadge: rawTheme.showVerifiedBadge !== false,
     profession: rawTheme.profession || business.tagline || 'Entrepreneur | Content Creator',
     showSocialIconsBar: rawTheme.showSocialIconsBar !== false,
+    linksLayout: (rawTheme.linksLayout as 'stack' | 'grid') || 'stack',
     showStoreLink: rawTheme.showStoreLink === true || (business as any)?.showStoreOnBio === true,
     showPortfolioLink: rawTheme.showPortfolioLink === true || (business as any)?.showPortfolioOnBio === true,
     showOfficialLinksBadge: rawTheme.showOfficialLinksBadge === true || (business as any)?.showOfficialLinksBadge === true,
@@ -214,11 +235,31 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     if (!business.id) return;
     setLoading(true);
     let linksArrived = false;
+    pendingOrderSyncRef.current = false;
+
+    const applyIncomingLinks = (rawItems: BioLink[]) => {
+      const sorted = sortBioLinks(rawItems);
+      if (pendingOrderSyncRef.current) return;
+
+      if (
+        sorted.length > 0 &&
+        hasBioLinkOrderCollisionOrGaps(sorted) &&
+        normalizedLegacyBizRef.current !== business.id
+      ) {
+        normalizedLegacyBizRef.current = business.id;
+        const normalized = normalizeBioLinksOrder(sorted);
+        setLinks(normalized);
+        updateBioLinksOrder(normalized, business.id).catch(() => {});
+        return;
+      }
+
+      setLinks(sorted);
+    };
 
     const unsubLinks = subscribeToBioLinks(
       business.id,
       (items) => {
-        setLinks((items as BioLink[]).sort((a, b) => (a.order || 0) - (b.order || 0)));
+        applyIncomingLinks(items as BioLink[]);
         linksArrived = true;
         setLoading(false);
       },
@@ -241,7 +282,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     getBioLinks(business.id)
       .then((cachedItems) => {
         if (!linksArrived && Array.isArray(cachedItems) && cachedItems.length > 0) {
-          setLinks((cachedItems as BioLink[]).sort((a, b) => (a.order || 0) - (b.order || 0)));
+          applyIncomingLinks(cachedItems as BioLink[]);
           setLoading(false);
         }
       })
@@ -289,6 +330,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
       showVerifiedBadge: currentTheme.showVerifiedBadge !== false,
       profession: currentTheme.profession || business.tagline || 'Entrepreneur | Content Creator',
       showSocialIconsBar: currentTheme.showSocialIconsBar !== false,
+      linksLayout: (currentTheme.linksLayout as 'stack' | 'grid') || 'stack',
       showStoreLink: currentTheme.showStoreLink === true || (business as any)?.showStoreOnBio === true,
       showPortfolioLink: currentTheme.showPortfolioLink === true || (business as any)?.showPortfolioOnBio === true,
       showOfficialLinksBadge:
@@ -322,7 +364,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
         getBioLinks(business.id) as Promise<BioLink[]>,
         getBioLinkAnalytics(business.id, forceStatsRefresh),
       ]);
-      setLinks(data.sort((a, b) => (a.order || 0) - (b.order || 0)));
+      setLinks(sortBioLinks(data));
       setAnalytics(stats);
     } catch (err) {
       console.error('Error loading bio links:', err);
@@ -380,6 +422,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     }
 
     setEditingLinkId(null);
+    setInsertPosition('bottom');
     setReelCode('');
     setLinkError(null);
     setActionError(null);
@@ -433,10 +476,25 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           highlight,
         };
         await updateBioLink(editingLinkId, payload);
-        setLinks((prev) =>
-          prev.map((l) => (l.id === editingLinkId ? { ...l, ...payload } : l))
+        const currentIndex = links.findIndex((l) => l.id === editingLinkId);
+        const updatedList = links.map((l) =>
+          l.id === editingLinkId ? { ...l, ...payload } : l
         );
+        if (currentIndex !== -1 && editTargetIndex !== currentIndex) {
+          const reordered = reorderBioLinksToIndex(updatedList, currentIndex, editTargetIndex);
+          pendingOrderSyncRef.current = true;
+          setLinks(reordered);
+          try {
+            await updateBioLinksOrder(reordered, business.id);
+          } finally {
+            pendingOrderSyncRef.current = false;
+          }
+        } else {
+          setLinks(sortBioLinks(updatedList));
+        }
       } else {
+        const nextOrder =
+          insertPosition === 'top' ? 0 : getNextBottomBioLinkOrder(links);
         const payload = {
           type,
           title: title.trim() || getBrandConfig(type).defaultTitle,
@@ -445,17 +503,38 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           reelCode: cleanReelCode || undefined,
           highlight,
           enabled: true,
-          order: links.length,
+          order: nextOrder,
         };
         const createdId = await createBioLink(business.id, payload);
-        setLinks((prev) =>
-          prev.some((l) => l.id === createdId)
-            ? prev
-            : [...prev, { id: createdId, businessId: business.id, createdAt: Date.now(), ...payload } as BioLink]
-        );
+        const createdItem: BioLink = {
+          id: createdId,
+          businessId: business.id,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          ...payload,
+        } as BioLink;
+
+        if (insertPosition === 'top' && links.length > 0) {
+          const remaining = links.filter((l) => l.id !== createdId);
+          const reorderedTop = normalizeBioLinksOrder([createdItem, ...remaining]);
+          pendingOrderSyncRef.current = true;
+          setLinks(reorderedTop);
+          try {
+            await updateBioLinksOrder(reorderedTop, business.id);
+          } finally {
+            pendingOrderSyncRef.current = false;
+          }
+        } else {
+          setLinks((prev) =>
+            prev.some((l) => l.id === createdId)
+              ? sortBioLinks(prev)
+              : sortBioLinks([...prev, createdItem])
+          );
+        }
       }
       setIsEditing(false);
       setEditingLinkId(null);
+      setInsertPosition('bottom');
       setTitle('');
       setSubtitle('');
       setUrl('');
@@ -479,7 +558,11 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     const targetId = linkToDelete.id;
     try {
       await deleteBioLink(targetId);
-      setLinks((prev) => prev.filter((l) => l.id !== targetId));
+      const remaining = normalizeBioLinksOrder(links.filter((l) => l.id !== targetId));
+      setLinks(remaining);
+      if (remaining.length > 0) {
+        updateBioLinksOrder(remaining, business.id).catch(() => {});
+      }
       setLinkToDelete(null);
     } catch (err: any) {
       console.error('Error deleting bio link:', err);
@@ -500,24 +583,47 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
     }
   };
 
+  const commitLinksOrder = async (nextLinks: BioLink[]) => {
+    const previousLinks = links.map((l) => ({ ...l }));
+    const normalized = normalizeBioLinksOrder(nextLinks);
+
+    setActionError(null);
+    pendingOrderSyncRef.current = true;
+    setIsReordering(true);
+    setLinks(normalized);
+
+    try {
+      await updateBioLinksOrder(normalized, business.id);
+      setShowAutoSavedToast(true);
+      setTimeout(() => setShowAutoSavedToast(false), 1800);
+    } catch (err: any) {
+      setLinks(previousLinks);
+      setActionError(err?.message || 'Failed to save new link order. Please try again.');
+    } finally {
+      pendingOrderSyncRef.current = false;
+      setIsReordering(false);
+    }
+  };
+
+  const moveLinkToPosition = async (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= links.length ||
+      toIndex >= links.length
+    ) {
+      return;
+    }
+    const reordered = reorderBioLinksToIndex<BioLink>(links, fromIndex, toIndex);
+    await commitLinksOrder(reordered);
+  };
+
   const moveLink = async (index: number, dir: 'up' | 'down') => {
     if (dir === 'up' && index === 0) return;
     if (dir === 'down' && index === links.length - 1) return;
-
-    setActionError(null);
-    const previousLinks = [...links];
-    const newLinks = [...links];
     const target = dir === 'up' ? index - 1 : index + 1;
-    [newLinks[index], newLinks[target]] = [newLinks[target], newLinks[index]];
-
-    newLinks.forEach((l, i) => (l.order = i));
-    setLinks(newLinks);
-    try {
-      await updateBioLinksOrder(newLinks);
-    } catch (err: any) {
-      setLinks(previousLinks);
-      setActionError(err?.message || 'Failed to save new link order.');
-    }
+    await moveLinkToPosition(index, target);
   };
 
   const handleCopy = () => {
@@ -1034,80 +1140,13 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
           {/* TAB 1: LINKS MANAGEMENT */}
           {activeTab === 'links' && (
             <div className="space-y-6">
-              {/* Auto-Connected Store & Growth Cards Panel */}
-              <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#14532D]/10 border border-[#14532D]/20 text-[#14532D] text-[11px] font-bold uppercase tracking-wider">
-                    <Store className="w-3.5 h-3.5 text-[#14532D]" />
-                    Auto-Connected Store &amp; Growth Cards
-                  </div>
-                  <h3 className="text-base sm:text-lg font-black font-heading text-slate-900">
-                    Embed Store &amp; Offers Inside Bio Page Automatically
-                  </h3>
-                  <p className="text-xs text-slate-500 max-w-2xl">
-                    Never copy-paste store URLs manually. Toggle on below to automatically render rich live store preview cards and active offer badges directly on your Bio link page.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {/* 1. Show My Product Store Card */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900">Show My Product Store Card</h4>
-                      <p className="text-[11px] text-slate-500">
-                        Renders a live preview card linking directly to your catalog &amp; collections.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSection('showStoreLink', !theme.showStoreLink)}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
-                        theme.showStoreLink ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                      }`}
-                    >
-                      {theme.showStoreLink ? 'Enabled' : 'Disabled'}
-                    </button>
-                  </div>
-
-                  {/* 2. Show Active Offers & Passes */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900">Show Active Offers &amp; Passes</h4>
-                      <p className="text-[11px] text-slate-500">
-                        Embeds live offers, coupons &amp; membership passes directly on your Bio page.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSection('showOffersCard', !theme.showOffersCard)}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
-                        theme.showOffersCard ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                      }`}
-                    >
-                      {theme.showOffersCard ? 'Enabled' : 'Disabled'}
-                    </button>
-                  </div>
-
-                  {/* 3. Show Digital PDFs / Rate Card / Booking Slot */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900">Show Digital PDFs / Rate Card / Booking Slot</h4>
-                      <p className="text-[11px] text-slate-500">
-                        Auto-detects &amp; embeds active Digital PDFs, Rate Card &amp; 1:1 Booking slots.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSection('showServicesCard', !theme.showServicesCard)}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer shrink-0 ${
-                        theme.showServicesCard ? 'bg-[#14532D] text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                      }`}
-                    >
-                      {theme.showServicesCard ? 'Enabled' : 'Disabled'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              {/* Unified Public Page & Bio Modules Chooser (Zero-Confusion) */}
+              <PublicPageModuleController
+                business={business}
+                onBusinessUpdated={(updated) => onBusinessUpdated?.(updated)}
+                onOpenAddTools={onOpenAddTools}
+                compact
+              />
 
               {/* "Add Any Link Type" Preset Grid (From reference image!) */}
               <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
@@ -1275,6 +1314,54 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                       )}
                     </div>
 
+                    {/* Display Position / Order Control */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                        Display Order on Bio Page
+                      </label>
+                      {editingLinkId ? (
+                        <select
+                          value={editTargetIndex}
+                          onChange={(e) => setEditTargetIndex(Number(e.target.value))}
+                          className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        >
+                          {links.map((item, idx) => (
+                            <option key={item.id} value={idx}>
+                              #{idx + 1} {idx === 0 ? '(First / Top Position)' : ''}
+                              {idx === links.length - 1 && links.length > 1 ? '(Last / Bottom)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setInsertPosition('top')}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                              insertPosition === 'top'
+                                ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <ArrowUpToLine className="w-3.5 h-3.5 shrink-0" />
+                            <span>Add First (#1 Top)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInsertPosition('bottom')}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                              insertPosition === 'bottom'
+                                ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <MoveDown className="w-3.5 h-3.5 shrink-0" />
+                            <span>Add at Bottom (#{links.length + 1})</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
                     {/* Featured / Highlight Toggle */}
                     <div className="sm:col-span-2">
                       <label className="flex items-center gap-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl cursor-pointer hover:bg-amber-50 transition select-none">
@@ -1321,155 +1408,108 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
               )}
 
               {/* Store & Portfolio Modules Visibility Switches Card */}
-              <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-emerald-600" />
-                      <span>Store & Portfolio Visibility on Bio Link</span>
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Enable or disable your Digital Store, Portfolio, and Official Links sections on your public Bio Link page.
-                    </p>
+              {/* Header Official Links Badge Toggle */}
+              <div className="bg-white p-5 rounded-3xl shadow-sm border border-slate-200 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-bold text-xs sm:text-sm text-slate-900 block leading-tight">
+                      Official Links Header Badge
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Show or hide the small "Official Links" sparkle text at the top of your Bio page.
+                    </span>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                  {/* Digital Store Toggle */}
-                  <div className={`p-4 rounded-2xl border transition-all ${
-                    theme.showStoreLink ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/70'
-                  } space-y-2`}>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                          <Store className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <span className="font-bold text-xs text-slate-900 block leading-tight">Digital Store</span>
-                          <span className="text-[10px] text-slate-400 font-medium">Products & Catalog</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSection('showStoreLink', !theme.showStoreLink)}
-                        className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                          theme.showStoreLink ? 'bg-emerald-600' : 'bg-slate-300'
-                        }`}
-                        title={theme.showStoreLink ? 'Store section enabled on Bio Link' : 'Store section disabled on Bio Link'}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
-                            theme.showStoreLink ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      {theme.showStoreLink ? '✅ Shown on Bio Link' : '❌ Hidden from Bio Link'}
-                    </p>
-                  </div>
-
-                  {/* Portfolio Toggle */}
-                  <div className={`p-4 rounded-2xl border transition-all ${
-                    theme.showPortfolioLink ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-200 bg-slate-50/70'
-                  } space-y-2`}>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                          <Briefcase className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <span className="font-bold text-xs text-slate-900 block leading-tight">Work Portfolio</span>
-                          <span className="text-[10px] text-slate-400 font-medium">Showcase & Projects</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSection('showPortfolioLink', !theme.showPortfolioLink)}
-                        className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                          theme.showPortfolioLink ? 'bg-indigo-600' : 'bg-slate-300'
-                        }`}
-                        title={theme.showPortfolioLink ? 'Portfolio section enabled on Bio Link' : 'Portfolio section disabled on Bio Link'}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
-                            theme.showPortfolioLink ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      {theme.showPortfolioLink ? '✅ Shown on Bio Link' : '❌ Hidden from Bio Link'}
-                    </p>
-                  </div>
-
-                  {/* Official Links Badge Toggle */}
-                  <div className={`p-4 rounded-2xl border transition-all ${
-                    theme.showOfficialLinksBadge ? 'border-purple-300 bg-purple-50/50' : 'border-slate-200 bg-slate-50/70'
-                  } space-y-2`}>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                          <Sparkles className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <span className="font-bold text-xs text-slate-900 block leading-tight">Official Links</span>
-                          <span className="text-[10px] text-slate-400 font-medium">Header Verified Text</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSection('showOfficialLinksBadge', !theme.showOfficialLinksBadge)}
-                        className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                          theme.showOfficialLinksBadge ? 'bg-purple-600' : 'bg-slate-300'
-                        }`}
-                        title={theme.showOfficialLinksBadge ? 'Official links header text enabled' : 'Official links header text disabled'}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
-                            theme.showOfficialLinksBadge ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      {theme.showOfficialLinksBadge ? '✅ Shown in Header' : '❌ Hidden from Header'}
-                    </p>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleSection('showOfficialLinksBadge', !theme.showOfficialLinksBadge)}
+                  className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer shrink-0 ${
+                    theme.showOfficialLinksBadge ? 'bg-purple-600' : 'bg-slate-300'
+                  }`}
+                  title={theme.showOfficialLinksBadge ? 'Official links header text enabled' : 'Official links header text disabled'}
+                >
+                  <div
+                    className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
+                      theme.showOfficialLinksBadge ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
 
               {/* Existing Links List */}
               <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-black text-slate-900 text-base">
-                      Your Bio Links ({links.length})
-                    </h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-black text-slate-900 text-base">
+                        Your Bio Links ({links.length})
+                      </h3>
+                      {isReordering && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>Saving order…</span>
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Drag or move up/down to reorder. Toggle on/off anytime.
+                      Drag &amp; drop, pick exact position (#1, #2…), or click Pin #1 to set which link appears first.
                     </p>
                   </div>
-                  {!isEditing && (
-                    <button
-                      onClick={() => {
-                        setEditingLinkId(null);
-                        setTitle('');
-                        setSubtitle('');
-                        setUrl('');
-                        setReelCode('');
-                        setLinkError(null);
-                        setHighlight(false);
-                        setActionError(null);
-                        setType('custom');
-                        setIsEditing(true);
-                      }}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm"
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div
+                      className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200"
+                      title="Desktop & public link display layout"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Custom Link</span>
-                    </button>
-                  )}
+                      <button
+                        type="button"
+                        onClick={() => handleThemeChange('linksLayout', 'stack')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                          theme.linksLayout !== 'grid'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        <Rows3 className="w-3.5 h-3.5" />
+                        <span>Stack #1→N</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleThemeChange('linksLayout', 'grid')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                          theme.linksLayout === 'grid'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <span>2-Col Grid</span>
+                      </button>
+                    </div>
+                    {!isEditing && (
+                      <button
+                        onClick={() => {
+                          setEditingLinkId(null);
+                          setInsertPosition('bottom');
+                          setTitle('');
+                          setSubtitle('');
+                          setUrl('');
+                          setReelCode('');
+                          setLinkError(null);
+                          setHighlight(false);
+                          setActionError(null);
+                          setType('custom');
+                          setIsEditing(true);
+                        }}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Custom Link</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {loading ? (
@@ -1489,35 +1529,94 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                     {links.map((link, index) => {
                       const brand = getBrandConfig(link.type);
                       const displaySubtitle = link.subtitle || brand.defaultSubtitle;
+                      const isDragging = draggedIndex === index;
+                      const isDropTarget = dragOverIndex === index && draggedIndex !== null && draggedIndex !== index;
 
                       return (
                         <div
                           key={link.id}
-                          className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all ${
-                            link.enabled
+                          draggable={!isReordering && !isSaving}
+                          onDragStart={(e) => {
+                            setDraggedIndex(index);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', String(index));
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverIndex !== index) {
+                              setDragOverIndex(index);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverIndex === index) {
+                              setDragOverIndex(null);
+                            }
+                          }}
+                          onDrop={async (e) => {
+                            e.preventDefault();
+                            const rawSource = e.dataTransfer.getData('text/plain');
+                            const from = draggedIndex !== null ? draggedIndex : Number(rawSource);
+                            setDraggedIndex(null);
+                            setDragOverIndex(null);
+                            if (Number.isInteger(from) && from !== index) {
+                              await moveLinkToPosition(from, index);
+                            }
+                          }}
+                          onDragEnd={() => {
+                            setDraggedIndex(null);
+                            setDragOverIndex(null);
+                          }}
+                          className={`flex flex-wrap sm:flex-nowrap items-center gap-3 p-3.5 rounded-2xl border transition-all ${
+                            isDropTarget
+                              ? 'border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-50/50 scale-[1.01]'
+                              : link.enabled
                               ? 'bg-white border-slate-200 hover:border-emerald-400 hover:shadow-sm'
                               : 'bg-slate-50 border-slate-200/60 opacity-60'
-                          }`}
+                          } ${isDragging ? 'opacity-50 ring-2 ring-emerald-400' : ''}`}
                         >
-                          {/* Reorder Buttons */}
-                          <div className="flex flex-col gap-1 items-center px-1 flex-shrink-0">
-                            <button
-                              onClick={() => moveLink(index, 'up')}
-                              disabled={index === 0}
-                              title="Move Up"
-                              className="text-slate-300 hover:text-slate-700 disabled:opacity-20 transition"
+                          {/* Reorder Handle + Up/Down + Rank Badge */}
+                          <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <div className="flex flex-col gap-0.5 items-center px-1">
+                              <button
+                                type="button"
+                                onClick={() => moveLink(index, 'up')}
+                                disabled={index === 0 || isReordering}
+                                title="Move Up"
+                                aria-label={`Move ${link.title} up`}
+                                className="text-slate-400 hover:text-slate-800 disabled:opacity-20 transition cursor-pointer disabled:cursor-default"
+                              >
+                                <MoveUp className="w-3.5 h-3.5" />
+                              </button>
+                              <span
+                                title="Drag to reorder"
+                                className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-emerald-600 p-0.5"
+                              >
+                                <GripVertical className="w-4 h-4" />
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => moveLink(index, 'down')}
+                                disabled={index === links.length - 1 || isReordering}
+                                title="Move Down"
+                                aria-label={`Move ${link.title} down`}
+                                className="text-slate-400 hover:text-slate-800 disabled:opacity-20 transition cursor-pointer disabled:cursor-default"
+                              >
+                                <MoveDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Clear #1, #2, #3 Position Indicator */}
+                            <span
+                              className={`min-w-[30px] h-7 px-2 rounded-lg text-[11px] font-black flex items-center justify-center border ${
+                                index === 0
+                                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                              title={index === 0 ? 'Shown 1st on your Bio Link page' : `Shown #${index + 1} on your Bio Link page`}
                             >
-                              <MoveUp className="w-3.5 h-3.5" />
-                            </button>
-                            <GripVertical className="w-3.5 h-3.5 text-slate-300" />
-                            <button
-                              onClick={() => moveLink(index, 'down')}
-                              disabled={index === links.length - 1}
-                              title="Move Down"
-                              className="text-slate-300 hover:text-slate-700 disabled:opacity-20 transition"
-                            >
-                              <MoveDown className="w-3.5 h-3.5" />
-                            </button>
+                              #{index + 1}
+                            </span>
                           </div>
 
                           {/* Authentic Brand Icon Container */}
@@ -1538,9 +1637,14 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                           </div>
 
                           {/* Title and Subtitle */}
-                          <div className="flex-1 min-w-0 pr-2">
+                          <div className="flex-1 min-w-[140px] pr-2">
                             <div className="font-bold text-slate-900 text-sm truncate flex items-center gap-1.5 flex-wrap">
                               <span className="truncate">{link.title}</span>
+                              {index === 0 && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
+                                  1st · Top
+                                </span>
+                              )}
                               {link.highlight && (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
                                   <Star className="w-2.5 h-2.5 fill-amber-600 text-amber-600" />
@@ -1567,11 +1671,43 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                             </div>
                           </div>
 
-                          {/* Actions: Toggle, Edit, Delete */}
-                          <div className="flex items-center gap-2 flex-shrink-0">
+                          {/* Order Selector + Pin #1 + Actions: Toggle, Edit, Delete */}
+                          <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                            {links.length > 1 && (
+                              <>
+                                {index > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={isReordering}
+                                    onClick={() => moveLinkToPosition(index, 0)}
+                                    title="Make 1st link (Move to Top)"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition whitespace-nowrap cursor-pointer disabled:opacity-40"
+                                  >
+                                    <ArrowUpToLine className="w-3 h-3" />
+                                    <span>Pin #1</span>
+                                  </button>
+                                )}
+                                <select
+                                  aria-label={`Set position for ${link.title}`}
+                                  title="Jump to exact position"
+                                  disabled={isReordering}
+                                  value={index}
+                                  onChange={(e) => moveLinkToPosition(index, Number(e.target.value))}
+                                  className="h-7 px-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                                >
+                                  {links.map((_, posIdx) => (
+                                    <option key={posIdx} value={posIdx}>
+                                      Pos #{posIdx + 1}
+                                    </option>
+                                  ))}
+                                </select>
+                              </>
+                            )}
+
                             <button
+                              type="button"
                               onClick={() => toggleLinkItem(link.id, link.enabled)}
-                              className={`w-10 h-5.5 rounded-full flex items-center transition-colors px-0.5 ${
+                              className={`w-10 h-5.5 rounded-full flex items-center transition-colors px-0.5 cursor-pointer ${
                                 link.enabled ? 'bg-emerald-500' : 'bg-slate-300'
                               }`}
                               title={link.enabled ? 'Visible on profile' : 'Hidden'}
@@ -1584,8 +1720,10 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => {
                                 setEditingLinkId(link.id);
+                                setEditTargetIndex(index);
                                 setType(link.type);
                                 setTitle(link.title);
                                 setSubtitle(link.subtitle || '');
@@ -1595,15 +1733,16 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                                 setHighlight(link.highlight || false);
                                 setIsEditing(true);
                               }}
-                              className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition"
+                              className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition cursor-pointer"
                               title="Edit link"
                             >
                               <Edit2 className="w-4 h-4" />
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => setLinkToDelete(link)}
-                              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
+                              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
                               title="Delete link"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1915,108 +2054,35 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                 </div>
               </div>
 
-              {/* Linked Sections & Header Navigation (Store, Portfolio, Official Links Badge) */}
-              <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-emerald-600" />
-                      <span>Linked Sections & Navigation Controls</span>
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Turn Store and Portfolio buttons on or off on your public Bio Link page. When turned off, they will not appear.
-                    </p>
+              {/* Header Badge Control */}
+              <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                  {/* Digital Store Toggle */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                          <Store className="w-4 h-4" />
-                        </div>
-                        <span className="font-bold text-xs text-slate-900">Store Button</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSection('showStoreLink', !theme.showStoreLink)}
-                        className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                          theme.showStoreLink ? 'bg-emerald-600' : 'bg-slate-300'
-                        }`}
-                        title={theme.showStoreLink ? 'Store button enabled' : 'Store button disabled'}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
-                            theme.showStoreLink ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Show top header button linking to your Digital Store ({business.slug}/store).
-                    </p>
-                  </div>
-
-                  {/* Portfolio Toggle */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                          <Briefcase className="w-4 h-4" />
-                        </div>
-                        <span className="font-bold text-xs text-slate-900">Portfolio Button</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSection('showPortfolioLink', !theme.showPortfolioLink)}
-                        className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                          theme.showPortfolioLink ? 'bg-indigo-600' : 'bg-slate-300'
-                        }`}
-                        title={theme.showPortfolioLink ? 'Portfolio button enabled' : 'Portfolio button disabled'}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
-                            theme.showPortfolioLink ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Show top header button linking to your Work Portfolio ({business.slug}/portfolio).
-                    </p>
-                  </div>
-
-                  {/* Official Links Badge Toggle */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                          <Sparkles className="w-4 h-4" />
-                        </div>
-                        <span className="font-bold text-xs text-slate-900">Official Links Badge</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSection('showOfficialLinksBadge', !theme.showOfficialLinksBadge)}
-                        className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                          theme.showOfficialLinksBadge ? 'bg-purple-600' : 'bg-slate-300'
-                        }`}
-                        title={theme.showOfficialLinksBadge ? 'Official links badge enabled' : 'Official links badge disabled'}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
-                            theme.showOfficialLinksBadge ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <div className="min-w-0">
+                    <span className="font-bold text-xs sm:text-sm text-slate-900 block">
+                      Official Links Header Badge
+                    </span>
+                    <p className="text-[11px] text-slate-500">
                       Show the top "Official Links" sparkle badge in the profile header.
                     </p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleSection('showOfficialLinksBadge', !theme.showOfficialLinksBadge)}
+                  className={`w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer shrink-0 ${
+                    theme.showOfficialLinksBadge ? 'bg-purple-600' : 'bg-slate-300'
+                  }`}
+                  title={theme.showOfficialLinksBadge ? 'Official links badge enabled' : 'Official links badge disabled'}
+                >
+                  <div
+                    className={`w-5 h-5 rounded-full bg-white transition-transform shadow-xs ${
+                      theme.showOfficialLinksBadge ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
 
               {/* Quick Social Media Bar Manager (All 10 Brands) */}
@@ -2864,7 +2930,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
                       </div>
                       <div className="flex-1 bg-slate-800/80 rounded-md px-2.5 py-1 text-center truncate text-slate-400">
-                        pagebee.in/b/{business.slug}
+                        pagebee.in/{business.slug}
                       </div>
                     </div>
                   ) : (
@@ -3030,79 +3096,226 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                   </div>
                 )}
 
-                {/* Enabled Modules & Auto-Connected Cards Showcase in Live Phone Preview */}
-                {((theme.showPortfolioLink && Boolean(business.modules?.work_portfolio || business.modules?.portfolio)) ||
-                  theme.showStoreLink ||
-                  theme.showOffersCard ||
-                  theme.showServicesCard) && (
-                  <div className="w-full mt-3 space-y-2 text-left">
-                    {theme.showPortfolioLink && Boolean(business.modules?.work_portfolio || business.modules?.portfolio) && (
-                      <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-7 h-7 rounded-lg bg-indigo-500/30 text-indigo-300 border border-indigo-400/40 flex items-center justify-center shrink-0">
-                            <Briefcase className="w-3.5 h-3.5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold truncate">Curated Portfolio</div>
-                            <div className="text-[9px] opacity-70 truncate">Selected works &amp; case studies</div>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                      </div>
-                    )}
+                {/* Strict Public Page Mode & Selected Bio Modules Preview */}
+                {(() => {
+                  const previewCfg = resolvePublicPageConfig(business);
+                  const previewCards: Array<{
+                    id: string;
+                    title: string;
+                    subtitle: string;
+                    badgeBg: string;
+                    badgeText: string;
+                    icon: React.ReactNode;
+                  }> = [];
 
-                    {theme.showStoreLink && (
-                      <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-7 h-7 rounded-lg bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 flex items-center justify-center shrink-0">
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold truncate">Product Store &amp; Collections</div>
-                            <div className="text-[9px] opacity-70 truncate">Live catalog &amp; product preview</div>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                      </div>
-                    )}
+                  if (isModuleVisibleOnBio(business, 'portfolio')) {
+                    previewCards.push({
+                      id: 'portfolio',
+                      title: 'Curated Portfolio',
+                      subtitle: 'Selected works & case studies',
+                      badgeBg: 'bg-indigo-500/30 border-indigo-400/40',
+                      badgeText: 'text-indigo-300',
+                      icon: <Briefcase className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'storefront')) {
+                    previewCards.push({
+                      id: 'storefront',
+                      title: 'Product Store & Collections',
+                      subtitle: 'Live catalog & product preview',
+                      badgeBg: 'bg-emerald-500/30 border-emerald-400/40',
+                      badgeText: 'text-emerald-300',
+                      icon: <ShoppingBag className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'digital_products')) {
+                    previewCards.push({
+                      id: 'digital_products',
+                      title: 'Digital PDFs & Downloads',
+                      subtitle: 'Guides, eBooks & files',
+                      badgeBg: 'bg-sky-500/30 border-sky-400/40',
+                      badgeText: 'text-sky-300',
+                      icon: <FileText className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'rate_card')) {
+                    previewCards.push({
+                      id: 'rate_card',
+                      title: 'Rate Card & Menu',
+                      subtitle: 'Services & price list',
+                      badgeBg: 'bg-amber-500/30 border-amber-400/40',
+                      badgeText: 'text-amber-300',
+                      icon: <Tag className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'bookings')) {
+                    previewCards.push({
+                      id: 'bookings',
+                      title: '1:1 Booking Slot',
+                      subtitle: 'Reserve an appointment time',
+                      badgeBg: 'bg-emerald-500/30 border-emerald-400/40',
+                      badgeText: 'text-emerald-300',
+                      icon: <Sparkles className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'offers')) {
+                    previewCards.push({
+                      id: 'offers',
+                      title: 'Active Offers & Deals',
+                      subtitle: 'Claim coupons & discount codes',
+                      badgeBg: 'bg-amber-500/30 border-amber-400/40',
+                      badgeText: 'text-amber-300',
+                      icon: <Tag className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'membership_passes')) {
+                    previewCards.push({
+                      id: 'membership_passes',
+                      title: 'Membership Passes',
+                      subtitle: 'Prepaid packs & visit passes',
+                      badgeBg: 'bg-teal-500/30 border-teal-400/40',
+                      badgeText: 'text-teal-300',
+                      icon: <Star className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'reel_finder')) {
+                    previewCards.push({
+                      id: 'reel_finder',
+                      title: '#Reel Code Search',
+                      subtitle: 'Instant reel code lookup bar',
+                      badgeBg: 'bg-purple-500/30 border-purple-400/40',
+                      badgeText: 'text-purple-300',
+                      icon: <Zap className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'affiliate')) {
+                    previewCards.push({
+                      id: 'affiliate',
+                      title: 'Recommended Products',
+                      subtitle: 'Curated affiliate gear picks',
+                      badgeBg: 'bg-indigo-500/30 border-indigo-400/40',
+                      badgeText: 'text-indigo-300',
+                      icon: <ShoppingBag className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'vip_club')) {
+                    previewCards.push({
+                      id: 'vip_club',
+                      title: 'VIP WhatsApp Club',
+                      subtitle: 'Exclusive deals & early drops',
+                      badgeBg: 'bg-amber-500/30 border-amber-400/40',
+                      badgeText: 'text-amber-300',
+                      icon: <Star className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'stamp_card')) {
+                    previewCards.push({
+                      id: 'stamp_card',
+                      title: 'Loyalty Stamp Card',
+                      subtitle: 'Collect stamps & rewards',
+                      badgeBg: 'bg-emerald-500/30 border-emerald-400/40',
+                      badgeText: 'text-emerald-300',
+                      icon: <Star className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'counter_hub')) {
+                    previewCards.push({
+                      id: 'counter_hub',
+                      title: 'Smart Counter Hub',
+                      subtitle: 'WiFi, reviews & quick actions',
+                      badgeBg: 'bg-indigo-500/30 border-indigo-400/40',
+                      badgeText: 'text-indigo-300',
+                      icon: <QrCode className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'events')) {
+                    previewCards.push({
+                      id: 'events',
+                      title: 'Events & Tickets',
+                      subtitle: 'Upcoming shows & bookings',
+                      badgeBg: 'bg-pink-500/30 border-pink-400/40',
+                      badgeText: 'text-pink-300',
+                      icon: <Sparkles className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'quotes')) {
+                    previewCards.push({
+                      id: 'quotes',
+                      title: 'Custom Quote Request',
+                      subtitle: 'Get project estimates fast',
+                      badgeBg: 'bg-rose-500/30 border-rose-400/40',
+                      badgeText: 'text-rose-300',
+                      icon: <FileText className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'reviews')) {
+                    previewCards.push({
+                      id: 'reviews',
+                      title: 'Customer Reviews',
+                      subtitle: 'Verified ratings & feedback',
+                      badgeBg: 'bg-amber-500/30 border-amber-400/40',
+                      badgeText: 'text-amber-300',
+                      icon: <Star className="w-3.5 h-3.5" />,
+                    });
+                  }
+                  if (isModuleVisibleOnBio(business, 'forms')) {
+                    previewCards.push({
+                      id: 'forms',
+                      title: 'Enquiry Form',
+                      subtitle: 'Direct message & lead capture',
+                      badgeBg: 'bg-sky-500/30 border-sky-400/40',
+                      badgeText: 'text-sky-300',
+                      icon: <FileText className="w-3.5 h-3.5" />,
+                    });
+                  }
 
-                    {theme.showOffersCard && (
-                      <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-7 h-7 rounded-lg bg-amber-500/30 text-amber-300 border border-amber-400/40 flex items-center justify-center shrink-0">
-                            <Tag className="w-3.5 h-3.5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold truncate">Active Offers &amp; Passes</div>
-                            <div className="text-[9px] opacity-70 truncate">Live coupons &amp; membership passes</div>
-                          </div>
+                  return (
+                    <>
+                      {previewCfg.mode === 'single_module' && (
+                        <div className="w-full mt-3 px-2.5 py-1.5 rounded-xl bg-black/30 border border-white/15 text-[10px] font-bold text-emerald-200 text-center">
+                          {previewCfg.selectedSingleModule === 'bio'
+                            ? `Public URL shows Bio Links only (other modules hidden)`
+                            : `Public URL currently shows "${previewCfg.selectedSingleModule}" standalone`}
                         </div>
-                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                      </div>
-                    )}
-
-                    {theme.showServicesCard && (
-                      <div className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-7 h-7 rounded-lg bg-sky-500/30 text-sky-300 border border-sky-400/40 flex items-center justify-center shrink-0">
-                            <FileText className="w-3.5 h-3.5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold truncate">PDFs, Rate Card &amp; Bookings</div>
-                            <div className="text-[9px] opacity-70 truncate">Downloads, pricing &amp; 1:1 slots</div>
-                          </div>
+                      )}
+                      {previewCards.length > 0 && (
+                        <div className="w-full mt-3 space-y-2 text-left">
+                          {previewCards.map((card) => (
+                            <div
+                              key={card.id}
+                              className="p-2.5 rounded-xl border border-white/20 bg-white/10 backdrop-blur-xs flex items-center justify-between text-left"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div
+                                  className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${card.badgeBg} ${card.badgeText}`}
+                                >
+                                  {card.icon}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-bold truncate">{card.title}</div>
+                                  <div className="text-[9px] opacity-70 truncate">{card.subtitle}</div>
+                                </div>
+                              </div>
+                              <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                            </div>
+                          ))}
                         </div>
-                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* Link Cards Preview */}
-                <div className="w-full mt-4 space-y-2.5 pb-6">
-                  {links.filter((l) => l.enabled).length === 0 ? (
+                <div
+                  className={`w-full mt-4 pb-6 ${
+                    isDesktopPreview && theme.linksLayout === 'grid'
+                      ? 'grid grid-cols-2 gap-2'
+                      : 'space-y-2.5'
+                  }`}
+                >
+                  {sortBioLinks(links).filter((l) => l.enabled).length === 0 ? (
                     /* Smart starter preview cards if none added yet */
-                    <div className="space-y-2.5">
+                    <div className="space-y-2.5 col-span-full">
                       {[
                         { title: 'Chat on WhatsApp', sub: 'Instant inquiry & order updates', type: 'whatsapp' },
                         { title: 'Visit Online Store', sub: 'Browse digital catalog & shop', type: 'digital_store' },
@@ -3135,7 +3348,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                       ))}
                     </div>
                   ) : (
-                    links
+                    sortBioLinks(links)
                       .filter((l) => l.enabled)
                       .map((link) => {
                         const brand = getBrandConfig(link.type);
@@ -3144,7 +3357,11 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                         return (
                           <div
                             key={link.id}
-                            className={`w-full text-left flex items-center p-2.5 border transition shadow-sm relative overflow-hidden ${getRadiusClass()}`}
+                            className={`w-full text-left flex items-center p-2.5 border transition shadow-sm relative overflow-hidden ${getRadiusClass()} ${
+                              isDesktopPreview && theme.linksLayout === 'grid' && link.highlight
+                                ? 'col-span-full'
+                                : ''
+                            }`}
                             style={{
                               backgroundColor: theme.buttonColor,
                               color: theme.buttonTextColor,

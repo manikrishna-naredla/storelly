@@ -118,9 +118,16 @@ export function evaluatePublicAvailability(
     };
   }
 
-  // 6b. Dedicated Specialized Templates (6 markets) — never fall into digital_products checks
+  // 6b. Dedicated Specialized Templates (6 markets) — honor override if user explicitly selected Bio or another single module
+  const hasExplicitNonTemplateSelection =
+    business.publicPageConfig?.mode === 'bio_selected' ||
+    (business.publicPageConfig?.mode === 'single_module' &&
+      business.publicPageConfig.selectedSingleModule &&
+      business.publicPageConfig.selectedSingleModule !== business.specializedTemplate);
+
   if (
     business.specializedTemplate &&
+    !hasExplicitNonTemplateSelection &&
     (targetView === 'store' || targetView === 'bio' || targetView === 'portfolio' || targetView === null)
   ) {
     return {
@@ -137,7 +144,15 @@ export function evaluatePublicAvailability(
   const modules = business.modules || {};
 
   if (targetView === 'bio') {
-    const state = getCreatorModuleState(business, 'universal_links');
+    const bioViaWorkspace =
+      (Array.isArray(business.enabledModules) && business.enabledModules.includes('bio')) ||
+      business.publicPageConfig?.mode === 'bio_selected' ||
+      (business.publicPageConfig?.mode === 'single_module' &&
+        business.publicPageConfig.selectedSingleModule === 'bio') ||
+      Boolean(modules.universal_links || modules.bio_links || modules.biolink);
+    const state = bioViaWorkspace
+      ? { enabled: true, published: true, status: 'ENABLED_PUBLISHED' as const }
+      : getCreatorModuleState(business, 'universal_links');
     if (!state.enabled) {
       return {
         status: 'DISABLED',
@@ -398,7 +413,13 @@ export function evaluatePublicAvailability(
       };
     }
   } else if (targetView === 'store') {
-    if (isCreator) {
+    const prefersPhysicalStore =
+      business.publicPageConfig?.selectedSingleModule === 'storefront' ||
+      (Array.isArray(business.enabledModules) &&
+        business.enabledModules.includes('storefront') &&
+        !business.enabledModules.includes('digital_products'));
+
+    if (isCreator && !prefersPhysicalStore) {
       const state = getCreatorModuleState(business, 'digital_products');
       if (!state.enabled) {
         return {

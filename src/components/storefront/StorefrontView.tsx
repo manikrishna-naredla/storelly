@@ -20,6 +20,7 @@ import { isCreatorProfile } from '../../utils/profileHelper';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
 import { CurrencySwitcherPill } from '../common/CurrencySwitcherPill';
 import { formatPrice, usePreferredCurrency } from '../../utils/currencyHelper';
+import { sortBioLinks } from '../../utils/bioLinkOrder';
 import {
   getCatalogItems,
   getCategories,
@@ -577,7 +578,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       setOffers(activeOffers);
       setReviews(publishedReviews);
       setEvents(activeEvents);
-      setBioLinks(fetchedBioLinks.filter(l => l.enabled).sort((a,b) => (a.order || 0) - (b.order || 0)));
+      setBioLinks(sortBioLinks(fetchedBioLinks.filter((l) => l.enabled)));
       setPortfolioItems(isPortfolioEnabled ? fetchedPortfolioItems : []);
       setTestimonials(fetchedTestimonials);
       setAffiliateProducts(activeAffiliates);
@@ -591,7 +592,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           offers: activeOffers,
           reviews: publishedReviews,
           events: activeEvents,
-          bioLinks: fetchedBioLinks.filter(l => l.enabled).sort((a,b) => (a.order || 0) - (b.order || 0)),
+          bioLinks: sortBioLinks(fetchedBioLinks.filter((l) => l.enabled)),
           portfolioItems: isPortfolioEnabled ? fetchedPortfolioItems : [],
           testimonials: fetchedTestimonials,
           timestamp: Date.now(),
@@ -1713,11 +1714,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
                             {(business.modules?.universal_links || business.modules?.bio_links || business.modules?.biolink) && (
                               <a
-                                href={`/@${business.username || business.slug || business.id}`}
+                                href={getCanonicalPageBeeUrl(business)}
                                 className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer shadow-md inline-flex items-center justify-center gap-2"
                               >
                                 <LinkIcon className="w-3.5 h-3.5" />
-                                <span>Visit Bio Link (@{business.username || business.slug})</span>
+                                <span>Visit Page ({business.username || business.slug})</span>
                               </a>
                             )}
                             {isPortfolioEnabled && (
@@ -1823,7 +1824,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         </div>
                       </div>
                       <a
-                        href={`/@${business.username || business.slug}`}
+                        href={getCanonicalPageBeeUrl(business)}
                         className="text-xs font-bold text-[var(--g700)] hover:underline inline-flex items-center gap-1"
                       >
                         <span>All Links</span>

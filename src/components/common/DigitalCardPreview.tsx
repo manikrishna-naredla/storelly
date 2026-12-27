@@ -10,41 +10,23 @@ import {
   Phone,
   MapPin,
   Sparkles,
-  Store,
   Printer,
   Globe,
   Send,
-  Eye,
   Smartphone,
   Share,
   CheckCheck,
   Layers,
   Package,
-  Calendar,
-  FileText,
-  Briefcase,
-  FolderArchive,
   ShoppingBag,
-  Link2,
   QrCode,
-  Ticket,
-  Star,
-  Tag,
-  Award,
-  Film,
-  Crown,
-  ListOrdered
 } from 'lucide-react';
 import { BusinessProfile, CatalogItem } from '../../types';
 import { SmartImage } from './SmartImage';
 import {
   getStorefrontUrl,
-  getBioLinkUrl,
-  getPortfolioUrl,
-  getModuleDeepUrl,
   getProductDeepUrl,
   getCatalogItems,
-  getGrowthModuleUrl
 } from '../../services/firebaseService';
 import { BUSINESS_TYPES } from '../../services/businessConfig';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -63,7 +45,6 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
   const [copied, setCopied] = useState(false);
   const [copiedRich, setCopiedRich] = useState(false);
   const [copiedSocialText, setCopiedSocialText] = useState(false);
-  const [copiedModuleKey, setCopiedModuleKey] = useState<string | null>(null);
   const [activeSocialTab, setActiveSocialTab] = useState<'whatsapp' | 'twitter' | 'facebook' | 'imessage'>('whatsapp');
   const [selectedModalQr, setSelectedModalQr] = useState<{
     title: string;
@@ -118,161 +99,6 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
       `👉 ${selectedProductUrl}\n\n` +
       `📍 Full Store Catalog: ${storeUrl}`
     : '';
-
-  // All Module Direct Links
-  const moduleLinks = [
-    {
-      key: 'store',
-      name: 'Digital Storefront & Catalog',
-      badge: 'Main Store',
-      icon: Store,
-      color: 'bg-emerald-500 text-white',
-      url: storeUrl,
-      desc: 'Full catalog where customers browse, add to cart, and order.'
-    },
-    {
-      key: 'offers',
-      name: 'Offers & Gift Passes',
-      badge: 'QR Offer',
-      icon: Tag,
-      color: 'bg-amber-600 text-white',
-      url: getGrowthModuleUrl(business, '/offers'),
-      desc: 'Claimable counter passes, discount coupons & instant savings.'
-    },
-    {
-      key: 'membership_passes',
-      name: 'Service & Membership Passes',
-      badge: 'Check-In',
-      icon: Ticket,
-      color: 'bg-teal-600 text-white',
-      url: getGrowthModuleUrl(business, '/passes'),
-      desc: 'Visit-based salon, gym or grooming passes with QR check-in.'
-    },
-    {
-      key: 'stamp_card',
-      name: 'Digital Stamp Card',
-      badge: 'Loyalty',
-      icon: Award,
-      color: 'bg-emerald-600 text-white',
-      url: getGrowthModuleUrl(business, '/stamp'),
-      desc: 'Anti-cheat punch card & repeat customer rewards.'
-    },
-    {
-      key: 'counter_hub',
-      name: '1-Scan Counter Hub',
-      badge: '1-Scan',
-      icon: QrCode,
-      color: 'bg-indigo-600 text-white',
-      url: getGrowthModuleUrl(business, '/hub'),
-      desc: 'Google review, Instagram, WiFi & offers in 1 counter QR code.'
-    },
-    {
-      key: 'reel_finder',
-      name: 'Reel Code Finder',
-      badge: '#Code',
-      icon: Film,
-      color: 'bg-purple-600 text-white',
-      url: getGrowthModuleUrl(business, '/reels'),
-      desc: 'Search #104 codes from Instagram Reels to jump straight to items.'
-    },
-    {
-      key: 'vip_club',
-      name: 'VIP Offer Club',
-      badge: 'VIP',
-      icon: Crown,
-      color: 'bg-amber-700 text-white',
-      url: getGrowthModuleUrl(business, '/vip'),
-      desc: '1-tap WhatsApp VIP list for early festive drops & private deals.'
-    },
-    {
-      key: 'rate_card',
-      name: 'Digital Rate Card & Menu',
-      badge: 'Price List',
-      icon: ListOrdered,
-      color: 'bg-emerald-700 text-white',
-      url: getGrowthModuleUrl(business, '/menu'),
-      desc: 'Publish a fast, searchable service & price list with 1-tap WhatsApp booking.'
-    },
-    {
-      key: 'digital',
-      name: 'Digital Products & Files Hub',
-      badge: 'Instant Download',
-      icon: FolderArchive,
-      color: 'bg-indigo-600 text-white',
-      url: getModuleDeepUrl(business, 'digital'),
-      desc: 'Ebooks, courses, templates, presets, and downloadable assets.'
-    },
-    {
-      key: 'services',
-      name: '1:1 Appointments & Services',
-      badge: 'Bookings',
-      icon: Calendar,
-      color: 'bg-amber-600 text-white',
-      url: getModuleDeepUrl(business, 'services'),
-      desc: 'Consultation slots, call bookings, and professional service orders.'
-    },
-    {
-      key: 'portfolio',
-      name: 'Work Portfolio Showcase',
-      badge: 'Projects',
-      icon: Briefcase,
-      color: 'bg-purple-600 text-white',
-      url: getPortfolioUrl(business.slug),
-      desc: 'Case studies, project galleries, and creative work highlights.'
-    },
-    {
-      key: 'biolink',
-      name: 'Bio Links & Social Hub',
-      badge: 'Universal Link',
-      icon: Link2,
-      color: 'bg-blue-600 text-white',
-      url: getBioLinkUrl(business.slug),
-      desc: 'Consolidated social links, top picks, and single link for Instagram bio.'
-    },
-    {
-      key: 'quotes',
-      name: 'Custom Quote Requests',
-      badge: 'Lead Form',
-      icon: FileText,
-      color: 'bg-rose-600 text-white',
-      url: getModuleDeepUrl(business, 'quotes'),
-      desc: 'Direct quote and estimation request form for custom client orders.'
-    },
-    {
-      key: 'events',
-      name: 'Events, Workshops & Tickets',
-      badge: 'Tickets & Webinars',
-      icon: Ticket,
-      color: 'bg-pink-600 text-white',
-      url: getModuleDeepUrl(business, 'events'),
-      desc: 'Masterclasses, webinars, live bootcamps, and workshop ticketing.'
-    },
-    {
-      key: 'reviews',
-      name: 'Client Reviews & Ratings',
-      badge: 'Testimonials',
-      icon: Star,
-      color: 'bg-amber-600 text-white',
-      url: getModuleDeepUrl(business, 'reviews'),
-      desc: 'Verified client reviews, 5-star ratings, and public testimonials.'
-    }
-  ];
-
-  const handleCopyModuleUrl = (key: string, url: string) => {
-    navigator.clipboard.writeText(url);
-    setCopiedModuleKey(key);
-    setTimeout(() => setCopiedModuleKey(null), 2000);
-  };
-
-  const handleShareModuleWhatsApp = (name: string, url: string) => {
-    const text = encodeURIComponent(
-      `🌟 *${business.name}* - ${name}\n\n` +
-      `Check out directly here:\n` +
-      `👉 ${url}\n\n` +
-      `Powered by PageBee.in`
-    );
-    window.open(`https://wa.me/?text=${text}`, '_blank');
-  };
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(storeUrl);
@@ -971,112 +797,60 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
       </div>
 
       {/* =========================================================================
-          SECTION 3: ALL MODULES DEEP LINKS & URLS DIRECTORY
+          SECTION 3: CLEAN SINGLE PUBLIC URL & ACTIVE MODULES SUMMARY
          ========================================================================= */}
-      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
               <Layers className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                All Modules Deep Links & URLs Directory
+                One Clean Short Link for Everything
               </h3>
               <p className="text-xs text-slate-500">
-                Share direct links to specific parts of your business (store catalog, digital downloads, bookings, portfolio, quotes).
+                All tools you choose to show publicly appear cleanly on your single link—no extra sub-links needed.
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedModalQr({
+                title: business.name,
+                subtitle: 'Scan to open your live public page',
+                badge: 'Primary QR',
+                url: storeUrl,
+              })
+            }
+            className="py-2 px-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Open Fullscreen QR</span>
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {moduleLinks.map((mod) => {
-            const Icon = mod.icon;
-            const isCopied = copiedModuleKey === mod.key;
-
-            return (
-              <div
-                key={mod.key}
-                className="p-4 rounded-2xl border border-slate-200 hover:border-slate-300 bg-slate-50/60 transition space-y-3 flex flex-col justify-between"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${mod.color}`}>
-                        <Icon className="w-3.5 h-3.5" />
-                      </div>
-                      <span className="text-xs font-bold text-slate-900">{mod.name}</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
-                      {mod.badge}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">{mod.desc}</p>
-                </div>
-
-                <div className="space-y-2 pt-1 border-t border-slate-200/60">
-                  <div className="flex items-center bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={mod.url}
-                      onClick={(e) => (e.target as HTMLInputElement).select()}
-                      className="w-full bg-transparent font-mono text-[11px] text-slate-700 font-semibold focus:outline-none select-all truncate"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCopyModuleUrl(mod.key, mod.url)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs ${
-                        isCopied
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      <span>{isCopied ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedModalQr({
-                          title: mod.name,
-                          subtitle: mod.desc,
-                          badge: mod.badge,
-                          url: mod.url,
-                        })
-                      }
-                      className="py-1.5 px-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold text-[11px] rounded-xl transition flex items-center justify-center gap-1 cursor-pointer shadow-2xs"
-                      title="Generate and download QR code for this module"
-                    >
-                      <QrCode className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                      <span>QR Code</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleShareModuleWhatsApp(mod.name, mod.url)}
-                      className="py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] rounded-xl transition flex items-center justify-center gap-1 cursor-pointer truncate"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>WhatsApp</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => window.open(mod.url, '_blank')}
-                      className="py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] rounded-xl transition flex items-center justify-center gap-1 cursor-pointer shadow-xs"
-                      title="Open link in new tab"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      <span>Live</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 gap-2">
+          <Globe className="w-4 h-4 text-emerald-600 shrink-0" />
+          <input
+            type="text"
+            readOnly
+            value={storeUrl}
+            onClick={(e) => (e.target as HTMLInputElement).select()}
+            className="w-full bg-transparent font-mono text-xs sm:text-sm text-slate-800 font-bold focus:outline-none select-all truncate"
+          />
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 shrink-0 cursor-pointer ${
+              copied ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 hover:bg-slate-100 text-slate-700'
+            }`}
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
         </div>
       </div>
 

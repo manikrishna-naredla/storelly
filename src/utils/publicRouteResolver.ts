@@ -2,6 +2,7 @@ import { BusinessProfile } from '../types';
 import { isCreatorProfile } from './profileHelper';
 import { isCreatorModuleEnabled, isCreatorModulePublished } from './creatorModuleManager';
 import { detectSingleFocusModule } from './sectionVisibility';
+import { mapModuleIdToSingleTargetView, resolvePublicPageConfig } from './publicPageControl';
 
 export type CanonicalPublicView =
   | 'store'
@@ -983,7 +984,21 @@ export function resolveTargetViewForBusiness(
     return { targetView: 'store', canonicalPath: subPathFor('store') };
   }
 
-  // 2. Single-Focus Mode at root handle `/{slug}` or subdomain `/`
+  // 2. Explicit Public Page Display Configuration on root handle `/{slug}` or subdomain `/`
+  if (!route.categoryDeepLink && !route.itemDeepLink && business.publicPageConfig) {
+    const cfg = resolvePublicPageConfig(business);
+    if (cfg.mode === 'bio_selected') {
+      return { targetView: 'bio', canonicalPath: rootCanonicalPath };
+    }
+    if (cfg.mode === 'single_module' && cfg.selectedSingleModule) {
+      return {
+        targetView: mapModuleIdToSingleTargetView(cfg.selectedSingleModule),
+        canonicalPath: rootCanonicalPath,
+      };
+    }
+  }
+
+  // 2b. Legacy Single-Focus Mode at root handle `/{slug}` or subdomain `/`
   if (
     business.pageMode === 'single_focus' &&
     !route.categoryDeepLink &&
@@ -1000,6 +1015,13 @@ export function resolveTargetViewForBusiness(
 
   // 3. Handle Root Handle `/{slug}` or Subdomain Root `/`:
   if (!isCreator) {
+    if (
+      Array.isArray(business.enabledModules) &&
+      business.enabledModules.includes('bio') &&
+      business.primaryDestination === 'biolink'
+    ) {
+      return { targetView: 'bio', canonicalPath: rootCanonicalPath };
+    }
     return { targetView: 'store', canonicalPath: rootCanonicalPath };
   }
 
@@ -1127,8 +1149,14 @@ export function verifyModuleAvailability(
   // 4. View-specific module checks
   switch (targetView) {
     case 'bio': {
-      const isEnabled = isCreatorModuleEnabled(business, 'universal_links');
-      const isPublished = isCreatorModulePublished(business, 'universal_links');
+      const bioViaWorkspace =
+        (Array.isArray(business.enabledModules) && business.enabledModules.includes('bio')) ||
+        business.publicPageConfig?.mode === 'bio_selected' ||
+        (business.publicPageConfig?.mode === 'single_module' &&
+          business.publicPageConfig.selectedSingleModule === 'bio') ||
+        Boolean(modules.universal_links || modules.bio_links || modules.biolink);
+      const isEnabled = isCreatorModuleEnabled(business, 'universal_links') || bioViaWorkspace;
+      const isPublished = isCreatorModulePublished(business, 'universal_links') || bioViaWorkspace;
       return {
         isAvailable: (isEnabled && isPublished) || isExplicitOwnerPreview,
         title: !isEnabled ? 'Universal Bio Link Inactive' : 'Universal Bio Link Unpublished',
@@ -1322,7 +1350,12 @@ export function verifyModuleAvailability(
       }
       let isEnabled = false;
       let isPublished = false;
-      if (isCreator) {
+      const prefersPhysicalStore =
+        business.publicPageConfig?.selectedSingleModule === 'storefront' ||
+        (Array.isArray(business.enabledModules) &&
+          business.enabledModules.includes('storefront') &&
+          !business.enabledModules.includes('digital_products'));
+      if (isCreator && !prefersPhysicalStore) {
         isEnabled = isCreatorModuleEnabled(business, 'digital_products');
         isPublished = isCreatorModulePublished(business, 'digital_products');
       } else {

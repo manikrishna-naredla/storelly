@@ -17,6 +17,7 @@ export interface BioThemeConfig {
   showVerifiedBadge: boolean;
   profession: string;
   showSocialIconsBar: boolean;
+  linksLayout?: 'stack' | 'grid';
   backgroundConfig?: BioBackgroundSettings;
 }
 
@@ -37,4 +38,5 @@ export const DEFAULT_BIO_THEME: BioThemeConfig = {
   showVerifiedBadge: true,
   profession: 'Entrepreneur | Content Creator',
   showSocialIconsBar: true,
+  linksLayout: 'stack',
 };

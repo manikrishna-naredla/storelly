@@ -13,6 +13,8 @@ import { VoiceReviewsShowcaseSection } from './sections/VoiceReviewsShowcaseSect
 import { PricingSection } from './sections/PricingSection';
 import { FAQSection } from './sections/FAQSection';
 import { HeroSection } from './sections/HeroSection';
+import { PerfectForEveryoneSection } from './sections/PerfectForEveryoneSection';
+import { PageBeeInteractiveMascot } from './PageBeeInteractiveMascot';
 
 interface MasterLandingViewProps {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
@@ -35,6 +37,12 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
 
       {/* 3. Floating 4-Column White Trust Bar */}
       <TrustSection />
+
+      {/* 3.5. Animated 2D PageBee Mascot, "Perfect for Everyone" Role Grid & "Why PageBee?" */}
+      <PerfectForEveryoneSection
+        onOpenAuth={onOpenAuth}
+        onSelectModule={setActiveModule}
+      />
 
       {/* 4. Step 01 (17 Vendor Verticals) & Step 02 (9 Creator Studio Modules) 9:16 Showcase */}
       <VerticalShowcaseCarousel
@@ -72,6 +80,9 @@ export const MasterLandingView: React.FC<MasterLandingViewProps> = ({
         onOpenMasterAdmin={onOpenMasterAdmin}
         onOpenAuth={onOpenAuth}
       />
+
+      {/* 12. Living Animated PageBee Mascot Layer */}
+      <PageBeeInteractiveMascot />
     </div>
   );
 };
