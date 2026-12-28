@@ -2,18 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { InteractiveModuleKey } from './FannedPhoneShowcaseSection';
-import creatorClipart from '../../../assets/images/role_creator_clipart.webp';
-import shopClipart from '../../../assets/images/role_shop_clipart.webp';
-import freelancerClipart from '../../../assets/images/role_freelancer_clipart.webp';
-import coachClipart from '../../../assets/images/role_coach_clipart.webp';
-import educatorClipart from '../../../assets/images/role_educator_clipart.webp';
-import salonClipart from '../../../assets/images/role_salon_clipart.webp';
-import restaurantClipart from '../../../assets/images/role_restaurant_clipart.webp';
-import weddingClipart from '../../../assets/images/role_wedding_clipart.webp';
-import realestateClipart from '../../../assets/images/role_realestate_clipart.webp';
-import printingClipart from '../../../assets/images/role_printing_clipart.webp';
-import leaderClipart from '../../../assets/images/role_leader_clipart.webp';
-import eventsClipart from '../../../assets/images/role_events_clipart.webp';
+import creatorScene from '../../../assets/images/role_creator_scene.webp';
+import shopScene from '../../../assets/images/role_shop_scene.webp';
+import freelancerScene from '../../../assets/images/role_freelancer_scene.webp';
+import coachScene from '../../../assets/images/role_coach_scene.webp';
+import educatorScene from '../../../assets/images/role_educator_scene.webp';
+import salonScene from '../../../assets/images/role_salon_scene.webp';
+import restaurantScene from '../../../assets/images/role_restaurant_scene.webp';
+import weddingScene from '../../../assets/images/role_wedding_scene.webp';
+import realestateScene from '../../../assets/images/role_realestate_scene.webp';
+import printingScene from '../../../assets/images/role_printing_scene.webp';
+import leaderScene from '../../../assets/images/role_leader_scene.webp';
+import eventsScene from '../../../assets/images/role_events_scene.webp';
 
 interface PerfectForEveryoneSectionProps {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
@@ -45,8 +45,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'biolink',
     pastelBg: '#FFFBEB',
     pastelBorder: '#FDE68A',
-    imageSrc: creatorClipart,
-    imageAlt: '2D cartoon illustration of a stylish creator holding a smartphone with social heart icon',
+    imageSrc: creatorScene,
+    imageAlt: '2D cartoon studio scene of a creator with bio-link hub, #Reel search, blog, store, hearts, camera setup, and downloadable PDF cards',
   },
   {
     id: 'shop',
@@ -58,8 +58,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'vendor',
     pastelBg: '#F0FDF4',
     pastelBorder: '#BBF7D0',
-    imageSrc: shopClipart,
-    imageAlt: '2D cartoon illustration of a friendly D2C shop owner presenting a shopping bag and product box',
+    imageSrc: shopScene,
+    imageAlt: '2D cartoon boutique retail shop scene with owner, product shelves, branded bag, counter QR checkout standee, mobile cart, and packed boxes',
   },
   {
     id: 'freelancer',
@@ -71,8 +71,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'portfolio',
     pastelBg: '#EFF6FF',
     pastelBorder: '#BFDBFE',
-    imageSrc: freelancerClipart,
-    imageAlt: '2D cartoon illustration of a creative freelancer working on a laptop with portfolio UI cards',
+    imageSrc: freelancerScene,
+    imageAlt: '2D cartoon agency studio scene with designer on laptop, portfolio cards, website mockups, color palette, and project quote clipboard',
   },
   {
     id: 'coach',
@@ -84,8 +84,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'bookings',
     pastelBg: '#FDF2F8',
     pastelBorder: '#FBCFE8',
-    imageSrc: coachClipart,
-    imageAlt: '2D cartoon illustration of a friendly coach gesturing beside a 1:1 booking calendar',
+    imageSrc: coachScene,
+    imageAlt: '2D cartoon consulting office scene with coach on video call, 1:1 booking calendar slots, session timer, and consultation notes',
   },
   {
     id: 'educator',
@@ -97,8 +97,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'digital',
     pastelBg: '#EFF6FF',
     pastelBorder: '#BFDBFE',
-    imageSrc: educatorClipart,
-    imageAlt: '2D cartoon illustration of a cheerful educator holding study notes PDFs with books',
+    imageSrc: educatorScene,
+    imageAlt: '2D cartoon study studio scene with educator, chalkboard, textbooks, tablet study notes PDFs, batch schedule, and student lead form',
   },
   {
     id: 'salon',
@@ -110,8 +110,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'bookings',
     pastelBg: '#FDF2F8',
     pastelBorder: '#FBCFE8',
-    imageSrc: salonClipart,
-    imageAlt: '2D cartoon illustration of a modern salon stylist holding scissors and grooming tools',
+    imageSrc: salonScene,
+    imageAlt: '2D cartoon beauty salon interior with stylist, illuminated mirror, rate card menu, loyalty stamp offer, and appointment booking clock',
   },
   {
     id: 'restaurant',
@@ -123,8 +123,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'vendor',
     pastelBg: '#FFFBEB',
     pastelBorder: '#FDE68A',
-    imageSrc: restaurantClipart,
-    imageAlt: '2D cartoon illustration of a smiling restaurant chef holding a serving cloche and menu',
+    imageSrc: restaurantScene,
+    imageAlt: '2D cartoon cafe interior with chef holding cloche, QR menu table standee, plated dish, coffee cup, and takeaway order bag',
   },
   {
     id: 'wedding',
@@ -136,8 +136,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'events',
     pastelBg: '#FDF2F8',
     pastelBorder: '#FBCFE8',
-    imageSrc: weddingClipart,
-    imageAlt: '2D cartoon illustration of a joyful couple holding a floral digital wedding invitation',
+    imageSrc: weddingScene,
+    imageAlt: '2D cartoon Indian wedding mandap courtyard scene with couple holding digital invite card, venue map pin, and RSVP envelope',
   },
   {
     id: 'realestate',
@@ -149,8 +149,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'vendor',
     pastelBg: '#F0FDF4',
     pastelBorder: '#BBF7D0',
-    imageSrc: realestateClipart,
-    imageAlt: '2D cartoon illustration of a professional real estate agent holding a home key and blueprint',
+    imageSrc: realestateScene,
+    imageAlt: '2D cartoon residential skyline balcony scene with property advisor, house key, blueprint, photo gallery, floorplan specs, and site-visit booking',
   },
   {
     id: 'printing',
@@ -162,8 +162,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'portfolio',
     pastelBg: '#EFF6FF',
     pastelBorder: '#BFDBFE',
-    imageSrc: printingClipart,
-    imageAlt: '2D cartoon illustration of a creative print studio designer holding color swatches and gift box',
+    imageSrc: printingScene,
+    imageAlt: '2D cartoon printing and gift studio workshop with designer holding swatches and gift box beside mug, tote bag, and custom quote pad',
   },
   {
     id: 'leader',
@@ -175,8 +175,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'biolink',
     pastelBg: '#FFFBEB',
     pastelBorder: '#FDE68A',
-    imageSrc: leaderClipart,
-    imageAlt: '2D cartoon illustration of a welcoming civic leader greeting with namaste and verified emblem',
+    imageSrc: leaderScene,
+    imageAlt: '2D cartoon civic courtyard scene with welcoming leader doing namaste beside verified badge, public notice board, seva box, and feedback box',
   },
   {
     id: 'events',
@@ -188,8 +188,8 @@ const ROLE_CARDS: RoleCardItem[] = [
     moduleKey: 'events',
     pastelBg: '#F0FDF4',
     pastelBorder: '#BBF7D0',
-    imageSrc: eventsClipart,
-    imageAlt: '2D cartoon illustration of an energetic event host holding a microphone and QR ticket pass',
+    imageSrc: eventsScene,
+    imageAlt: '2D cartoon live auditorium stage scene with host on microphone, interactive seating chart, event schedule, and QR entry pass ticket',
   },
 ];
 
@@ -734,16 +734,16 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
                   className="group h-full text-left bg-white rounded-2xl border border-[#DCE8DF] hover:border-[#14532D]/45 p-4 flex flex-col justify-between transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-md shadow-xs cursor-pointer focus-visible:outline-none"
                 >
                   <div>
-                    {/* 2D Cartoon Character Clipart Stage (~85% container fill, crisp framing) */}
+                    {/* Large Full-Bleed Multi-Module Scene Illustration with Tailored Business Background */}
                     <div
-                      className="w-full h-44 sm:h-48 rounded-xl border p-2.5 flex items-center justify-center mb-3.5 overflow-hidden"
+                      className="w-full aspect-[7/8] rounded-xl border flex items-center justify-center mb-4 overflow-hidden"
                       style={{
                         backgroundColor: card.pastelBg,
                         borderColor: card.pastelBorder,
                       }}
                     >
                       {failedImages[card.id] ? (
-                        <div className="w-16 h-16 rounded-2xl bg-white/90 border border-[#DCE8DF] flex items-center justify-center font-['Outfit',sans-serif] font-extrabold text-xl text-[#14532D] shadow-xs">
+                        <div className="w-20 h-20 rounded-2xl bg-white/90 border border-[#DCE8DF] flex items-center justify-center font-['Outfit',sans-serif] font-extrabold text-2xl text-[#14532D] shadow-xs">
                           {card.title.slice(0, 2).toUpperCase()}
                         </div>
                       ) : (
@@ -757,7 +757,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
                               prev[card.id] ? prev : { ...prev, [card.id]: true }
                             )
                           }
-                          className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.04]"
+                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
                         />
                       )}
                     </div>

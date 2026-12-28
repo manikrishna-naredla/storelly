@@ -249,11 +249,27 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
   const search = typeof window !== 'undefined' ? window.location.search : '';
   const urlParams = new URLSearchParams(search);
+  const normalizedPath = pathname.toLowerCase();
   const isPortfolio =
-    pathname.startsWith('/portfolio') ||
-    pathname.startsWith('/p/') ||
+    normalizedPath.startsWith('/portfolio') ||
+    normalizedPath.startsWith('/p/') ||
+    normalizedPath.endsWith('/portfolio') ||
     urlParams.has('portfolio') ||
     urlParams.has('p');
+  const isAffiliate =
+    normalizedPath.includes('/affiliate') ||
+    normalizedPath.includes('/recommendations') ||
+    normalizedPath.includes('/picks') ||
+    urlParams.get('view') === 'recommendations' ||
+    urlParams.get('view') === 'affiliate';
+  const isReviews =
+    normalizedPath.includes('/reviews') ||
+    normalizedPath.includes('/testimonials') ||
+    urlParams.get('view') === 'reviews';
+  const isMenu =
+    normalizedPath.includes('/menu') ||
+    normalizedPath.includes('/rate-card') ||
+    urlParams.get('view') === 'menu';
   const isCreator = isCreatorProfile(business);
 
   // Ensure charset and viewport tags exist for social crawlers and mobile previews
@@ -272,7 +288,13 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
   }
   viewportMeta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
 
-  const subtitle = isPortfolio
+  const subtitle = isAffiliate
+    ? 'Recommended Gear & Affiliate Picks'
+    : isReviews
+    ? 'Verified Customer Reviews'
+    : isMenu
+    ? 'Rate Card & Menu'
+    : isPortfolio
     ? (business.portfolioSettings?.headline || business.tagline || business.category || 'Creator Portfolio')
     : (business.tagline || business.category || (isCreator ? 'Creator Hub' : 'Official Storefront'));
 
@@ -296,7 +318,7 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
 
   const rawBio = isPortfolio
     ? (business.portfolioSettings?.subheadline || (business as any).bio || business.description || business.tagline)
-    : ((business as any).bio || business.description || business.tagline);
+    : ((business as any).seoMetaDescription || (business as any).bio || business.description || business.tagline);
   const desc = stripHtmlAndTruncate(
     rawBio || seo?.defaultDescription || seo?.metaDescription || `Explore ${business.name} on ${brandName}.`,
     155
@@ -322,6 +344,7 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
 
   const bAny = business as any;
   const rawImg =
+    bAny.seoMetaImage ||
     bAny.coverImage ||
     bAny.banner ||
     bAny.logoUrl ||
@@ -335,11 +358,12 @@ function injectStoreMetadata(business: BusinessProfile, platformSeo?: PlatformSe
     : String(rawImg);
 
   const cleanSlug = (business.slug || '').replace(/^@/, '').trim();
+  const subSuffix = isAffiliate ? '/affiliate' : isReviews ? '/reviews' : isMenu ? '/menu' : '';
   const canonicalUrl =
     typeof window !== 'undefined' && window.location.hostname.endsWith('.pagebee.in') && !window.location.hostname.startsWith('www.')
       ? window.location.href.split('#')[0]
       : cleanSlug
-      ? `${baseUrl}/${cleanSlug}`
+      ? `${baseUrl}/${cleanSlug}${subSuffix}`
       : (typeof window !== 'undefined' ? window.location.href.split('#')[0] : baseUrl);
 
   let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
@@ -714,10 +738,24 @@ function MainContent() {
   useEffect(() => {
     if (publicBusiness) {
       injectStoreMetadata(publicBusiness, platformSeoConfig);
+      // Smoothly canonicalize legacy /recommendations or /picks paths to /{slug}/affiliate
+      if (typeof window !== 'undefined' && publicRouteInfo.explicitView === 'recommendations') {
+        const curPath = window.location.pathname.toLowerCase();
+        if (
+          curPath.includes('/recommendations') ||
+          curPath.includes('/picks') ||
+          curPath.startsWith('/affiliate/')
+        ) {
+          const { canonicalPath } = resolveTargetViewForBusiness(publicRouteInfo, publicBusiness);
+          if (canonicalPath && canonicalPath !== window.location.pathname) {
+            window.history.replaceState({}, '', `${canonicalPath}${window.location.search}${window.location.hash}`);
+          }
+        }
+      }
     } else if (!publicStoreSlug && !publicCustomDomainHost && platformSeoConfig) {
       applyPlatformSeo(platformSeoConfig);
     }
-  }, [publicBusiness, platformSeoConfig, publicStoreSlug, publicCustomDomainHost]);
+  }, [publicBusiness, platformSeoConfig, publicStoreSlug, publicCustomDomainHost, publicRouteInfo]);
   const [legalPage, setLegalPage] = useState<LegalPageSlug | null>(() => {
     if (typeof window !== 'undefined') {
       return resolveLegalPageFromPath(window.location.pathname);

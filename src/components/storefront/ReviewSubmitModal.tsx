@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   RotateCcw,
   Upload,
+  ExternalLink,
 } from 'lucide-react';
 import { BusinessProfile } from '../../types';
 import { uploadReviewMediaToCloudinary } from '../../services/cloudinary';
@@ -59,6 +60,24 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [submittedRating, setSubmittedRating] = useState<number>(5);
+
+  const safeGoogleReviewUrl = (() => {
+    const raw = String(business.googleReviewUrl || '').trim();
+    return /^https:\/\//i.test(raw) ? raw : null;
+  })();
+
+  const handleDoneAfterGmbPrompt = () => {
+    setSuccess(false);
+    setCustomerName('');
+    setCityOrTag('');
+    setComment('');
+    resetVoiceNote();
+    setVideoFile(null);
+    setVideoPreviewUrl(null);
+    onReviewSubmitted();
+    onClose();
+  };
 
   const cleanupRecordingResources = () => {
     if (timerRef.current) {
@@ -278,18 +297,23 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
         mediaDuration,
       });
 
+      setSubmittedRating(rating);
       setSuccess(true);
-      setTimeout(() => {
-        onReviewSubmitted();
-        onClose();
-        setSuccess(false);
-        setCustomerName('');
-        setCityOrTag('');
-        setComment('');
-        resetVoiceNote();
-        setVideoFile(null);
-        setVideoPreviewUrl(null);
-      }, 1700);
+      onReviewSubmitted();
+
+      const shouldPromptGmb = Boolean(safeGoogleReviewUrl && rating >= 4);
+      if (!shouldPromptGmb) {
+        setTimeout(() => {
+          onClose();
+          setSuccess(false);
+          setCustomerName('');
+          setCityOrTag('');
+          setComment('');
+          resetVoiceNote();
+          setVideoFile(null);
+          setVideoPreviewUrl(null);
+        }, 1700);
+      }
     } catch (err: any) {
       setError(err?.message || 'Failed to submit review. Please try again.');
     } finally {
@@ -312,18 +336,44 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
         </button>
 
         {success ? (
-          <div className="py-8 text-center space-y-3">
+          <div className="py-6 text-center space-y-4">
             <div className="w-14 h-14 rounded-full bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-7 h-7" />
             </div>
-            <h3 className="text-lg font-black text-[var(--t1)] font-heading">
-              Thank You for Your Review!
-            </h3>
-            <p className="text-xs text-[var(--t2)] max-w-xs mx-auto">
-              {business.autoApproveReviews
-                ? `Your review is now live on ${business.name}.`
-                : `Your review was submitted to ${business.name} and will appear once approved.`}
-            </p>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-black text-[var(--t1)] font-heading">
+                Thank You for Your {submittedRating}★ Review!
+              </h3>
+              <p className="text-xs text-[var(--t2)] max-w-xs mx-auto">
+                {business.autoApproveReviews
+                  ? `Your review is now live on ${business.name}.`
+                  : `Your review was submitted to ${business.name} and will appear once approved.`}
+              </p>
+            </div>
+
+            {safeGoogleReviewUrl && submittedRating >= 4 && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3 text-center">
+                <p className="text-xs font-bold text-slate-900 leading-relaxed">
+                  Please also share your {submittedRating}★ rating on Google Maps — it helps {business.name} reach more local customers!
+                </p>
+                <a
+                  href={safeGoogleReviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 px-4 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-black text-xs inline-flex items-center justify-center gap-2 shadow-md transition"
+                >
+                  <span>Post {submittedRating}★ Review on Google Maps</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={handleDoneAfterGmbPrompt}
+                  className="w-full py-2 text-[11px] font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">

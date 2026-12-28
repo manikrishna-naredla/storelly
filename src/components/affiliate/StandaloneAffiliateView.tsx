@@ -21,6 +21,8 @@ import { BusinessProfile, AffiliateProductItem } from '../../types';
 import { subscribeToAffiliateProducts, recordAffiliateProductClick, recordAnalyticsEvent } from '../../services/firebaseService';
 import { getCreatorModulePublicUrl } from '../../utils/creatorModuleManager';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
 
 interface StandaloneAffiliateViewProps {
   business: BusinessProfile;
@@ -40,7 +42,10 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
 
-  const primaryThemeColor = resolveThemePrimaryColor(business, '#2d8a45');
+  const themeTokens = resolveModuleThemeTokens(business);
+  const primaryThemeColor = themeTokens.presetId
+    ? themeTokens.primaryColor
+    : resolveThemePrimaryColor(business, '#2d8a45');
 
   useEffect(() => {
     recordAnalyticsEvent(business.id, 'affiliate_impression', { slug: business.slug }).catch(() => {});
@@ -124,10 +129,25 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
     `https://ui-avatars.com/api/?name=${encodeURIComponent(business.name)}&background=2d8a45&color=fff&size=200`;
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--t1)] font-sans selection:bg-emerald-100 selection:text-emerald-900 pb-24">
+    <div
+      className="min-h-screen font-sans selection:bg-emerald-100 selection:text-emerald-900 pb-24"
+      style={{
+        backgroundColor: themeTokens.backgroundColor,
+        backgroundImage: themeTokens.backgroundGradient,
+        color: themeTokens.textColor,
+        fontFamily: themeTokens.fontCss,
+      }}
+    >
       {/* Top Banner (If owner preview mode) */}
       {isOwner && (
-        <div className="bg-[var(--card)] border-b border-[var(--border)] px-4 py-2 text-center text-xs font-bold text-[var(--t2)] flex items-center justify-between shadow-2xs">
+        <div
+          className="border-b px-4 py-2 text-center text-xs font-bold flex items-center justify-between shadow-2xs"
+          style={{
+            backgroundColor: themeTokens.surfaceColor,
+            borderColor: themeTokens.borderColor,
+            color: themeTokens.mutedTextColor,
+          }}
+        >
           <div className="flex items-center gap-2 mx-auto sm:mx-0">
             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: primaryThemeColor }} aria-hidden="true" />
             <span>Owner Preview Mode — Recommendations &amp; Affiliate Store</span>
@@ -135,7 +155,12 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
           {onBackToDashboard && (
             <button
               onClick={onBackToDashboard}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-[var(--bg)] hover:bg-[var(--card)] text-[var(--t1)] rounded-[var(--r8)] text-xs font-semibold border border-[var(--border)] transition cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-[var(--r8)] text-xs font-semibold border transition cursor-pointer"
+              style={{
+                backgroundColor: themeTokens.backgroundColor,
+                borderColor: themeTokens.borderColor,
+                color: themeTokens.textColor,
+              }}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Dashboard</span>
@@ -145,7 +170,13 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
       )}
 
       {/* Header Section */}
-      <header className="relative border-b border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-xs)]">
+      <header
+        className="relative border-b shadow-[var(--shadow-xs)]"
+        style={{
+          backgroundColor: themeTokens.surfaceColor,
+          borderColor: themeTokens.borderColor,
+        }}
+      >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left">
             <div className="relative shrink-0">
@@ -176,36 +207,56 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
                 </span>
               </div>
 
-              <h1 className="text-2xl sm:text-4xl font-black text-[var(--t1)] tracking-tight font-heading">
+              <h1
+                className="text-2xl sm:text-4xl font-black tracking-tight font-heading"
+                style={{ color: themeTokens.textColor }}
+              >
                 {business.name}
               </h1>
 
-              <p className="text-sm sm:text-base text-[var(--t2)] max-w-2xl leading-relaxed">
+              <p
+                className="text-sm sm:text-base max-w-2xl leading-relaxed"
+                style={{ color: themeTokens.mutedTextColor }}
+              >
                 {business.tagline ||
                   business.bio ||
                   business.description ||
                   'Explore my personal tech stack, favorite books, daily tools, and exclusive discount codes.'}
               </p>
 
-              <div className="pt-2 flex items-center justify-center sm:justify-start gap-3">
+              <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-3">
                 <button
                   type="button"
                   onClick={handleSharePage}
-                  className="min-h-[44px] px-4 py-2 bg-[var(--bg)] hover:bg-[var(--card)] text-[var(--t1)] text-xs font-bold rounded-[var(--r12)] border border-[var(--border)] hover:border-[var(--g300)] transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+                  className="min-h-[44px] px-4 py-2 text-xs font-bold rounded-[var(--r12)] border transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+                  style={{
+                    backgroundColor: themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor,
+                    borderColor: themeTokens.borderColor,
+                    color: themeTokens.textColor,
+                  }}
                 >
                   {copiedShareLink ? (
                     <>
-                      <CheckCircle2 className="w-4 h-4 text-[var(--g600)]" />
-                      <span className="text-[var(--g700)]">Link Copied!</span>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      <span>Link Copied!</span>
                     </>
                   ) : (
                     <>
-                      <Share2 className="w-4 h-4 text-[var(--t2)]" />
+                      <Share2 className="w-4 h-4" />
                       <span>Share Recommendations</span>
                     </>
                   )}
                 </button>
               </div>
+
+              <PublicSocialContactBar
+                business={business}
+                isDark={themeTokens.isDark}
+                primaryColor={primaryThemeColor}
+                align="start"
+                compact
+                className="pt-2 justify-center sm:justify-start"
+              />
             </div>
           </div>
 
@@ -314,7 +365,12 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
             {filteredItems.map((item) => (
               <div
                 key={item.id}
-                className="group rounded-[var(--r24)] bg-[var(--card)] border border-[var(--border)] hover:border-[var(--g400)] transition-all duration-300 p-5 flex flex-col justify-between shadow-[var(--shadow-xs)] hover:shadow-[var(--shadow-sm)] hover:-translate-y-1"
+                className="group rounded-[var(--r24)] border transition-all duration-300 p-5 flex flex-col justify-between shadow-[var(--shadow-xs)] hover:shadow-[var(--shadow-sm)] hover:-translate-y-1"
+                style={{
+                  backgroundColor: themeTokens.surfaceColor,
+                  borderColor: themeTokens.borderColor,
+                  color: themeTokens.textColor,
+                }}
               >
                 <div className="space-y-3.5">
                   {/* Image or Icon Container */}

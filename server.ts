@@ -1675,6 +1675,7 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
             ? r.mediaUrl
             : undefined,
         mediaDuration: typeof r.mediaDuration === "number" ? r.mediaDuration : undefined,
+        reply: r.reply ? String(r.reply).slice(0, 400) : undefined,
         isFeatured: Boolean(r.isFeatured),
         createdAt: Number(r.createdAt) || Date.now(),
       }));
@@ -1690,6 +1691,18 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
           )
         : 0;
 
+    const configuredLayout = ["grid", "carousel", "masonry", "badge"].includes(
+      String(bizData?.reviewSettings?.layout || "").toLowerCase()
+    )
+      ? String(bizData.reviewSettings.layout).toLowerCase()
+      : "grid";
+
+    const safeGmbUrl =
+      typeof bizData.googleReviewUrl === "string" &&
+      /^https:\/\//i.test(bizData.googleReviewUrl.trim())
+        ? bizData.googleReviewUrl.trim()
+        : undefined;
+
     return res.json({
       brand: {
         name: String(bizData.name || "Store").slice(0, 80),
@@ -1698,7 +1711,9 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
           typeof bizData.logo === "string" && bizData.logo.startsWith("https://")
             ? bizData.logo
             : undefined,
+        googleReviewUrl: safeGmbUrl,
       },
+      layout: configuredLayout,
       averageRating,
       totalCount,
       reviews: approvedReviews,
@@ -1709,7 +1724,7 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
   }
 });
 
-// Standalone Embeddable Website Reviews Widget Script (Grid, Carousel, Floating Badge)
+// Standalone Embeddable Website Reviews Widget Script (Grid, Carousel, Masonry, Floating Badge)
 app.get("/widget.js", (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "application/javascript; charset=utf-8");
@@ -1719,7 +1734,7 @@ app.get("/widget.js", (req, res) => {
   var currentScript = document.currentScript;
   if (!currentScript) return;
   var slug = (currentScript.getAttribute("data-brand") || "").trim();
-  var theme = (currentScript.getAttribute("data-theme") || "grid").trim().toLowerCase();
+  var theme = (currentScript.getAttribute("data-theme") || "").trim().toLowerCase();
   if (!slug) return;
   var scriptUrl;
   try { scriptUrl = new URL(currentScript.src); } catch (e) { return; }
@@ -1739,19 +1754,22 @@ app.get("/widget.js", (req, res) => {
     return wrap;
   }
 
-  function buildCard(rev) {
+  function buildCard(rev, activeTheme) {
     var card = el("div", {
       background: "#ffffff",
       border: rev.isFeatured ? "1.5px solid #14532D" : "1px solid #e2e8f0",
       borderRadius: "16px",
       padding: "16px",
       boxShadow: "0 4px 16px rgba(15,23,42,0.06)",
-      display: "flex",
+      display: activeTheme === "masonry" ? "inline-flex" : "flex",
+      width: activeTheme === "masonry" ? "100%" : "auto",
       flexDirection: "column",
       gap: "10px",
-      minWidth: theme === "carousel" ? "270px" : "0",
-      maxWidth: theme === "carousel" ? "290px" : "none",
-      flex: theme === "carousel" ? "0 0 auto" : "1 1 auto",
+      minWidth: activeTheme === "carousel" ? "270px" : "0",
+      maxWidth: activeTheme === "carousel" ? "290px" : "none",
+      flex: activeTheme === "carousel" ? "0 0 auto" : "1 1 auto",
+      breakInside: activeTheme === "masonry" ? "avoid" : "auto",
+      marginBottom: activeTheme === "masonry" ? "12px" : "0",
       boxSizing: "border-box"
     });
 
@@ -1794,6 +1812,19 @@ app.get("/widget.js", (req, res) => {
         color: "#334155"
       }, rev.comment));
     }
+
+    if (rev.reply) {
+      var rep = el("div", {
+        marginTop: "4px",
+        padding: "8px 10px",
+        borderLeft: "2px solid #14532D",
+        background: "#f6faf7",
+        borderRadius: "0 8px 8px 0",
+        fontSize: "11px",
+        color: "#475569"
+      }, rev.reply);
+      card.appendChild(rep);
+    }
     return card;
   }
 
@@ -1801,8 +1832,9 @@ app.get("/widget.js", (req, res) => {
     .then(function (r) { return r.json(); })
     .then(function (data) {
       if (!data || !Array.isArray(data.reviews)) return;
+      var activeTheme = theme || (data.layout ? String(data.layout).toLowerCase() : "grid");
 
-      if (theme === "badge" || theme === "floating") {
+      if (activeTheme === "badge" || activeTheme === "floating") {
         var open = false;
         var badge = el("button", {
           position: "fixed",
@@ -1857,7 +1889,7 @@ app.get("/widget.js", (req, res) => {
         if (data.reviews.length === 0) {
           drawer.appendChild(el("p", { fontSize: "12px", color: "#64748b", margin: "8px 0" }, "No verified reviews yet."));
         } else {
-          data.reviews.slice(0, 8).forEach(function (rev) { drawer.appendChild(buildCard(rev)); });
+          data.reviews.slice(0, 8).forEach(function (rev) { drawer.appendChild(buildCard(rev, "grid")); });
         }
 
         badge.onclick = function () {
@@ -1901,7 +1933,7 @@ app.get("/widget.js", (req, res) => {
         padding: "8px 14px",
         borderRadius: "10px"
       }, "Leave a Review");
-      cta.href = origin + "/reviews/" + encodeURIComponent(slug);
+      cta.href = origin + "/" + encodeURIComponent(slug) + "/reviews";
       cta.target = "_blank";
       cta.rel = "noopener noreferrer";
       header.appendChild(cta);
@@ -1910,10 +1942,13 @@ app.get("/widget.js", (req, res) => {
       if (data.reviews.length === 0) {
         container.appendChild(el("p", { fontSize: "13px", color: "#64748b", margin: "0" }, "Be the first to share a verified review."));
       } else {
-        var list = el("div", theme === "carousel"
+        var listStyle = activeTheme === "carousel"
           ? { display: "flex", gap: "12px", overflowX: "auto", paddingBottom: "8px" }
-          : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "12px" });
-        data.reviews.slice(0, 12).forEach(function (rev) { list.appendChild(buildCard(rev)); });
+          : activeTheme === "masonry"
+          ? { columnCount: window.innerWidth < 640 ? "1" : "2", columnGap: "12px" }
+          : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "12px" };
+        var list = el("div", listStyle);
+        data.reviews.slice(0, 12).forEach(function (rev) { list.appendChild(buildCard(rev, activeTheme)); });
         container.appendChild(list);
       }
 
@@ -1925,6 +1960,246 @@ app.get("/widget.js", (req, res) => {
 })();`;
 
   return res.status(200).send(widgetScript);
+});
+
+function escapeEmbedHtml(str: unknown): string {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Responsive Cross-Origin Iframe Reviews Embed (Grid, Carousel, Masonry, Badge)
+app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
+  res.removeHeader("X-Frame-Options");
+  res.setHeader("Content-Security-Policy", "frame-ancestors *");
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=180");
+
+  try {
+    const rawSlug = String(req.params.slug || "").trim().toLowerCase().replace(/^@/, "");
+    if (!rawSlug || rawSlug.length > 100 || !/^[a-z0-9_.-]+$/i.test(rawSlug)) {
+      return res.status(400).send("<!doctype html><html><body style='font-family:system-ui,sans-serif;padding:24px;color:#334155'>Invalid brand slug.</body></html>");
+    }
+
+    const { business: resolvedBiz } = await resolveBusinessOnServer(rawSlug);
+    const bizId: string | null = resolvedBiz?.id || null;
+    const bizData: any = resolvedBiz || null;
+
+    if (!bizId || !bizData || bizData.status === "deleted") {
+      return res.status(404).send("<!doctype html><html><body style='font-family:system-ui,sans-serif;padding:24px;color:#475569'>Reviews widget not found.</body></html>");
+    }
+
+    const queryLayout = String(req.query.layout || "").trim().toLowerCase();
+    const defaultLayout = String(bizData?.reviewSettings?.layout || "grid").toLowerCase();
+    const layout = ["grid", "carousel", "masonry", "badge"].includes(queryLayout)
+      ? queryLayout
+      : ["grid", "carousel", "masonry", "badge"].includes(defaultLayout)
+      ? defaultLayout
+      : "grid";
+
+    const themeParam = String(req.query.theme || "light").trim().toLowerCase();
+    const isDark = themeParam === "dark";
+    const parsedLimit = Number(req.query.limit);
+    const maxItems = Number.isFinite(parsedLimit)
+      ? Math.min(50, Math.max(1, Math.floor(parsedLimit)))
+      : 24;
+
+    let reviewDocs: any[] = [];
+    try {
+      const revSnap = await adminDb.collection("businesses").doc(bizId).collection("reviews").limit(100).get();
+      reviewDocs = revSnap.docs.map((d) => d.data());
+    } catch {
+      const revSnap = await getDocs(
+        query(collection(serverDb, "businesses", bizId, "reviews"), limit(100))
+      );
+      reviewDocs = revSnap.docs.map((d) => d.data());
+    }
+
+    const approved = reviewDocs
+      .filter((r: any) => r.status === "published" || r.isApproved === true)
+      .sort((a: any, b: any) => {
+        const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+        if (featDiff !== 0) return featDiff;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+
+    const totalCount = approved.length;
+    const avgRating =
+      totalCount > 0
+        ? (
+            approved.reduce((sum: number, r: any) => sum + Math.min(5, Math.max(1, Number(r.rating) || 5)), 0) /
+            totalCount
+          ).toFixed(1)
+        : "0.0";
+
+    const displayList = approved.slice(0, maxItems);
+    const safeBrandName = escapeEmbedHtml(String(bizData.name || rawSlug).slice(0, 80));
+    const canonicalSlug = String(bizData.slug || rawSlug);
+    const safeSlugAttr = escapeEmbedHtml(canonicalSlug);
+    const safeLogo =
+      typeof bizData.logo === "string" && /^https:\/\//i.test(bizData.logo.trim())
+        ? escapeEmbedHtml(bizData.logo.trim())
+        : "";
+    const safeGmbUrl =
+      typeof bizData.googleReviewUrl === "string" && /^https:\/\//i.test(bizData.googleReviewUrl.trim())
+        ? escapeEmbedHtml(bizData.googleReviewUrl.trim())
+        : "";
+
+    const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+    const host = String(req.headers["x-forwarded-host"] || req.get("host") || "pagebee.in").split(",")[0].trim();
+    const baseOrigin = `${proto}://${host}`;
+    const leaveReviewHref = escapeEmbedHtml(`${baseOrigin}/${encodeURIComponent(canonicalSlug)}/reviews`);
+
+    const cardsHtml = displayList
+      .map((r: any) => {
+        const rating = Math.min(5, Math.max(1, Number(r.rating) || 5));
+        const stars = "&#9733;".repeat(rating) + "&#9734;".repeat(5 - rating);
+        const name = escapeEmbedHtml(String(r.customerName || "Verified Customer").slice(0, 80));
+        const city = r.cityOrTag ? `<span class="meta">${escapeEmbedHtml(String(r.cityOrTag).slice(0, 60))}</span>` : "";
+        const comment = r.comment ? `<p class="comment">&ldquo;${escapeEmbedHtml(String(r.comment).slice(0, 600))}&rdquo;</p>` : "";
+        const replyHtml = r.reply
+          ? `<div class="reply"><strong>Reply from ${safeBrandName}:</strong> ${escapeEmbedHtml(String(r.reply).slice(0, 400))}</div>`
+          : "";
+        const mediaUrl =
+          typeof r.mediaUrl === "string" && /^https:\/\//i.test(r.mediaUrl.trim())
+            ? escapeEmbedHtml(r.mediaUrl.trim())
+            : "";
+        const mediaHtml =
+          r.mediaType === "audio" && mediaUrl
+            ? `<audio controls preload="metadata" src="${mediaUrl}" class="audio"></audio>`
+            : r.mediaType === "video" && mediaUrl
+            ? `<video controls playsinline preload="metadata" src="${mediaUrl}" class="video"></video>`
+            : "";
+        const featBadge = r.isFeatured ? `<span class="featured-pill">Featured</span>` : "";
+
+        return `<article class="card${r.isFeatured ? " featured" : ""}">
+          <div class="card-top">
+            <div class="author">
+              <div class="avatar">${name.slice(0, 1).toUpperCase()}</div>
+              <div>
+                <div class="name-row"><strong>${name}</strong>${featBadge}</div>
+                ${city}
+              </div>
+            </div>
+            <div class="stars" aria-label="${rating} out of 5 stars">${stars}</div>
+          </div>
+          ${mediaHtml}
+          ${comment}
+          ${replyHtml}
+        </article>`;
+      })
+      .join("");
+
+    const bgColor = isDark ? "#0F172A" : "#F8FAFC";
+    const cardBg = isDark ? "#1E293B" : "#FFFFFF";
+    const textColor = isDark ? "#F8FAFC" : "#0F172A";
+    const mutedColor = isDark ? "#94A3B8" : "#475569";
+    const borderColor = isDark ? "rgba(255,255,255,0.12)" : "#E2E8F0";
+
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${safeBrandName} — Verified Reviews</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: ${bgColor}; color: ${textColor}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { padding: 16px; max-width: 1120px; margin: 0 auto; }
+  .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: ${cardBg}; border: 1px solid ${borderColor}; border-radius: 16px; margin-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; border: 1px solid ${borderColor}; }
+  .brand-title { font-size: 15px; font-weight: 800; line-height: 1.2; }
+  .brand-sub { font-size: 12px; color: ${mutedColor}; margin-top: 2px; }
+  .star-pill { color: #F59E0B; font-weight: 800; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: none; background: #14532D; color: #FFFFFF; }
+  .btn-secondary { background: ${isDark ? "rgba(255,255,255,0.08)" : "#F1F5F9"}; color: ${textColor}; border: 1px solid ${borderColor}; }
+  .layout-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .layout-carousel { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
+  .layout-carousel .card { min-width: 270px; max-width: 300px; flex: 0 0 auto; scroll-snap-align: start; }
+  .layout-masonry { column-count: 1; column-gap: 12px; }
+  @media (min-width: 640px) { .layout-masonry { column-count: 2; } }
+  @media (min-width: 960px) { .layout-masonry { column-count: 3; } }
+  .layout-masonry .card { display: inline-flex; width: 100%; break-inside: avoid; margin-bottom: 12px; }
+  .layout-badge-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-radius: 14px; background: #14532D; color: #FFFFFF; font-size: 13px; font-weight: 800; margin-bottom: 12px; }
+  .card { background: ${cardBg}; border: 1px solid ${borderColor}; border-radius: 16px; padding: 15px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
+  .card.featured { border-color: #16A34A; }
+  .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .author { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .avatar { width: 32px; height: 32px; border-radius: 999px; background: ${isDark ? "rgba(16,185,129,0.18)" : "#ECFDF5"}; color: ${isDark ? "#6EE7B7" : "#14532D"}; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+  .featured-pill { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #DCFCE7; color: #14532D; }
+  .meta { display: block; font-size: 11px; color: ${mutedColor}; }
+  .stars { color: #F59E0B; font-size: 13px; letter-spacing: 1px; flex-shrink: 0; }
+  .comment { margin: 0; font-size: 13px; line-height: 1.55; color: ${isDark ? "#E2E8F0" : "#334155"}; }
+  .audio { width: 100%; height: 36px; }
+  .video { width: 100%; max-height: 200px; border-radius: 10px; background: #000000; }
+  .reply { padding: 8px 10px; border-left: 2px solid #14532D; background: ${isDark ? "rgba(255,255,255,0.05)" : "#F6FAF7"}; border-radius: 0 8px 8px 0; font-size: 11px; line-height: 1.45; color: ${mutedColor}; }
+  .empty { padding: 28px 16px; text-align: center; background: ${cardBg}; border: 1px dashed ${borderColor}; border-radius: 16px; font-size: 13px; color: ${mutedColor}; }
+  .powered { margin-top: 12px; text-align: center; font-size: 11px; color: ${mutedColor}; }
+  .powered a { color: #14532D; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div class="wrap" id="pagebee-embed-root">
+    <div class="header">
+      <div class="brand">
+        ${safeLogo ? `<img src="${safeLogo}" alt="${safeBrandName}" />` : ""}
+        <div>
+          <div class="brand-title">${safeBrandName} &bull; Verified Reviews</div>
+          <div class="brand-sub"><span class="star-pill">&#9733; ${avgRating}</span> from ${totalCount} published review${totalCount === 1 ? "" : "s"}</div>
+        </div>
+      </div>
+      <div class="actions">
+        ${safeGmbUrl ? `<a class="btn btn-secondary" href="${safeGmbUrl}" target="_blank" rel="noopener noreferrer">Google Reviews &#8599;</a>` : ""}
+        <a class="btn" href="${leaveReviewHref}" target="_blank" rel="noopener noreferrer">Leave a Review</a>
+      </div>
+    </div>
+    ${layout === "badge" ? `<div class="layout-badge-banner"><span>&#9733; ${avgRating} Verified Customer Trust Score</span><span>${totalCount} Reviews</span></div>` : ""}
+    ${
+      displayList.length === 0
+        ? `<div class="empty">No published reviews yet. Be the first to review ${safeBrandName}!</div>`
+        : `<div class="${
+            layout === "carousel"
+              ? "layout-carousel"
+              : layout === "masonry"
+              ? "layout-masonry"
+              : "layout-grid"
+          }">${cardsHtml}</div>`
+    }
+    <div class="powered">Verified Reviews powered by <a href="https://pagebee.in" target="_blank" rel="noopener noreferrer">PageBee.in</a></div>
+  </div>
+  <script>
+    (function () {
+      var slug = ${JSON.stringify(canonicalSlug)};
+      function postHeight() {
+        try {
+          var root = document.getElementById("pagebee-embed-root");
+          var h = Math.max(document.documentElement.scrollHeight || 0, root ? root.offsetHeight + 16 : 260);
+          window.parent.postMessage({ type: "pagebee-embed-resize", slug: slug, height: h }, "*");
+        } catch (e) {}
+      }
+      window.addEventListener("load", postHeight);
+      document.addEventListener("DOMContentLoaded", postHeight);
+      if (typeof ResizeObserver !== "undefined") {
+        var ro = new ResizeObserver(postHeight);
+        ro.observe(document.body);
+      }
+      setTimeout(postHeight, 250);
+    })();
+  </script>
+</body>
+</html>`;
+
+    return res.status(200).send(html);
+  } catch (err) {
+    console.error("[Embed Reviews HTML] Error:", err);
+    return res.status(500).send("<!doctype html><html><body style='font-family:system-ui,sans-serif;padding:24px;color:#475569'>Unable to load reviews widget.</body></html>");
+  }
 });
 
 // 2. Free Digital Download Route (Canonical Entitlement Verification)
@@ -6478,66 +6753,119 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
     }
 
     let slug = "";
+    let moduleKey = "";
     let isSubdomainRoute = false;
     const reservedSubdomains = new Set(["www", "app", "admin", "api", "mail", "cdn", "staging", "dev", "static", "assets"]);
+    const queryStr = reqPath.includes("?") ? reqPath.slice(reqPath.indexOf("?") + 1) : "";
+    const queryParams = new URLSearchParams(queryStr);
+    const queryView = (queryParams.get("view") || queryParams.get("tab") || "").toLowerCase().trim();
+
     if (cleanHost.endsWith(".pagebee.in")) {
       const subPrefix = cleanHost.slice(0, -".pagebee.in".length);
       if (subPrefix && !subPrefix.includes(".") && !reservedSubdomains.has(subPrefix)) {
         slug = subPrefix;
         isSubdomainRoute = true;
+        if (cleanPath) {
+          moduleKey = cleanPath.split("/")[0].toLowerCase().trim();
+        }
       }
     }
 
+    const prefixModuleSet = new Set([
+      "store",
+      "digital",
+      "p",
+      "portfolio",
+      "creator",
+      "card",
+      "quote",
+      "quotes",
+      "reviews",
+      "review",
+      "testimonials",
+      "events",
+      "event",
+      "consult",
+      "consultations",
+      "book",
+      "recommendations",
+      "affiliate",
+      "picks",
+      "offers",
+      "reels",
+      "vip",
+      "stamp",
+      "hub",
+      "menu",
+      "rate-card",
+      "rates",
+      "passes",
+      "pass",
+      "form",
+      "forms",
+    ]);
+
+    const subRouteAllowlist = new Set([
+      "offers",
+      "reels",
+      "vip",
+      "stamp",
+      "hub",
+      "reviews",
+      "review",
+      "testimonials",
+      "store",
+      "portfolio",
+      "p",
+      "bio",
+      "card",
+      "consult",
+      "consultations",
+      "book",
+      "events",
+      "event",
+      "quote",
+      "quotes",
+      "recommendations",
+      "affiliate",
+      "picks",
+      "menu",
+      "rate-card",
+      "rates",
+      "passes",
+      "pass",
+      "form",
+      "forms",
+    ]);
+
     if (!slug && cleanPath) {
       if (cleanPath.startsWith("@")) {
-        slug = decodeURIComponent(cleanPath.slice(1).split("/")[0]);
+        const atParts = cleanPath.slice(1).split("/");
+        slug = decodeURIComponent(atParts[0]);
+        if (atParts[1]) moduleKey = atParts[1].toLowerCase().trim();
       } else {
         const parts = cleanPath.split("/");
         const prefix = parts[0].toLowerCase();
-        if (
-          [
-            "store",
-            "digital",
-            "p",
-            "portfolio",
-            "creator",
-            "card",
-            "quote",
-            "quotes",
-            "reviews",
-            "testimonials",
-            "events",
-            "event",
-            "consult",
-            "consultations",
-            "book",
-            "recommendations",
-            "affiliate",
-            "offers",
-            "reels",
-            "vip",
-            "stamp",
-            "hub",
-          ].includes(prefix) &&
-          parts[1]
-        ) {
+        if (prefixModuleSet.has(prefix) && parts[1]) {
           slug = decodeURIComponent(parts[1]).replace(/^@/, "");
+          moduleKey = prefix;
         } else if (parts.length === 3 && parts[1].toLowerCase() === "collection" && parts[2]) {
           slug = decodeURIComponent(parts[0]).replace(/^@/, "");
-        } else if (
-          parts.length === 2 &&
-          ["offers", "reels", "vip", "stamp", "hub", "reviews", "review", "store", "portfolio", "bio", "card", "consult", "events", "quote", "recommendations"].includes(
-            parts[1].toLowerCase()
-          )
-        ) {
+          moduleKey = "store";
+        } else if (parts.length >= 2 && subRouteAllowlist.has(parts[1].toLowerCase())) {
           slug = decodeURIComponent(parts[0]).replace(/^@/, "");
+          moduleKey = parts[1].toLowerCase();
         } else if (
           parts.length === 1 &&
-          !["login", "signup", "register", "admin", "master-admin", "dashboard", "settings", "onboarding", "privacy", "terms", "refund-policy", "contact", "tools", "collection", "collections"].includes(prefix)
+          !["login", "signup", "register", "admin", "master-admin", "dashboard", "settings", "onboarding", "privacy", "terms", "refund-policy", "contact", "tools", "collection", "collections", "embed"].includes(prefix)
         ) {
           slug = decodeURIComponent(parts[0]).replace(/^@/, "");
         }
       }
+    }
+
+    if (!moduleKey && queryView) {
+      moduleKey = queryView;
     }
 
     if (!slug) {
@@ -6561,13 +6889,110 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
 
     const name = bizData.name || "Store";
     const isCreator = bizData.profileType === "creator" || bizData.storeType === "creator";
-    const subtitle = bizData.tagline || bizData.category || (isCreator ? "Creator Hub" : "Official Storefront");
+
+    const getModuleMetaSuffix = (key: string): { titleSuffix: string; descFallback: string; subpath: string } | null => {
+      switch (key) {
+        case "affiliate":
+        case "recommendations":
+        case "picks":
+          return {
+            titleSuffix: "Recommended Gear & Affiliate Picks",
+            descFallback: `Browse curated tools, gear, and exclusive deals recommended by ${name}.`,
+            subpath: "/affiliate",
+          };
+        case "reviews":
+        case "review":
+        case "testimonials":
+          return {
+            titleSuffix: "Verified Customer Reviews",
+            descFallback: `Read verified text, voice, and video reviews for ${name} — or share your experience.`,
+            subpath: "/reviews",
+          };
+        case "menu":
+        case "rate-card":
+        case "rates":
+          return {
+            titleSuffix: "Rate Card & Menu",
+            descFallback: `View services, pricing, and book directly on WhatsApp with ${name}.`,
+            subpath: "/menu",
+          };
+        case "offers":
+          return {
+            titleSuffix: "Exclusive Offers & Deals",
+            descFallback: `Claim active offers and discount passes from ${name}.`,
+            subpath: "/offers",
+          };
+        case "passes":
+        case "pass":
+          return {
+            titleSuffix: "Membership Passes",
+            descFallback: `Explore prepaid passes and loyalty packages from ${name}.`,
+            subpath: "/passes",
+          };
+        case "stamp":
+          return {
+            titleSuffix: "Loyalty Stamp Card",
+            descFallback: `Collect digital stamps and unlock rewards at ${name}.`,
+            subpath: "/stamp",
+          };
+        case "form":
+        case "forms":
+          return {
+            titleSuffix: "Enquiry & Booking Form",
+            descFallback: `Send an enquiry or booking request directly to ${name}.`,
+            subpath: "/form",
+          };
+        case "portfolio":
+        case "p":
+          return {
+            titleSuffix: bizData.portfolioSettings?.headline || "Work Portfolio",
+            descFallback: bizData.portfolioSettings?.subheadline || `Explore projects and case studies by ${name}.`,
+            subpath: "/portfolio",
+          };
+        case "consult":
+        case "consultations":
+        case "book":
+          return {
+            titleSuffix: "Book 1:1 Consultation",
+            descFallback: `Pick a slot and book a session directly with ${name}.`,
+            subpath: "/consult",
+          };
+        case "events":
+        case "event":
+          return {
+            titleSuffix: "Events & Tickets",
+            descFallback: `Reserve tickets and passes for upcoming events by ${name}.`,
+            subpath: "/events",
+          };
+        case "quote":
+        case "quotes":
+          return {
+            titleSuffix: "Request a Custom Quote",
+            descFallback: `Share your requirements and get a personalized quote from ${name}.`,
+            subpath: "/quote",
+          };
+        case "store":
+        case "digital":
+          return {
+            titleSuffix: "Official Storefront",
+            descFallback: `Browse products, catalog, and order directly on WhatsApp from ${name}.`,
+            subpath: "/store",
+          };
+        default:
+          return null;
+      }
+    };
+
+    const moduleMeta = getModuleMetaSuffix(moduleKey);
+    const subtitle = moduleMeta?.titleSuffix || bizData.tagline || bizData.category || (isCreator ? "Creator Hub" : "Official Storefront");
     const title = `${name} — ${subtitle} | PageBee.in`;
 
     const rawBio =
+      bizData.seoMetaDescription ||
       bizData.bio ||
       bizData.description ||
       bizData.tagline ||
+      moduleMeta?.descFallback ||
       (isCreator
         ? `${name} — Explore bio links, digital products, and bookings on PageBee.in.`
         : `${name} — Browse catalog, offers, and order directly on WhatsApp.`);
@@ -6575,6 +7000,7 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
 
     const fallbackOg = resolveAbsoluteHttpsUrl(seo.defaultOgImage, baseUrl, `${baseUrl}/og-banner.png`);
     const rawImage =
+      bizData.seoMetaImage ||
       bizData.coverImage ||
       bizData.banner ||
       bizData.logoUrl ||
@@ -6585,7 +7011,10 @@ async function getStoreMetaForPath(reqPath: string, host: string, protocol: stri
     const fullImage = resolveAbsoluteHttpsUrl(rawImage, baseUrl, fallbackOg);
 
     const cleanSlug = encodeURIComponent(String(bizData.slug || slug).replace(/^@/, "").trim());
-    const canonicalUrl = isSubdomainRoute ? `https://${cleanHost}` : `${baseUrl}/${cleanSlug}`;
+    const subSuffix = moduleMeta?.subpath || "";
+    const canonicalUrl = isSubdomainRoute
+      ? `https://${cleanHost}${subSuffix}`
+      : `${baseUrl}/${cleanSlug}${subSuffix}`;
 
     const extras = bizData.id
       ? await withMetaTimeout(fetchStoreExtrasForSchema(bizData.id), { ratingValue: 0, reviewCount: 0, offers: [] }, 1200)
@@ -7017,7 +7446,7 @@ const startServer = async () => {
             try {
               const host = req.get("host") || "localhost:3000";
               const protocol = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]) : req.protocol;
-              const meta = await getStoreMetaForPath(req.path, host, protocol);
+              const meta = await getStoreMetaForPath(req.originalUrl || req.path, host, protocol);
               if (meta) {
                 template = injectOpenGraphMeta(template, meta);
               }

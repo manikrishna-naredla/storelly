@@ -263,6 +263,12 @@ export interface BusinessProfile {
   moduleStates?: Record<string, CreatorModuleState>;
   trustCardSettings?: StoreTrustCardSettings;
   autoApproveReviews?: boolean;
+  googleReviewUrl?: string;
+  reviewSettings?: {
+    layout?: 'grid' | 'carousel' | 'masonry' | 'badge';
+    updatedAt?: number;
+  };
+  moduleThemeId?: string;
   isPublished?: boolean;
   storefrontActive?: boolean;
   specializedTemplate?: import('./specializedTemplates').SpecializedTemplateId;

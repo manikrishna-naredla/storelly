@@ -19,6 +19,8 @@ import {
 import { isCreatorProfile } from '../../utils/profileHelper';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
 import { CurrencySwitcherPill } from '../common/CurrencySwitcherPill';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
 import { formatPrice, usePreferredCurrency } from '../../utils/currencyHelper';
 import { sortBioLinks } from '../../utils/bioLinkOrder';
 import {
@@ -150,7 +152,13 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     const storeTitle = business.seoMetaTitle || `${business.name} - Official Digital Store`;
     const storeDesc = business.seoMetaDescription || business.tagline || business.description || 'Explore catalog, instant WhatsApp checkout & direct bookings.';
     const currentUrl = window.location.href;
-    const ogImage = business.seoMetaImage || business.coverImage || business.logo || `${window.location.origin}/og-banner.png`;
+    const ogImage =
+      business.seoMetaImage ||
+      business.coverImage ||
+      business.banner ||
+      business.logo ||
+      business.profileImage ||
+      `${window.location.origin}/og-banner.png`;
 
     document.title = storeTitle;
 
@@ -303,7 +311,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   
 
   const bizMeta = BUSINESS_TYPES[business.type] || BUSINESS_TYPES.retail;
-  const primaryThemeColor = resolveThemePrimaryColor(business);
+  const moduleTheme = resolveModuleThemeTokens(business);
+  const primaryThemeColor = business.moduleThemeId ? moduleTheme.primaryColor : resolveThemePrimaryColor(business);
   const designStudio = business.designStudio;
   const effectiveBg = resolveEffectiveBackgroundState(designStudio);
   const hasCustomBgImage = effectiveBg.hasImage && Boolean(designStudio?.backgroundImage);
@@ -313,6 +322,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         fontFamily: getDesignFontCss(designStudio.fontFamily),
         backgroundColor: effectiveBg.hasImage ? '#0F172A' : designStudio.backgroundColor || undefined,
         backgroundImage: effectiveBg.hasGradient ? designStudio.backgroundGradient : undefined,
+        color: designStudio.textColor || undefined,
+      }
+    : moduleTheme.presetId
+    ? {
+        fontFamily: moduleTheme.fontCss,
+        backgroundColor: moduleTheme.backgroundColor,
+        backgroundImage: moduleTheme.backgroundGradient,
+        color: moduleTheme.textColor,
       }
     : {};
   const catalogLayoutClass = designStudio?.layoutStyle
@@ -465,13 +482,22 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         meta.setAttribute('content', content);
       };
 
-      const storeDesc = business.tagline || business.description || `Explore catalog, special offers, and order instantly from ${business.name}.`;
-      const storeImage = business.logo || business.banner || '';
+      const storeDesc = business.seoMetaDescription || business.tagline || business.description || `Explore catalog, special offers, and order instantly from ${business.name}.`;
+      const storeImage =
+        business.seoMetaImage ||
+        business.coverImage ||
+        business.banner ||
+        business.logo ||
+        business.profileImage ||
+        `${window.location.origin}/og-banner.png`;
       const storeUrl = window.location.href;
 
-      updateMetaTag('og:title', business.name);
+      updateMetaTag('og:title', `${business.name} — ${business.tagline || business.category || 'Official Storefront'} | PageBee.in`);
       updateMetaTag('og:description', storeDesc);
       updateMetaTag('og:image', storeImage);
+      if (storeImage.startsWith('https://')) {
+        updateMetaTag('og:image:secure_url', storeImage);
+      }
       updateMetaTag('og:url', storeUrl);
       updateMetaTag('og:type', 'website');
       
@@ -957,6 +983,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         {displayTagline}
                       </p>
                     )}
+
+                    {/* Row D: Social Media & Direct Contact Bar */}
+                    <PublicSocialContactBar
+                      business={business}
+                      isDark={false}
+                      primaryColor={primaryThemeColor}
+                      align="start"
+                      compact
+                      className="mt-2 justify-center sm:justify-start"
+                    />
                   </div>
                 );
               })()}

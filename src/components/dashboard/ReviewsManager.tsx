@@ -21,8 +21,10 @@ import {
   Sparkles,
   LayoutGrid,
   GalleryHorizontalEnd,
+  Columns3,
   BadgeCheck,
   ExternalLink,
+  MapPin,
 } from 'lucide-react';
 import { BusinessProfile, Review } from '../../types';
 import {
@@ -59,9 +61,13 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
   const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
   const [isDeletingReview, setIsDeletingReview] = useState(false);
 
-  // Embed Widget Config
-  const [embedStyle, setEmbedStyle] = useState<'grid' | 'carousel' | 'badge'>('grid');
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
+  // Google My Business Booster & Embed Widget Config
+  const [googleReviewUrl, setGoogleReviewUrl] = useState<string>(business.googleReviewUrl || '');
+  const [isSavingGmb, setIsSavingGmb] = useState(false);
+  const [embedStyle, setEmbedStyle] = useState<'grid' | 'carousel' | 'masonry' | 'badge'>(
+    business.reviewSettings?.layout || 'grid'
+  );
+  const [copiedEmbed, setCopiedEmbed] = useState<'iframe' | 'script' | null>(null);
 
   // Manual Review Form
   const [manualName, setManualName] = useState('');
@@ -92,7 +98,9 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
   useEffect(() => {
     loadData();
     setAutoApprove(business.autoApproveReviews === true);
-  }, [business.id, business.autoApproveReviews]);
+    setGoogleReviewUrl(business.googleReviewUrl || '');
+    setEmbedStyle(business.reviewSettings?.layout || 'grid');
+  }, [business.id, business.autoApproveReviews, business.googleReviewUrl, business.reviewSettings?.layout]);
 
   const handleToggleAutoApprove = async () => {
     const next = !autoApprove;
@@ -103,6 +111,53 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
     } catch (err: any) {
       setAutoApprove(!next);
       showToast(err?.message || 'Could not update review setting.');
+    }
+  };
+
+  const handleSaveGmbUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = googleReviewUrl.trim();
+    if (cleaned && !/^https:\/\//i.test(cleaned)) {
+      showToast('Please enter a valid https:// Google Maps / Google Review link.');
+      return;
+    }
+    try {
+      setIsSavingGmb(true);
+      await updateBusinessProfile(
+        business.id,
+        { googleReviewUrl: cleaned || '' },
+        business
+      );
+      showToast(
+        cleaned
+          ? 'Google Review Booster saved! 4★ & 5★ reviewers will be invited to Google Maps.'
+          : 'Google Review Booster link cleared.'
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save Google Review URL.');
+    } finally {
+      setIsSavingGmb(false);
+    }
+  };
+
+  const handleSelectEmbedLayout = async (
+    nextLayout: 'grid' | 'carousel' | 'masonry' | 'badge'
+  ) => {
+    setEmbedStyle(nextLayout);
+    try {
+      await updateBusinessProfile(
+        business.id,
+        {
+          reviewSettings: {
+            ...(business.reviewSettings || {}),
+            layout: nextLayout,
+          },
+        },
+        business
+      );
+      showToast(`Default review layout updated to ${nextLayout.toUpperCase()}.`);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not save layout preference.');
     }
   };
 
@@ -250,14 +305,16 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pagebee.in';
   const embedBrandSlug = business.slug || business.id;
+  const safeBrandLabel = String(business.name || 'Customer').replace(/["<>]/g, '').trim();
   const standaloneReviewsUrl = getModuleDeepUrl(business, 'reviews');
-  const embedSnippet = `<script src="${origin}/widget.js" data-brand="${embedBrandSlug}" data-theme="${embedStyle}" async></script>`;
+  const iframeEmbedSnippet = `<iframe src="${origin}/embed/reviews/${embedBrandSlug}?layout=${embedStyle}" style="width:100%;min-height:360px;border:0;border-radius:16px;overflow:hidden;" loading="lazy" title="${safeBrandLabel} Reviews"></iframe>\n<script>(function(){window.addEventListener("message",function(e){if(e.data&&e.data.type==="pagebee-embed-resize"&&e.data.slug==="${embedBrandSlug}"){var f=document.querySelector('iframe[src*="/embed/reviews/${embedBrandSlug}"]');if(f)f.style.height=Math.max(240,Number(e.data.height)||360)+"px";}});})();</script>`;
+  const scriptEmbedSnippet = `<script src="${origin}/widget.js" data-brand="${embedBrandSlug}" data-theme="${embedStyle}" async></script>`;
 
-  const handleCopyEmbed = () => {
-    navigator.clipboard.writeText(embedSnippet);
-    setCopiedEmbed(true);
-    showToast('Embed script copied to clipboard!');
-    setTimeout(() => setCopiedEmbed(false), 2500);
+  const handleCopySnippet = (type: 'iframe' | 'script', text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedEmbed(type);
+    showToast(type === 'iframe' ? 'Responsive iframe embed copied!' : 'Widget script copied!');
+    setTimeout(() => setCopiedEmbed(null), 2500);
   };
 
   return (
@@ -371,6 +428,49 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
           </button>
         </div>
       </div>
+
+      {/* Google My Business (GMB) 4★/5★ Review Booster */}
+      <form
+        onSubmit={handleSaveGmbUrl}
+        className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
+        <div className="flex items-start gap-3 max-w-xl">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+            <MapPin className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-xs sm:text-sm font-black text-[var(--t1)]">
+                Google My Business (GMB) Review Booster
+              </h3>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                4★–5★ Auto-Prompt
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--t2)] mt-0.5 leading-relaxed">
+              Customers who leave a 4★ or 5★ rating are invited to also post their review directly on your Google Maps listing.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 lg:max-w-md">
+          <input
+            type="url"
+            value={googleReviewUrl}
+            onChange={(e) => setGoogleReviewUrl(e.target.value)}
+            placeholder="https://g.page/r/your-business/review"
+            className="flex-1 px-3 py-2 text-xs bg-[var(--bg)] border border-[var(--border)] rounded-xl text-[var(--t1)] focus:outline-none focus:ring-2 focus:ring-[var(--g500)]"
+          />
+          <button
+            type="submit"
+            disabled={isSavingGmb}
+            className="px-4 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+          >
+            {isSavingGmb && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>Save GMB Link</span>
+          </button>
+        </div>
+      </form>
 
       {/* MODERATION VIEW */}
       {mainTab === 'moderation' && (
@@ -666,8 +766,8 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
               </p>
             </div>
 
-            {/* 3 Style Selector */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* 4 Style Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {(
                 [
                   {
@@ -683,9 +783,15 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                     icon: GalleryHorizontalEnd,
                   },
                   {
+                    id: 'masonry',
+                    title: 'Wall-of-Love Masonry',
+                    desc: 'Editorial staggered multi-height cards',
+                    icon: Columns3,
+                  },
+                  {
                     id: 'badge',
                     title: 'Floating Trust Badge',
-                    desc: 'Bottom-right verified rating pill + drawer',
+                    desc: 'Verified rating pill & compact drawer',
                     icon: BadgeCheck,
                   },
                 ] as const
@@ -696,7 +802,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                   <button
                     key={styleOpt.id}
                     type="button"
-                    onClick={() => setEmbedStyle(styleOpt.id)}
+                    onClick={() => handleSelectEmbedLayout(styleOpt.id)}
                     className={`p-4 rounded-[var(--r12)] border text-left transition cursor-pointer space-y-1.5 ${
                       active
                         ? 'bg-[var(--g50)] border-[var(--g600)] ring-2 ring-[var(--g200)]'
@@ -713,32 +819,64 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
               })}
             </div>
 
-            {/* Copyable Snippet */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--t2)]">
-                  Copy &amp; Paste Embed Script
-                </label>
-                <button
-                  type="button"
-                  onClick={handleCopyEmbed}
-                  className="px-3.5 py-1.5 rounded-lg bg-[var(--g600)] hover:bg-[var(--g700)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copiedEmbed ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedEmbed ? 'Copied!' : 'Copy Code'}</span>
-                </button>
+            {/* Copyable Snippets: Responsive Iframe (Recommended) + Native Script */}
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--t2)]">
+                      1. Responsive Auto-Resize Iframe Embed (WordPress, Shopify, Wix, HTML)
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopySnippet('iframe', iframeEmbedSnippet)}
+                    className="px-3.5 py-1.5 rounded-lg bg-[var(--g600)] hover:bg-[var(--g700)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedEmbed === 'iframe' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedEmbed === 'iframe' ? 'Copied!' : 'Copy Iframe'}</span>
+                  </button>
+                </div>
+                <pre className="p-4 rounded-xl bg-slate-950 text-emerald-300 text-xs font-mono overflow-x-auto border border-slate-800 whitespace-pre-wrap break-all">
+                  <code>{iframeEmbedSnippet}</code>
+                </pre>
               </div>
-              <pre className="p-4 rounded-xl bg-slate-950 text-emerald-300 text-xs font-mono overflow-x-auto border border-slate-800">
-                <code>{embedSnippet}</code>
-              </pre>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--t2)]">
+                    2. Native Script Widget (Ideal for Floating Badge &amp; Inline Injection)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleCopySnippet('script', scriptEmbedSnippet)}
+                    className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedEmbed === 'script' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedEmbed === 'script' ? 'Copied!' : 'Copy Script'}</span>
+                  </button>
+                </div>
+                <pre className="p-4 rounded-xl bg-slate-950 text-sky-300 text-xs font-mono overflow-x-auto border border-slate-800">
+                  <code>{scriptEmbedSnippet}</code>
+                </pre>
+              </div>
             </div>
 
             {/* Live Widget Preview */}
             <div className="space-y-2.5 pt-2 border-t border-[var(--border)]">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--t2)]">
                   Live Preview ({embedStyle.toUpperCase()} • {publishedReviews.length} approved reviews)
                 </span>
+                <a
+                  href={`${origin}/embed/reviews/${embedBrandSlug}?layout=${embedStyle}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-bold text-[#14532D] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Preview Raw Embed</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
               </div>
 
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 relative min-h-[180px]">
@@ -769,6 +907,8 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                     className={
                       embedStyle === 'carousel'
                         ? 'flex gap-3 overflow-x-auto pb-2'
+                        : embedStyle === 'masonry'
+                        ? 'columns-1 sm:columns-2 lg:columns-3 gap-3 space-y-3'
                         : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
                     }
                   >
@@ -782,7 +922,9 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                           key={rev.id}
                           className={`p-4 rounded-2xl bg-white border shadow-2xs space-y-2 ${
                             rev.isFeatured ? 'border-emerald-500' : 'border-slate-200'
-                          } ${embedStyle === 'carousel' ? 'min-w-[240px] max-w-[260px] shrink-0' : ''}`}
+                          } ${embedStyle === 'carousel' ? 'min-w-[240px] max-w-[260px] shrink-0' : ''} ${
+                            embedStyle === 'masonry' ? 'break-inside-avoid' : ''
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div>
@@ -801,7 +943,7 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
                           {rev.mediaType === 'video' && rev.mediaUrl && (
                             <video controls playsInline src={rev.mediaUrl} className="w-full max-h-32 rounded-lg bg-slate-900" />
                           )}
-                          <p className="text-xs text-slate-600 line-clamp-3">{rev.comment}</p>
+                          <p className={`text-xs text-slate-600 ${embedStyle === 'masonry' ? '' : 'line-clamp-3'}`}>{rev.comment}</p>
                         </div>
                       ))
                     )}

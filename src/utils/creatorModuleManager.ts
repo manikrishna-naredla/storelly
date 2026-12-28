@@ -169,7 +169,7 @@ export const CREATOR_MODULES_REGISTRY: CreatorModuleRegistryEntry[] = [
     badgeColor: 'bg-teal-50 text-teal-700 border-teal-200',
     activeBg: 'bg-teal-100 text-teal-700',
     accentColor: 'teal',
-    publicPathPrefix: '/recommendations',
+    publicPathPrefix: '/affiliate',
   },
 ];
 
@@ -408,7 +408,7 @@ export function getCreatorModuleDisplayPath(
     case 'recommendations':
     case 'affiliate':
     case 'recs':
-      return `/recommendations/${encodeURIComponent(handle)}`;
+      return `/${encodeURIComponent(handle)}/affiliate`;
 
     case 'digital_products':
     case 'digitalproducts':
@@ -464,10 +464,10 @@ export function getCreatorModulePublicUrl(
     quote: '/quote',
     reviews: '/reviews',
     testimonials: '/reviews',
-    affiliate_products: '/recommendations',
-    recommendations: '/recommendations',
-    affiliate: '/recommendations',
-    recs: '/recommendations',
+    affiliate_products: '/affiliate',
+    recommendations: '/affiliate',
+    affiliate: '/affiliate',
+    recs: '/affiliate',
   };
   return getCanonicalPageBeeUrl(businessOrSlug, subpathMap[normalizedKey] || '');
 }

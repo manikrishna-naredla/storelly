@@ -58,6 +58,12 @@ import {
   resolveSpecializedData,
 } from '../../utils/specializedTemplateDefaults';
 import {
+  MODULE_THEME_CATEGORY_LABELS,
+  MODULE_THEME_PRESETS,
+  type ModuleThemeCategory,
+  type ModuleThemePreset,
+} from '../../utils/moduleThemes';
+import {
   UNIFIED_SECTION_DEFINITIONS,
   resolveEnabledSections,
   resolveSectionOrder,
@@ -115,6 +121,8 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
   const [categoryKey, setCategoryKey] = useState<DesignCategoryKey>(() =>
     detectDesignCategory(business)
   );
+  const [presetCategoryFilter, setPresetCategoryFilter] = useState<ModuleThemeCategory>('creator_affiliate');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(business.moduleThemeId || '');
   const [stylePrompt, setStylePrompt] = useState<string>('');
   const [aiThemes, setAiThemes] = useState<AiThemeSuggestion[]>([]);
   const [isGeneratingThemes, setIsGeneratingThemes] = useState(false);
@@ -249,6 +257,7 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
   };
 
   const applyThemeSuggestion = (theme: AiThemeSuggestion) => {
+    setSelectedPresetId('');
     setConfig((prev) => ({
       ...prev,
       themeName: theme.name,
@@ -381,8 +390,19 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
 
       const updates: Partial<BusinessProfile> = {
         designStudio: nextConfig,
+        moduleThemeId: selectedPresetId || undefined,
         themeColor: nextConfig.primaryColor,
         accentColor: nextConfig.primaryColor,
+        bioTheme: {
+          ...(business.bioTheme || {}),
+          backgroundColor: nextConfig.backgroundColor,
+          backgroundGradient: nextConfig.backgroundGradient || '',
+          textColor: nextConfig.textColor,
+          subtitleColor: nextConfig.mutedTextColor,
+          buttonColor: nextConfig.primaryColor,
+          buttonTextColor: '#FFFFFF',
+          fontFamily: nextConfig.fontFamily,
+        },
         enabledSections,
         sectionOrder,
         updatedAt: now,
@@ -596,9 +616,94 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
           </div>
 
           <div className="p-4 sm:p-5 space-y-5">
-            {/* TAB 1: AI THEME GENERATOR */}
+            {/* TAB 1: DESIGNER PRESETS & AI THEME GENERATOR */}
             {activePanel === 'ai_themes' && (
               <div className="space-y-4">
+                {/* 1-Click Curated Module Designer Themes */}
+                <div className="space-y-2.5 pb-4 border-b border-slate-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#14532D]">
+                      1-Click Designer Themes
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      Applies across Bio, Store &amp; Sub-pages
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(Object.keys(MODULE_THEME_CATEGORY_LABELS) as ModuleThemeCategory[]).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setPresetCategoryFilter(cat)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          presetCategoryFilter === cat
+                            ? 'bg-[#14532D] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {cat === 'creator_affiliate'
+                          ? 'Creator & Affiliate'
+                          : cat === 'store_bakery'
+                          ? 'Store & Bakery'
+                          : 'Local Pros & Services'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {MODULE_THEME_PRESETS.filter((p) => p.category === presetCategoryFilter).map(
+                      (preset: ModuleThemePreset) => {
+                        const isSelected =
+                          selectedPresetId === preset.id || config.themeName === preset.name;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedPresetId(preset.id);
+                              setConfig((prev) => ({
+                                ...prev,
+                                ...preset.config,
+                                heroBannerImage: prev.heroBannerImage,
+                                heroBannerComposition: prev.heroBannerComposition,
+                              }));
+                              setSaveNotice(`Previewing "${preset.name}". Click Save to publish.`);
+                            }}
+                            className={`p-3 rounded-xl border-2 text-left transition cursor-pointer space-y-1.5 ${
+                              isSelected
+                                ? 'border-[#14532D] bg-[#F6FAF7]'
+                                : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-black text-slate-900 truncate">
+                                {preset.name}
+                              </span>
+                              <div className="flex items-center -space-x-1 shrink-0">
+                                {[
+                                  preset.config.primaryColor,
+                                  preset.config.secondaryColor,
+                                  preset.config.backgroundColor,
+                                ].map((hex, i) => (
+                                  <span
+                                    key={i}
+                                    className="w-4 h-4 rounded-full border border-white shadow-2xs"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                            <p className="text-[10px] text-slate-500 leading-snug line-clamp-2">
+                              {preset.tagline}
+                            </p>
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     Business Category

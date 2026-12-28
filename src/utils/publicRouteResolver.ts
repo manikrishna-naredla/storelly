@@ -265,7 +265,7 @@ function parseTenantSubdomainSubpath(
     return { explicitView: 'quotes', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/quote' };
   }
   if (seg === 'recommendations' || seg === 'affiliate' || seg === 'picks') {
-    return { explicitView: 'recommendations', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/recommendations' };
+    return { explicitView: 'recommendations', categoryDeepLink: initialCategoryDeepLink, formSlug: null, canonicalPath: '/affiliate' };
   }
 
   // Root `/` on subdomain/custom domain (honoring optional ?view=...)
@@ -436,7 +436,7 @@ export function resolvePublicRouteFromUrl(
     };
   }
 
-  // 6. Creator Recommendations & Affiliate Route: /recommendations/:slug, /affiliate/:slug, /picks/:slug
+  // 6. Creator Recommendations & Affiliate Route: /affiliate/:slug (legacy /recommendations/:slug, /picks/:slug)
   const recsMatch = pathname.match(/^\/(?:recommendations|affiliate|picks)\/([^/?#]+)/i);
   if (recsMatch && recsMatch[1]) {
     const slug = decodeURIComponent(recsMatch[1]).trim();
@@ -446,7 +446,7 @@ export function resolvePublicRouteFromUrl(
       explicitView: 'recommendations',
       quotePayInfo: null,
       isExplicitPreview,
-      canonicalPath: `/recommendations/${slug}`,
+      canonicalPath: `/${slug}/affiliate`,
       itemDeepLink,
       categoryDeepLink,
     };
@@ -693,7 +693,7 @@ export function resolvePublicRouteFromUrl(
         canonicalPath = `/quote/${slug}`;
       } else if (modRaw === 'recommendations' || modRaw === 'affiliate' || modRaw === 'picks') {
         explicitView = 'recommendations';
-        canonicalPath = `/${slug}/picks`;
+        canonicalPath = `/${slug}/affiliate`;
       } else {
         explicitView = 'store';
         canonicalPath = `/store/${slug}`;
@@ -908,7 +908,7 @@ export function resolveTargetViewForBusiness(
       if (view === 'consultations') return `/consult/${slug}`;
       if (view === 'events') return `/events/${slug}`;
       if (view === 'quotes') return `/quote/${slug}`;
-      if (view === 'recommendations') return `/recommendations/${slug}`;
+      if (view === 'recommendations') return `/${slug}/affiliate`;
       if (view === 'card') return `/card/${slug}`;
       if (view === 'form') {
         return route.formSlug ? `/${slug}/form/${route.formSlug}` : `/${slug}/form`;
@@ -926,6 +926,7 @@ export function resolveTargetViewForBusiness(
     }
     if (view === 'consultations') return '/consult';
     if (view === 'quotes') return '/quote';
+    if (view === 'recommendations') return '/affiliate';
     return `/${view}`;
   };
 

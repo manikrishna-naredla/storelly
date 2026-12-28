@@ -76,6 +76,8 @@ import { getBioBackgroundLayersStyles } from './bioBackgroundThemes';
 import { getBusinessLogo } from '../../utils/branding';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
 import { getDesignFontCss } from '../../utils/designStudio';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
 import { sortBioLinks } from '../../utils/bioLinkOrder';
 
 interface Props {
@@ -121,13 +123,26 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
   const hideOffersCard = explicitShowOffers === false;
   const showServicesCard = rawTheme?.showServicesCard === true || business?.showServicesOnBio === true;
 
+  const moduleTheme = resolveModuleThemeTokens(business);
+  const useModuleThemeFallback = Boolean(business?.moduleThemeId && !rawTheme?.backgroundColor);
+
   const theme = {
     themePreset: presetKey,
-    background: resolvedBackground,
-    backgroundColor: rawTheme?.backgroundColor || preset?.backgroundColor || DEFAULT_BIO_THEME.backgroundColor,
-    backgroundGradient: rawTheme?.backgroundGradient || preset?.backgroundGradient,
-    textColor: rawTheme?.textColor || preset?.textColor || DEFAULT_BIO_THEME.textColor,
-    subtitleColor: rawTheme?.subtitleColor || preset?.subtitleColor || DEFAULT_BIO_THEME.subtitleColor,
+    background: useModuleThemeFallback
+      ? (moduleTheme.backgroundGradient || moduleTheme.backgroundColor)
+      : resolvedBackground,
+    backgroundColor: useModuleThemeFallback
+      ? moduleTheme.backgroundColor
+      : (rawTheme?.backgroundColor || preset?.backgroundColor || DEFAULT_BIO_THEME.backgroundColor),
+    backgroundGradient: useModuleThemeFallback
+      ? moduleTheme.backgroundGradient
+      : (rawTheme?.backgroundGradient || preset?.backgroundGradient),
+    textColor: useModuleThemeFallback
+      ? moduleTheme.textColor
+      : (rawTheme?.textColor || preset?.textColor || DEFAULT_BIO_THEME.textColor),
+    subtitleColor: useModuleThemeFallback
+      ? moduleTheme.mutedTextColor
+      : (rawTheme?.subtitleColor || preset?.subtitleColor || DEFAULT_BIO_THEME.subtitleColor),
     buttonStyle: (rawTheme?.buttonStyle as string) || preset?.buttonStyle || DEFAULT_BIO_THEME.buttonStyle,
     buttonColor: rawTheme?.buttonColor || preset?.buttonColor || DEFAULT_BIO_THEME.buttonColor,
     buttonTextColor: rawTheme?.buttonTextColor || preset?.buttonTextColor || DEFAULT_BIO_THEME.buttonTextColor,
@@ -147,7 +162,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
     showOffersCard,
     hideOffersCard,
     showServicesCard,
-    primaryColor: primaryThemeColor,
+    primaryColor: business?.moduleThemeId ? moduleTheme.primaryColor : primaryThemeColor,
   };
 
   // Authoritative public module visibility gates for Bio page
@@ -522,8 +537,8 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       style={{
         backgroundColor: theme.backgroundColor,
         color: theme.textColor,
-        ...(business.designStudio?.fontFamily
-          ? { fontFamily: getDesignFontCss(business.designStudio.fontFamily) }
+        ...((business.designStudio?.fontFamily || moduleTheme.presetId)
+          ? { fontFamily: business.designStudio?.fontFamily ? getDesignFontCss(business.designStudio.fontFamily) : moduleTheme.fontCss }
           : undefined),
       }}
     >
@@ -909,6 +924,15 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
             )}
           </div>
         )}
+
+        {/* Direct Contact & Location Quick Bar (Call, Location, Website + Socials fallback) */}
+        <PublicSocialContactBar
+          business={business}
+          isDark={moduleTheme.isDark}
+          primaryColor={theme.primaryColor}
+          compact
+          className="mt-4"
+        />
 
         {/* PORTFOLIO QUICK CARD (Strict Module Gate) */}
         {bioShowPortfolio && (
@@ -1421,7 +1445,7 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
 
             {bioShowReviews && (
               <a
-                href={getGrowthModuleUrl(business, '?view=reviews')}
+                href={getModuleDeepUrl(business, 'reviews')}
                 onClick={() => trackSocialClick('reviews', 'Customer Reviews')}
                 className="group p-4 rounded-2xl border border-white/20 bg-white/95 hover:bg-white text-slate-900 shadow-lg transition flex items-center justify-between gap-2.5"
               >

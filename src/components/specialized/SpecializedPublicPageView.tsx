@@ -47,6 +47,8 @@ import {
   getDesignFontCss,
   resolveEffectiveBackgroundState,
 } from '../../utils/designStudio';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
 
 interface SpecializedPublicPageViewProps {
   business: BusinessProfile;
@@ -74,7 +76,9 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
   const bgMeta = useMemo(() => getBgPresetMeta(data.theme.bgPreset), [data.theme.bgPreset]);
   const ds = business.designStudio;
   const dsEffectiveBg = resolveEffectiveBackgroundState(ds);
-  const accent = ds?.primaryColor || data.theme.accentColor || bgMeta.defaultAccent || '#14532D';
+  const moduleTheme = resolveModuleThemeTokens(business);
+  const hasModuleTheme = Boolean(business.moduleThemeId && !ds?.appliedByAi);
+  const accent = (hasModuleTheme ? moduleTheme.primaryColor : ds?.primaryColor) || data.theme.accentColor || bgMeta.defaultAccent || '#14532D';
   const liveUrl = useMemo(() => getCanonicalPageBeeUrl(business), [business]);
 
   const customCoverUrl =
@@ -89,7 +93,9 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
     overlayTone === 'light'
       ? `rgba(255,255,255,${overlayOpacity})`
       : `rgba(15,23,42,${overlayOpacity})`;
-  const isDarkPage = bgMeta.isDark || (isCustomCover && overlayTone !== 'light');
+  const isDarkPage =
+    (hasModuleTheme ? moduleTheme.isDark : bgMeta.isDark) ||
+    (isCustomCover && overlayTone !== 'light');
 
   const sectionHeadingClass = `text-2xl sm:text-3xl font-bold tracking-tight ${
     isDarkPage ? 'text-white' : 'text-[#0F172A]'
@@ -1162,6 +1168,8 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
     ? ds.backgroundGradient
     : ds?.appliedByAi && ds.backgroundColor
     ? ds.backgroundColor
+    : hasModuleTheme
+    ? (moduleTheme.backgroundGradient || moduleTheme.backgroundColor)
     : bgMeta.pageStyle;
 
   return (
@@ -1171,8 +1179,8 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
       }`}
       style={{
         ...(!isCustomCover ? { background: pageBackgroundStyle } : undefined),
-        ...(ds?.fontFamily
-          ? { fontFamily: getDesignFontCss(ds.fontFamily) }
+        ...((ds?.fontFamily || moduleTheme.presetId)
+          ? { fontFamily: ds?.fontFamily ? getDesignFontCss(ds.fontFamily) : moduleTheme.fontCss }
           : undefined),
       }}
     >
@@ -1196,6 +1204,16 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
         {templateId === 'coaching' && renderCoaching()}
         {templateId === 'restaurant' && renderRestaurant()}
         {templateId === 'leader_trust' && renderLeaderTrust()}
+
+        <section className="w-full py-6">
+          <div className={INNER_CONTAINER}>
+            <PublicSocialContactBar
+              business={business}
+              isDark={isDarkPage}
+              primaryColor={accent}
+            />
+          </div>
+        </section>
       </main>
 
       <footer className={`w-full py-8 text-center border-t ${bgMeta.borderClass}`}>

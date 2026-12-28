@@ -268,6 +268,8 @@ export function getModuleDeepUrl(
     | 'bookings'
     | 'card'
     | 'biolink'
+    | 'affiliate'
+    | 'recommendations'
 ): string {
   const subpathMap: Record<string, string> = {
     biolink: '',
@@ -281,6 +283,8 @@ export function getModuleDeepUrl(
     quotes: '/quote',
     reviews: '/reviews',
     card: '/card',
+    affiliate: '/affiliate',
+    recommendations: '/affiliate',
   };
   return getCanonicalPageBeeUrl(businessOrSlug, subpathMap[moduleType] || '');
 }

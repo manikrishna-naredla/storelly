@@ -118,8 +118,21 @@ export const PublicPageModuleController: React.FC<PublicPageModuleControllerProp
       },
       `bio_${moduleId}`,
       selectedBioSet.has(moduleId)
-        ? `${label} hidden from your Bio page.`
-        : `${label} is now shown on your Bio page.`
+        ? `${label} hidden from your unified page.`
+        : `${label} is now shown on your unified page.`
+    );
+  };
+
+  const handleSelectAllBioModules = () => {
+    const allIds = embeddableOptions.map((m) => m.id);
+    applyConfig(
+      {
+        mode: 'bio_selected',
+        selectedSingleModule: 'bio',
+        bioModules: allIds,
+      },
+      'bio_select_all',
+      `All ${allIds.length} enabled modules are now stacked on ${cleanPublicUrl}.`
     );
   };
 
@@ -177,10 +190,10 @@ export const PublicPageModuleController: React.FC<PublicPageModuleControllerProp
             </span>
           </div>
           <h3 className="text-base sm:text-lg font-black font-heading text-slate-900">
-            Choose What Visitors See on Your Page
+            Public Page Display Mode ({cleanPublicUrl})
           </h3>
           <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-            Tools turned ON in your workspace are private to edit until you choose them here. Keep one clean link ({cleanPublicUrl}) and decide whether visitors see <strong>one single module</strong> or your <strong>Bio page with only the modules you pick</strong>.
+            Choose whether <strong>{cleanPublicUrl}</strong> displays a <strong>Focused Single-Module Mode</strong> (standalone links like <span className="font-mono">/{business.slug || 'you'}/affiliate</span> and <span className="font-mono">/{business.slug || 'you'}/reviews</span> stay accessible) or a <strong>Unified Multi-Module Page</strong> stacking your enabled modules cleanly.
           </p>
         </div>
 
@@ -260,11 +273,11 @@ export const PublicPageModuleController: React.FC<PublicPageModuleControllerProp
                     <Store className="w-4 h-4" />
                   </div>
                   <h4 className="text-sm font-black text-slate-900">
-                    Show ONE Module Only
+                    Focused Single-Module Mode
                   </h4>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Visitors opening {cleanPublicUrl} see only the single module you pick below — nothing else.
+                  Visitors opening {cleanPublicUrl} see ONLY the selected primary module below — standalone links like /affiliate, /reviews, and /menu remain accessible.
                 </p>
               </div>
               {config.mode === 'single_module' && (
@@ -303,7 +316,7 @@ export const PublicPageModuleController: React.FC<PublicPageModuleControllerProp
             </div>
           </div>
 
-          {/* OPTION B: BIO PAGE + SELECTED ENABLED MODULES */}
+          {/* OPTION B: UNIFIED MULTI-MODULE PAGE */}
           <div
             className={`p-4 rounded-2xl border-2 transition space-y-3 ${
               config.mode === 'bio_selected'
@@ -324,11 +337,11 @@ export const PublicPageModuleController: React.FC<PublicPageModuleControllerProp
                     <Layers className="w-4 h-4" />
                   </div>
                   <h4 className="text-sm font-black text-slate-900">
-                    Bio Page + Selected Modules
+                    Unified Multi-Module Page
                   </h4>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Show your Bio Links page on {cleanPublicUrl}, and pick which of your enabled modules also appear on it.
+                  Displays Bio Links plus your selected owner-enabled modules (Store, Affiliate Picks, Reviews, Social Links) stacked cleanly on {cleanPublicUrl}.
                 </p>
               </div>
               {config.mode === 'bio_selected' ? (
@@ -378,8 +391,20 @@ export const PublicPageModuleController: React.FC<PublicPageModuleControllerProp
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="text-[11px] font-bold text-slate-700">
-                  Select which enabled modules to show inside Bio:
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-slate-700">
+                    Select which enabled modules stack on {cleanPublicUrl}:
+                  </span>
+                  {embeddableOptions.length > 1 && selectedBioSet.size < embeddableOptions.length && (
+                    <button
+                      type="button"
+                      disabled={Boolean(savingKey)}
+                      onClick={handleSelectAllBioModules}
+                      className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                    >
+                      Select All Enabled
+                    </button>
+                  )}
                 </div>
                 <div className="space-y-2">
                   {embeddableOptions.map((mod) => {

@@ -126,6 +126,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     business.enableOnlinePayment ?? false
   );
   const [upiId, setUpiId] = useState(business.upiId || '');
+  const [upiQrImage, setUpiQrImage] = useState(business.upiQrImage || '');
   const [checkoutMode, setCheckoutMode] = useState<'cart' | 'direct_buy' | 'walkin_hold'>(
     business.checkoutMode || 'cart'
   );
@@ -183,6 +184,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
           if (draft.enableCod !== undefined) setEnableCod(draft.enableCod);
           if (draft.enableOnlinePayment !== undefined) setEnableOnlinePayment(draft.enableOnlinePayment);
           if (draft.upiId !== undefined) setUpiId(draft.upiId);
+          if (draft.upiQrImage !== undefined) setUpiQrImage(draft.upiQrImage);
           if (draft.checkoutMode !== undefined) setCheckoutMode(draft.checkoutMode);
           if (draft.socialLinks !== undefined) setSocialLinks(normalizeSocialLinksToArray(draft.socialLinks));
           if (draft.seoMetaTitle !== undefined) setSeoMetaTitle(draft.seoMetaTitle);
@@ -216,6 +218,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       enableCod: business.enableCod ?? true,
       enableOnlinePayment: business.enableOnlinePayment ?? false,
       upiId: business.upiId || '',
+      upiQrImage: business.upiQrImage || '',
       checkoutMode: business.checkoutMode || 'cart',
       socialLinks: formatSocialLinksForStorage(normalizeSocialLinksToArray(business.socialLinks)),
       seoMetaTitle: business.seoMetaTitle || '',
@@ -256,6 +259,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       enableCod,
       enableOnlinePayment,
       upiId: upiId.trim() || undefined,
+      upiQrImage: upiQrImage.trim() || undefined,
       checkoutMode,
       socialLinks: formatSocialLinksForStorage(socialLinks),
       seoMetaTitle: seoMetaTitle.trim() || undefined,
@@ -316,7 +320,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
   }, [
     name, tagline, type, description, logo, coverImage, themeColor, phone, whatsapp,
     email, address, city, currencySymbol, deliveryFee, minOrderValue,
-    taxRate, enableCod, enableOnlinePayment, upiId, checkoutMode, socialLinks,
+    taxRate, enableCod, enableOnlinePayment, upiId, upiQrImage, checkoutMode, socialLinks,
     seoMetaTitle, seoMetaDescription, seoMetaImage, status,
     maintenanceMessage, maintenanceImage, business, onBusinessUpdated, DRAFT_KEY
   ]);
@@ -346,6 +350,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     setEnableCod(business.enableCod ?? true);
     setEnableOnlinePayment(business.enableOnlinePayment ?? false);
     setUpiId(business.upiId || '');
+    setUpiQrImage(business.upiQrImage || '');
     setCheckoutMode(business.checkoutMode || 'cart');
     setSocialLinks(normalizeSocialLinksToArray(business.socialLinks));
     setSeoMetaTitle(business.seoMetaTitle || '');
@@ -419,6 +424,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
         enableCod,
         enableOnlinePayment,
         upiId: upiId.trim() || undefined,
+        upiQrImage: upiQrImage.trim() || undefined,
         checkoutMode,
         socialLinks: formatSocialLinksForStorage(socialLinks),
         seoMetaTitle: seoMetaTitle.trim() || undefined,
@@ -1071,32 +1077,81 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            <label className="flex items-center gap-2 p-3.5 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={enableCod}
-                onChange={(e) => setEnableCod(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600"
-              />
-              <div>
-                <div className="text-xs font-bold text-slate-800">Cash On Delivery (COD)</div>
-                <div className="text-[10px] text-slate-500">Pay cash or UPI upon order delivery</div>
-              </div>
-            </label>
-
+          <div className="space-y-4 pt-2">
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Store UPI ID (e.g. yourstore@okhdfcbank)
-              </label>
-              <input
-                type="text"
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                placeholder="storename@upi"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-              />
+              <div className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">
+                Customer Order &amp; Payment Options
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Keep checkout friction-free — no merchant payment gateway keys required.
+              </p>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-emerald-300 transition">
+                <input
+                  type="checkbox"
+                  checked={enableCod}
+                  onChange={(e) => setEnableCod(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 rounded text-emerald-600"
+                />
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900">
+                    WhatsApp Order &amp; Manual Confirmation
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    Customers submit orders directly to your WhatsApp &amp; pay cash/UPI on delivery or pickup.
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-emerald-300 transition">
+                <input
+                  type="checkbox"
+                  checked={enableOnlinePayment}
+                  onChange={(e) => setEnableOnlinePayment(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 rounded text-emerald-600"
+                />
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Optional Direct UPI ID / QR
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    Show your UPI ID or custom QR code at checkout so customers can pay you directly with 0% commission.
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            {enableOnlinePayment && (
+              <div className="p-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Direct UPI ID (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                    placeholder="yourstore@okhdfcbank"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Customers see a 1-tap Pay via UPI link or scan your QR below.
+                  </p>
+                </div>
+
+                <div>
+                  <ImageUploadInput
+                    label="Direct UPI QR Image (Optional)"
+                    value={upiQrImage}
+                    onChange={setUpiQrImage}
+                    aspectRatio="square"
+                    helperText="Upload your GPay / PhonePe / Paytm QR image if preferred."
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Primary Customer Checkout Action Mode */}
