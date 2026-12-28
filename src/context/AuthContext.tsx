@@ -152,8 +152,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[AuthContext] Blocked switching to unauthorized business:', business?.id);
       return;
     }
-    setCurrentBusiness(business);
     localStorage.setItem('storelly_active_biz', business.id);
+    setUserBusinesses((prev) =>
+      prev.some((b) => b.id === business.id) ? prev.map((b) => (b.id === business.id ? business : b)) : [business, ...prev]
+    );
+    setCurrentBusiness(business);
   };
 
   const refreshBusinesses = async (): Promise<BusinessProfile[]> => {
@@ -249,6 +252,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...data,
       ownerId: currentUser.uid,
     });
+    localStorage.setItem('storelly_active_biz', newBiz.id);
+    setUserBusinesses((prev) => [newBiz, ...prev.filter((b) => b.id !== newBiz.id)]);
+    setCurrentBusiness(newBiz);
     await refreshBusinesses();
     selectBusiness(newBiz);
     return newBiz;

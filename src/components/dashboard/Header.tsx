@@ -14,18 +14,20 @@ import {
   LogOut,
   Settings,
   Share2,
-  Users
+  Users,
+  Plus,
 } from 'lucide-react';
 import { BusinessProfile } from '../../types';
-import { getStorefrontUrl, subscribeToNotifications } from '../../services/firebaseService';
+import { getCanonicalPageBeeUrl, getStorefrontUrl, subscribeToNotifications } from '../../services/firebaseService';
 import { CRM_UPDATED_EVENT, getUniqueCrmContactCount } from '../../services/crmSyncService';
 import { auth } from '../../config/firebase';
 import { requestFcmNotificationPermission } from '../../services/fcmPushService';
 import { useLanguage } from '../../context/LanguageContext';
-import { isCreatorProfile, getPrimaryPublicUrl } from '../../utils/profileHelper';
+import { isCreatorProfile } from '../../utils/profileHelper';
 import { SafeImage } from '../common/SafeImage';
 import { useFirestoreSyncStatus } from '../../services/firestoreSyncService';
 import { getBusinessLogo, resolvePreviewableHref } from '../../utils/branding';
+import { getIntentMetadata, resolveEnabledModuleIds } from '../../utils/intentRouting';
 
 interface HeaderProps {
   business: BusinessProfile | null;
@@ -87,7 +89,16 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   const isCreator = isCreatorProfile(business);
-  const storeUrl = business ? (isCreator ? getPrimaryPublicUrl(business) : getStorefrontUrl(business)) : '';
+  const storeUrl = business ? (getCanonicalPageBeeUrl(business) || getStorefrontUrl(business)) : '';
+  const resolvePageTypeTag = (biz?: BusinessProfile | null) => {
+    if (!biz) return 'Page';
+    const enabled = resolveEnabledModuleIds(biz);
+    const key = biz.pageType || biz.specializedTemplate || biz.publicPageConfig?.selectedSingleModule || enabled[0];
+    const meta = getIntentMetadata(key);
+    if (meta?.shortTag) return meta.shortTag;
+    return isCreatorProfile(biz) ? 'Creator' : 'Store';
+  };
+  const activePageTypeTag = resolvePageTypeTag(business);
 
   useEffect(() => {
     if (!business?.id || !auth?.currentUser) {
@@ -166,7 +177,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const handleCopySpecificBiz = async (e: React.MouseEvent, biz: BusinessProfile) => {
     e.stopPropagation();
-    const url = isCreatorProfile(biz) ? getPrimaryPublicUrl(biz) : getStorefrontUrl(biz);
+    const url = getCanonicalPageBeeUrl(biz) || getStorefrontUrl(biz);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(url);
@@ -209,7 +220,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
             <Check className="w-3 h-3 text-emerald-400" />
           </div>
-          <span>Public store link copied to clipboard!</span>
+          <span>Public page link copied to clipboard!</span>
         </div>
       )}
 
@@ -230,55 +241,55 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => setBizDropdownOpen(!bizDropdownOpen)}
             className="flex items-center gap-1.5 sm:gap-2.5 px-2 sm:px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--g400)] hover:bg-[var(--bg)] transition-all shadow-xs cursor-pointer select-none group w-full sm:w-auto max-w-[180px] xs:max-w-[220px] sm:max-w-[300px] min-w-0"
-            title="Switch store or create new profile"
+            title="Switch page or create a new page"
           >
-            {/* Store Monogram / Logo */}
+            {/* Page Monogram / Logo */}
             <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg overflow-hidden flex-shrink-0 border border-[var(--border)] bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center font-black text-xs shadow-xs">
               {getBusinessLogo(business) ? (
                 <SafeImage
                   src={getBusinessLogo(business)!}
-                  alt={business?.name || "Store"}
+                  alt={business?.name || "Page"}
                   fallbackType="avatar"
                   loading="lazy"
                   className="w-full h-full object-contain object-center"
                 />
               ) : (
-                <span>{(business?.name || (isCreator ? 'C' : 'M')).slice(0, 2).toUpperCase()}</span>
+                <span>{(business?.name || 'PB').slice(0, 2).toUpperCase()}</span>
               )}
             </div>
 
-            {/* Store Title & Badge */}
+            {/* Page Title & Badge */}
             <div className="text-left min-w-0 flex-1 truncate">
               <span className="block font-heading font-bold text-xs sm:text-sm text-[var(--t1)] truncate min-w-0">
                 {business ? business.name : t("header.selectStore")}
               </span>
             </div>
 
-            {/* Role Badge */}
+            {/* Page Type Badge */}
             <span className="hidden md:inline-flex items-center text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--g100)] text-[var(--g700)] border border-[var(--g200)] shrink-0">
-              {isCreator ? 'Creator' : 'Store'}
+              {activePageTypeTag}
             </span>
 
             <ChevronDown className={`w-3.5 h-3.5 text-[var(--t3)] group-hover:text-[var(--t1)] transition-transform duration-200 shrink-0 ${bizDropdownOpen ? 'rotate-180' : ''}`} />
           </button>
 
-          {/* Business Switcher Dropdown Menu */}
+          {/* Page Switcher Dropdown Menu */}
           {bizDropdownOpen && (
             <div className="absolute left-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 max-w-sm bg-[var(--card)] rounded-2xl shadow-xl border border-[var(--border)] p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="px-3 py-2 flex items-center justify-between border-b border-[var(--border)] mb-1">
                 <span className="text-[11px] font-bold text-[var(--t3)] uppercase tracking-wider">
-                  {t("header.myBusinesses")} ({userBusinesses.length})
+                  My Pages ({userBusinesses.length})
                 </span>
-                <span className="text-[10px] text-[var(--t3)]">Switch active store</span>
+                <span className="text-[10px] text-[var(--t3)]">Switch active page</span>
               </div>
 
               <div className="max-h-64 overflow-y-auto space-y-1 p-0.5">
                 {userBusinesses.map((b) => {
-                  const bCreator = isCreatorProfile(b);
                   const isSelected = business?.id === b.id;
                   const bImg = getBusinessLogo(b);
-                  const bUrl = bCreator ? getPrimaryPublicUrl(b) : getStorefrontUrl(b);
+                  const bUrl = getCanonicalPageBeeUrl(b) || getStorefrontUrl(b);
                   const isCopied = copiedBizId === b.id;
+                  const bTypeTag = resolvePageTypeTag(b);
 
                   return (
                     <div
@@ -310,6 +321,9 @@ export const Header: React.FC<HeaderProps> = ({
                         <div className="min-w-0 text-left flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="truncate font-semibold text-xs text-[var(--t1)]">{b.name}</span>
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                              {bTypeTag}
+                            </span>
                             <span
                               className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded shrink-0 ${
                                 b.status === 'draft' || b.publicProfileStatus === 'draft' || b.isPublished === false
@@ -341,7 +355,7 @@ export const Header: React.FC<HeaderProps> = ({
                             e.stopPropagation();
                             window.open(resolvePreviewableHref(bUrl), '_blank');
                           }}
-                          title="Open Storefront in New Tab"
+                          title="Open Page in New Tab"
                           className="p-1.5 rounded-lg hover:bg-[var(--card)] text-[var(--t3)] hover:text-[var(--t1)] transition cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -363,7 +377,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold text-[var(--t1)] hover:bg-[var(--bg)] border border-[var(--border)] rounded-xl transition cursor-pointer"
                   >
                     <Globe className="w-3.5 h-3.5 text-[var(--g600)]" />
-                    <span>Manage All Pages &amp; Stores</span>
+                    <span>Manage All Pages</span>
                   </button>
                 )}
                 <button
@@ -374,8 +388,8 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                   className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold text-[var(--g700)] hover:bg-[var(--g100)] rounded-xl transition cursor-pointer"
                 >
-                  <Store className="w-3.5 h-3.5" />
-                  <span>Create New Page or Store</span>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Create New Page</span>
                 </button>
               </div>
             </div>

@@ -930,15 +930,45 @@ export function resolveTargetViewForBusiness(
     return `/${view}`;
   };
 
+  const activeCfg = resolvePublicPageConfig(business);
+  const rootTargetView: CanonicalPublicView = business.specializedTemplate
+    ? 'store'
+    : activeCfg.mode === 'bio_selected'
+    ? 'bio'
+    : mapModuleIdToSingleTargetView(activeCfg.selectedSingleModule || (isCreator ? 'bio' : 'storefront'));
+
   // 1. Explicit module view requests:
   if (route.explicitView && route.explicitView !== 'quote_pay' && route.explicitView !== 'store') {
+    const isRootMatchingExplicit =
+      !route.formSlug &&
+      !route.categoryDeepLink &&
+      !route.itemDeepLink &&
+      route.explicitView === rootTargetView &&
+      activeCfg.mode === 'single_module';
     return {
       targetView: route.explicitView,
-      canonicalPath: subPathFor(route.explicitView),
+      canonicalPath: isRootMatchingExplicit ? rootCanonicalPath : subPathFor(route.explicitView),
     };
   }
 
   if (route.explicitView === 'store') {
+    if (
+      !route.categoryDeepLink &&
+      !route.itemDeepLink &&
+      business.publicPageConfig &&
+      !route.isExplicitPreview
+    ) {
+      if (activeCfg.mode === 'bio_selected') {
+        return { targetView: 'bio', canonicalPath: rootCanonicalPath };
+      }
+      if (activeCfg.mode === 'single_module' && activeCfg.selectedSingleModule) {
+        return {
+          targetView: mapModuleIdToSingleTargetView(activeCfg.selectedSingleModule),
+          canonicalPath: rootCanonicalPath,
+        };
+      }
+    }
+
     if (
       business.pageMode === 'single_focus' &&
       !route.categoryDeepLink &&
@@ -960,25 +990,43 @@ export function resolveTargetViewForBusiness(
       const hasDigitalStore = isCreatorModuleEnabled(business, 'digital_products');
       if (!hasDigitalStore) {
         if (isCreatorModuleEnabled(business, 'portfolio')) {
-          return { targetView: 'portfolio', canonicalPath: subPathFor('portfolio') };
+          return {
+            targetView: 'portfolio',
+            canonicalPath: rootTargetView === 'portfolio' ? rootCanonicalPath : subPathFor('portfolio'),
+          };
         }
         if (isCreatorModuleEnabled(business, 'universal_links')) {
           return { targetView: 'bio', canonicalPath: rootCanonicalPath };
         }
         if (isCreatorModuleEnabled(business, 'booking_appointments')) {
-          return { targetView: 'consultations', canonicalPath: subPathFor('consultations') };
+          return {
+            targetView: 'consultations',
+            canonicalPath: rootTargetView === 'consultations' ? rootCanonicalPath : subPathFor('consultations'),
+          };
         }
         if (isCreatorModuleEnabled(business, 'events_tickets')) {
-          return { targetView: 'events', canonicalPath: subPathFor('events') };
+          return {
+            targetView: 'events',
+            canonicalPath: rootTargetView === 'events' ? rootCanonicalPath : subPathFor('events'),
+          };
         }
         if (isCreatorModuleEnabled(business, 'custom_quotes')) {
-          return { targetView: 'quotes', canonicalPath: subPathFor('quotes') };
+          return {
+            targetView: 'quotes',
+            canonicalPath: rootTargetView === 'quotes' ? rootCanonicalPath : subPathFor('quotes'),
+          };
         }
         if (isCreatorModuleEnabled(business, 'reviews')) {
-          return { targetView: 'reviews', canonicalPath: subPathFor('reviews') };
+          return {
+            targetView: 'reviews',
+            canonicalPath: rootTargetView === 'reviews' ? rootCanonicalPath : subPathFor('reviews'),
+          };
         }
         if (isCreatorModuleEnabled(business, 'affiliate_products')) {
-          return { targetView: 'recommendations', canonicalPath: subPathFor('recommendations') };
+          return {
+            targetView: 'recommendations',
+            canonicalPath: rootTargetView === 'recommendations' ? rootCanonicalPath : subPathFor('recommendations'),
+          };
         }
       }
     }

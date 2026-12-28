@@ -2,196 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { InteractiveModuleKey } from './FannedPhoneShowcaseSection';
-import creatorScene from '../../../assets/images/role_creator_scene.webp';
-import shopScene from '../../../assets/images/role_shop_scene.webp';
-import freelancerScene from '../../../assets/images/role_freelancer_scene.webp';
-import coachScene from '../../../assets/images/role_coach_scene.webp';
-import educatorScene from '../../../assets/images/role_educator_scene.webp';
-import salonScene from '../../../assets/images/role_salon_scene.webp';
-import restaurantScene from '../../../assets/images/role_restaurant_scene.webp';
-import weddingScene from '../../../assets/images/role_wedding_scene.webp';
-import realestateScene from '../../../assets/images/role_realestate_scene.webp';
-import printingScene from '../../../assets/images/role_printing_scene.webp';
-import leaderScene from '../../../assets/images/role_leader_scene.webp';
-import eventsScene from '../../../assets/images/role_events_scene.webp';
+import {
+  PAGE_MODULE_CARDS,
+  PageModuleCardItem,
+  PageModuleCartoonVisual,
+} from '../../common/PageTypeCartoonCards';
 
 interface PerfectForEveryoneSectionProps {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
   onSelectModule?: (mod: InteractiveModuleKey) => void;
 }
-
-interface RoleCardItem {
-  id: string;
-  slug: string;
-  title: string;
-  subtitle: string;
-  previewPath: string;
-  intent: string;
-  moduleKey: InteractiveModuleKey;
-  pastelBg: string;
-  pastelBorder: string;
-  imageSrc: string;
-  imageAlt: string;
-}
-
-const ROLE_CARDS: RoleCardItem[] = [
-  {
-    id: 'creator',
-    slug: 'creator',
-    title: 'Creator & Influencer',
-    subtitle: 'Bio links, brand collabs & #Reel code search',
-    previewPath: 'pagebee.in/creator',
-    intent: 'bio',
-    moduleKey: 'biolink',
-    pastelBg: '#FFFBEB',
-    pastelBorder: '#FDE68A',
-    imageSrc: creatorScene,
-    imageAlt: '2D cartoon studio scene of a creator with bio-link hub, #Reel search, blog, store, hearts, camera setup, and downloadable PDF cards',
-  },
-  {
-    id: 'shop',
-    slug: 'shop',
-    title: 'Shop & D2C Brand',
-    subtitle: 'WhatsApp catalog, cart & zero-fee orders',
-    previewPath: 'pagebee.in/shop',
-    intent: 'storefront',
-    moduleKey: 'vendor',
-    pastelBg: '#F0FDF4',
-    pastelBorder: '#BBF7D0',
-    imageSrc: shopScene,
-    imageAlt: '2D cartoon boutique retail shop scene with owner, product shelves, branded bag, counter QR checkout standee, mobile cart, and packed boxes',
-  },
-  {
-    id: 'freelancer',
-    slug: 'freelancer',
-    title: 'Freelancer & Agency',
-    subtitle: 'Curated portfolio, case studies & quotes',
-    previewPath: 'pagebee.in/freelancer',
-    intent: 'portfolio',
-    moduleKey: 'portfolio',
-    pastelBg: '#EFF6FF',
-    pastelBorder: '#BFDBFE',
-    imageSrc: freelancerScene,
-    imageAlt: '2D cartoon agency studio scene with designer on laptop, portfolio cards, website mockups, color palette, and project quote clipboard',
-  },
-  {
-    id: 'coach',
-    slug: 'coach',
-    title: 'Coach & Consultant',
-    subtitle: '1:1 calendar slots, call links & instant bookings',
-    previewPath: 'pagebee.in/coach',
-    intent: 'bookings',
-    moduleKey: 'bookings',
-    pastelBg: '#FDF2F8',
-    pastelBorder: '#FBCFE8',
-    imageSrc: coachScene,
-    imageAlt: '2D cartoon consulting office scene with coach on video call, 1:1 booking calendar slots, session timer, and consultation notes',
-  },
-  {
-    id: 'educator',
-    slug: 'educator',
-    title: 'Educator & Tutor',
-    subtitle: 'Study notes PDFs, batches & student leads',
-    previewPath: 'pagebee.in/educator',
-    intent: 'coaching',
-    moduleKey: 'digital',
-    pastelBg: '#EFF6FF',
-    pastelBorder: '#BFDBFE',
-    imageSrc: educatorScene,
-    imageAlt: '2D cartoon study studio scene with educator, chalkboard, textbooks, tablet study notes PDFs, batch schedule, and student lead form',
-  },
-  {
-    id: 'salon',
-    slug: 'salon',
-    title: 'Salon & Beauty Studio',
-    subtitle: 'Digital rate card, passes & appointment slots',
-    previewPath: 'pagebee.in/salon',
-    intent: 'rate_card',
-    moduleKey: 'bookings',
-    pastelBg: '#FDF2F8',
-    pastelBorder: '#FBCFE8',
-    imageSrc: salonScene,
-    imageAlt: '2D cartoon beauty salon interior with stylist, illuminated mirror, rate card menu, loyalty stamp offer, and appointment booking clock',
-  },
-  {
-    id: 'restaurant',
-    slug: 'restaurant',
-    title: 'Restaurant & Cafe',
-    subtitle: 'Table QR menu, veg tags & quick table orders',
-    previewPath: 'pagebee.in/restaurant',
-    intent: 'restaurant',
-    moduleKey: 'vendor',
-    pastelBg: '#FFFBEB',
-    pastelBorder: '#FDE68A',
-    imageSrc: restaurantScene,
-    imageAlt: '2D cartoon cafe interior with chef holding cloche, QR menu table standee, plated dish, coffee cup, and takeaway order bag',
-  },
-  {
-    id: 'wedding',
-    slug: 'wedding',
-    title: 'Wedding & Invites',
-    subtitle: 'Digital invite card, venue map pin & free RSVP',
-    previewPath: 'pagebee.in/wedding',
-    intent: 'wedding',
-    moduleKey: 'events',
-    pastelBg: '#FDF2F8',
-    pastelBorder: '#FBCFE8',
-    imageSrc: weddingScene,
-    imageAlt: '2D cartoon Indian wedding mandap courtyard scene with couple holding digital invite card, venue map pin, and RSVP envelope',
-  },
-  {
-    id: 'realestate',
-    slug: 'realestate',
-    title: 'Real Estate & Builders',
-    subtitle: 'Property specs, gallery & site-visit inquiries',
-    previewPath: 'pagebee.in/realestate',
-    intent: 'real_estate',
-    moduleKey: 'vendor',
-    pastelBg: '#F0FDF4',
-    pastelBorder: '#BBF7D0',
-    imageSrc: realestateScene,
-    imageAlt: '2D cartoon residential skyline balcony scene with property advisor, house key, blueprint, photo gallery, floorplan specs, and site-visit booking',
-  },
-  {
-    id: 'printing',
-    slug: 'printing',
-    title: 'Printing & Gift Studio',
-    subtitle: 'Custom print packages, samples & quote capture',
-    previewPath: 'pagebee.in/printing',
-    intent: 'printing_agency',
-    moduleKey: 'portfolio',
-    pastelBg: '#EFF6FF',
-    pastelBorder: '#BFDBFE',
-    imageSrc: printingScene,
-    imageAlt: '2D cartoon printing and gift studio workshop with designer holding swatches and gift box beside mug, tote bag, and custom quote pad',
-  },
-  {
-    id: 'leader',
-    slug: 'leader',
-    title: 'Leader, NGO & Trust',
-    subtitle: 'Verified civic hub, seva updates & grievance box',
-    previewPath: 'pagebee.in/leader',
-    intent: 'leader_trust',
-    moduleKey: 'biolink',
-    pastelBg: '#FFFBEB',
-    pastelBorder: '#FDE68A',
-    imageSrc: leaderScene,
-    imageAlt: '2D cartoon civic courtyard scene with welcoming leader doing namaste beside verified badge, public notice board, seva box, and feedback box',
-  },
-  {
-    id: 'events',
-    slug: 'events',
-    title: 'Events & Workshops',
-    subtitle: 'Live show schedule, seat booking & QR passes',
-    previewPath: 'pagebee.in/events',
-    intent: 'events',
-    moduleKey: 'events',
-    pastelBg: '#F0FDF4',
-    pastelBorder: '#BBF7D0',
-    imageSrc: eventsScene,
-    imageAlt: '2D cartoon live auditorium stage scene with host on microphone, interactive seating chart, event schedule, and QR entry pass ticket',
-  },
-];
 
 const WHY_PAGEBEE_PILLARS = [
   { verb: 'Build', detail: 'Launch any page, bio hub, or vertical template in 60 seconds' },
@@ -473,7 +293,9 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const [headerVisible, setHeaderVisible] = useState<boolean>(false);
-  const [revealedRows, setRevealedRows] = useState<[boolean, boolean, boolean, boolean]>([
+  const [revealedRows, setRevealedRows] = useState<boolean[]>([
+    false,
+    false,
     false,
     false,
     false,
@@ -488,11 +310,11 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
   const rowAnchorRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const closingRef = useRef<HTMLDivElement | null>(null);
 
-  // Step-by-step progressive reveal: Header -> Row 1 -> Row 2 -> Row 3 -> Row 4 -> Closing Card
+  // Step-by-step progressive reveal: Header -> Rows 1..6 -> Closing Card
   useEffect(() => {
     if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
       setHeaderVisible(true);
-      setRevealedRows([true, true, true, true]);
+      setRevealedRows([true, true, true, true, true, true]);
       setClosingVisible(true);
       return;
     }
@@ -508,18 +330,13 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
             setActiveRowIndex(0);
           } else if (target === closingRef.current) {
             setClosingVisible(true);
-            setActiveRowIndex(5);
+            setActiveRowIndex(7);
           } else {
             const rowAttr = target.getAttribute('data-row-anchor');
             if (rowAttr !== null) {
               const rowNum = Number(rowAttr);
               setRevealedRows((prev) => {
-                const next: [boolean, boolean, boolean, boolean] = [...prev] as [
-                  boolean,
-                  boolean,
-                  boolean,
-                  boolean,
-                ];
+                const next = [...prev];
                 for (let r = 0; r <= rowNum; r++) {
                   next[r] = true;
                 }
@@ -556,7 +373,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
     return () => window.clearInterval(id);
   }, [headerVisible, prefersReducedMotion]);
 
-  const handleSelectRoleCard = (card: RoleCardItem) => {
+  const handleSelectRoleCard = (card: PageModuleCardItem) => {
     try {
       sessionStorage.setItem('pagebee_selected_intent_slug', card.slug);
     } catch {
@@ -567,9 +384,9 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
   };
 
   const headerBubble =
-    activeRowIndex >= 5
+    activeRowIndex >= 7
       ? "Found your perfect page? Let's go!"
-      : activeRowIndex >= 3
+      : activeRowIndex >= 4
         ? "Let's build your page!"
         : activeRowIndex === 2
           ? 'Pick your business type!'
@@ -578,7 +395,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
             : 'Hey! Look what you can create!';
 
   const headerExpression: SectionBeeExpression =
-    activeRowIndex >= 5 ? 'happy' : activeRowIndex >= 1 ? 'point' : 'wave';
+    activeRowIndex >= 7 ? 'happy' : activeRowIndex >= 1 ? 'point' : 'wave';
 
   return (
     <section
@@ -698,10 +515,10 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
           </motion.div>
         </div>
 
-        {/* 3 COLUMNS × 4 ROWS (DESKTOP) / 2 COLUMNS (TABLET) / 1 COLUMN (MOBILE) + STICKY ROW GUIDE */}
+        {/* 3 COLUMNS × 6 ROWS (DESKTOP) / 2 COLUMNS (TABLET) / 1 COLUMN (MOBILE) + STICKY ROW GUIDE */}
         <div className="flex items-start gap-6">
           <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {ROLE_CARDS.map((card, idx) => {
+            {PAGE_MODULE_CARDS.map((card, idx) => {
               const rowIdx = Math.floor(idx / 3);
               const colIdx = idx % 3;
               const isRowAnchor = colIdx === 0;
@@ -742,24 +559,15 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
                         borderColor: card.pastelBorder,
                       }}
                     >
-                      {failedImages[card.id] ? (
-                        <div className="w-20 h-20 rounded-2xl bg-white/90 border border-[#DCE8DF] flex items-center justify-center font-['Outfit',sans-serif] font-extrabold text-2xl text-[#14532D] shadow-xs">
-                          {card.title.slice(0, 2).toUpperCase()}
-                        </div>
-                      ) : (
-                        <img
-                          src={card.imageSrc}
-                          alt={card.imageAlt}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setFailedImages((prev) =>
-                              prev[card.id] ? prev : { ...prev, [card.id]: true }
-                            )
-                          }
-                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                      )}
+                      <PageModuleCartoonVisual
+                        card={card}
+                        imgFailed={Boolean(failedImages[card.id])}
+                        onImageError={() =>
+                          setFailedImages((prev) =>
+                            prev[card.id] ? prev : { ...prev, [card.id]: true }
+                          )
+                        }
+                      />
                     </div>
 
                     {/* Exact Audience Title & Short Description */}
@@ -801,7 +609,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
                 prefersReducedMotion
                   ? undefined
                   : {
-                      y: Math.min(activeRowIndex, 4) * 10,
+                      y: Math.min(activeRowIndex, 6) * 10,
                     }
               }
               transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}

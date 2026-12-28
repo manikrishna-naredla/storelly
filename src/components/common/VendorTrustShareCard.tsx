@@ -294,7 +294,7 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
               Store Trust & WhatsApp Share Card
             </h3>
             <p className="text-xs text-slate-400 max-w-md">
-              Share a rich branded card like Sri Lakshmi Pickles instead of plain text to build instant customer trust.
+              Share a rich branded card instead of plain text to build instant customer trust.
             </p>
           </div>
 
@@ -353,12 +353,12 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
-              <label className="font-bold text-slate-700 mb-1 block">Store Display Title</label>
+              <label className="font-bold text-slate-700 mb-1 block">Page / Store Display Title</label>
               <input
                 type="text"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
-                placeholder="e.g. Sri Lakshmi Pickles"
+                placeholder="e.g. Your Brand or Store Name"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium"
               />
             </div>

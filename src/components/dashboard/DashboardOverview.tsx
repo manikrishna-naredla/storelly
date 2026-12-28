@@ -110,6 +110,15 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [isTrustCardModalOpen, setIsTrustCardModalOpen] = useState(false);
 
   const isCreator = isCreatorProfile(business);
+  const enabledModuleIds = resolveEnabledModuleIds(business);
+  const hasStorefront = enabledModuleIds.includes('storefront');
+  const hasDigitalProducts = enabledModuleIds.includes('digital_products');
+  const primaryModuleId =
+    business.publicPageConfig?.selectedSingleModule ||
+    enabledModuleIds[0] ||
+    (isCreator ? 'bio' : 'storefront');
+  const primaryModuleMeta = getIntentMetadata(primaryModuleId);
+
   const activeUrl = getCanonicalPageBeeUrl(business) || getStorefrontUrl(business);
   const primaryUrl = getPrimaryPublicUrl(business);
   const displayUrl = activeUrl.replace(/^https?:\/\//, '');
@@ -130,6 +139,9 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   useEffect(() => {
     let isMounted = true;
+    setSummary(null);
+    setCreatorSummary(null);
+    setWeeklyTrends([]);
     async function loadData() {
       setIsLoading(true);
       try {
@@ -139,7 +151,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             setCreatorSummary(creatorData);
             setIsLoading(false);
           }
-        } else {
+        } else if (hasStorefront || hasDigitalProducts) {
           const [summaryData, ordersData] = await Promise.all([
             getAnalyticsSummary(business.id),
             getOrders(business.id),
@@ -186,6 +198,13 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             setWeeklyTrends(daysArr);
             setIsLoading(false);
           }
+        } else {
+          const summaryData = await getAnalyticsSummary(business.id);
+          if (isMounted) {
+            setSummary(summaryData);
+            setWeeklyTrends([]);
+            setIsLoading(false);
+          }
         }
       } catch (err) {
         console.error('Error loading dashboard analytics:', err);
@@ -196,7 +215,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [business.id, isCreator]);
+  }, [business.id, isCreator, hasStorefront, hasDigitalProducts]);
 
   const weeklyTotalOrders = weeklyTrends.reduce((sum, item) => sum + item.totalOrders, 0);
   const weeklyCompletedOrders = weeklyTrends.reduce((sum, item) => sum + item.completedOrders, 0);
@@ -261,10 +280,10 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   }`}
                 >
                   <Sparkles className="w-3 h-3 text-amber-300" />
-                  {isCreator ? 'Verified Creator Studio' : 'Live & Verified Digital Storefront'}
+                  {primaryModuleMeta ? `Live ${primaryModuleMeta.label} Page` : isCreator ? 'Live Creator Page' : 'Live Public Page'}
                 </span>
                 <span className={`text-xs font-bold ${isCreator ? 'text-[var(--p500)]' : 'text-[var(--g700)]'}`}>
-                  {isCreator ? business.tagline || 'Creator Workspace' : bizMeta.label}
+                  {hasStorefront ? bizMeta.label : (primaryModuleMeta?.shortTag || business.tagline || 'Standalone Workspace')}
                 </span>
               </div>
 
@@ -272,7 +291,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenStorefront}
-                  title={isCreator ? 'Click to open live portfolio' : 'Click to open live storefront'}
+                  title="Click to open live public page"
                   className={`w-12 h-12 rounded-[var(--r12)] bg-[var(--card)] border flex items-center justify-center shrink-0 shadow-[var(--shadow-xs)] transition group cursor-pointer overflow-hidden ${
                     isCreator
                       ? 'border-[var(--border)] hover:border-[var(--p500)]'
@@ -292,7 +311,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <div
                   onClick={onOpenStorefront}
                   className="cursor-pointer group"
-                  title={isCreator ? 'Click to open live portfolio' : 'Click to open live storefront'}
+                  title="Click to open live public page"
                 >
                   <h1 className={`text-xl sm:text-2xl font-black font-heading leading-tight text-[var(--t1)] transition flex items-center gap-2 ${
                     isCreator ? 'group-hover:text-[var(--p500)]' : 'group-hover:text-[var(--g700)]'
@@ -304,7 +323,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                     }`} />
                   </h1>
                   <p className="text-xs text-[var(--t2)] line-clamp-1">
-                    {business.tagline || business.description || 'Customer-facing digital store & WhatsApp ordering'}
+                    {business.tagline || business.description || primaryModuleMeta?.description || 'Direct public page on PageBee.in'}
                   </p>
                 </div>
               </div>
@@ -326,7 +345,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 type="button"
                 onClick={() => setIsTrustCardModalOpen(true)}
                 className="ds-btn-secondary min-h-[44px] px-3 py-2 text-xs font-bold shadow-[var(--shadow-xs)] flex items-center justify-center gap-1.5 cursor-pointer"
-                title="Open and share high-trust WhatsApp card (Sri Lakshmi style)"
+                title="Open and share rich WhatsApp card"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[var(--g600)]" />
                 <span>WhatsApp Card</span>
@@ -611,8 +630,8 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             )}
           </div>
         </div>
-      ) : (
-        /* Vendor Metric Cards */
+      ) : hasStorefront ? (
+        /* Storefront Metric Cards */
         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-2">
             <div className="flex items-center justify-between">
@@ -682,13 +701,68 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           </div>
         </div>
+      ) : (
+        /* Standalone Non-Store Page Metric Cards (strictly scoped to enabled modules) */
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--t3)] uppercase tracking-wider">
+                Primary Page Module
+              </span>
+              <div className="w-8 h-8 rounded-[var(--r8)] flex items-center justify-center bg-[var(--g100)] text-[var(--g600)]">
+                <Sparkles className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-lg sm:text-xl font-extrabold text-[var(--t1)] font-heading truncate">
+              {primaryModuleMeta?.label || 'Standalone Page'}
+            </div>
+            <p className="text-[11px] text-[var(--t2)] truncate">
+              {enabledModuleIds.length} active {enabledModuleIds.length === 1 ? 'module' : 'modules'} enabled
+            </p>
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--t3)] uppercase tracking-wider">
+                Leads &amp; Contacts
+              </span>
+              <div className="w-8 h-8 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-extrabold text-[var(--t1)] font-heading tabular-nums">
+                {isLoading ? '...' : summary?.totalCustomers ?? 0}
+              </span>
+              <span className="text-[11px] text-[var(--t2)] font-medium">saved leads</span>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--t3)] uppercase tracking-wider">
+                Live Public URL
+              </span>
+              <div className="w-8 h-8 rounded-[var(--r8)] bg-[var(--g100)] text-[var(--g600)] flex items-center justify-center">
+                <Globe className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-xs font-mono font-bold text-[var(--g700)] truncate pt-1">
+              {displayUrl}
+            </div>
+            <p className="text-[11px] text-[var(--t2)]">
+              Top-level standalone page
+            </p>
+          </div>
+        </div>
       )}
 
       {/* Analytics & Trends */}
 
       {/* =========================================================================
-          RECHARTS: SEPARATE CREATOR & VENDOR 7-DAY PERFORMANCE CHARTS
+          RECHARTS: CREATOR ENGAGEMENT OR STOREFRONT ORDER FULFILLMENT CHART ONLY
          ========================================================================= */}
+      {(isCreator || hasStorefront) && (
       <div className="p-5 sm:p-6 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -978,6 +1052,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* =========================================================================
           QUICK OPERATIONS & RECENT ACTIVITY
@@ -1075,7 +1150,8 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           </div>
 
-          {/* Recent Orders / Client Activity List */}
+          {/* Recent Orders (Storefront / Digital Products ONLY) */}
+          {(hasStorefront || hasDigitalProducts) && (
           <div className="p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1085,7 +1161,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <ShoppingBag className="w-4 h-4 text-[var(--g600)]" />
                 )}
                 <h3 className="text-xs font-bold text-[var(--t1)] uppercase tracking-wider font-heading">
-                  {isCreator ? 'Recent Inquiries & Activity' : 'Recent Orders'}
+                  {isCreator ? 'Recent Digital Orders' : 'Recent Orders'}
                 </h3>
               </div>
               <button
@@ -1144,7 +1220,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
               <div className="py-8 text-center bg-[var(--bg)] rounded-[var(--r12)] border border-dashed border-[var(--border)]">
                 <ShoppingBag className="w-8 h-8 text-[var(--t3)] mx-auto mb-2" />
                 <p className="text-xs font-semibold text-[var(--t1)]">
-                  {isCreator ? 'No recent client inquiries or orders yet' : 'No orders received yet'}
+                  No orders received yet
                 </p>
                 <p className="text-[11px] text-[var(--t3)] mt-0.5">
                   Share your link on WhatsApp or Instagram to reach your audience!
@@ -1152,15 +1228,16 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
 
-        {/* Right 1 Col: Public Profile / Store Marketing Card */}
+        {/* Right 1 Col: Public Page QR & Link Card */}
         <div className="space-y-4">
           <div className="p-5 rounded-[var(--r16)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-[var(--t1)] uppercase tracking-wider flex items-center gap-1.5 font-heading">
                 <QrCode className={`w-4 h-4 ${isCreator ? 'text-[var(--p500)]' : 'text-[var(--g600)]'}`} />
-                {isCreator ? 'Creator Digital Card' : 'Store Marketing Card'}
+                Page QR &amp; Link Card
               </h3>
             </div>
 
@@ -1170,7 +1247,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 {cardQrUrl ? (
                   <img
                     src={cardQrUrl}
-                    alt="Live Storefront QR Code"
+                    alt="Live Public Page QR Code"
                     className="w-full h-full object-contain rounded-[var(--r8)]"
                   />
                 ) : (
@@ -1187,7 +1264,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenStorefront}
-                  title={isCreator ? 'Click to open live portfolio' : 'Click to open live storefront'}
+                  title="Click to open live public page"
                   className={`text-xs font-bold text-[var(--t1)] transition truncate max-w-full inline-flex items-center gap-1 cursor-pointer ${
                     isCreator ? 'hover:text-[var(--p500)]' : 'hover:text-[var(--g700)]'
                   }`}
@@ -1198,7 +1275,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   }`} />
                 </button>
                 <p className={`text-[10px] font-medium ${isCreator ? 'text-[var(--p500)]' : 'text-[var(--g700)]'}`}>
-                  {isCreator ? 'Creator Profile & Portfolio' : `${bizMeta.label} • Live Store`}
+                  {primaryModuleMeta?.shortTag || bizMeta.label} • Live Page
                 </p>
               </div>
 
@@ -1220,10 +1297,10 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   className={`py-2 px-2.5 text-white text-[11px] font-bold rounded-[var(--r8)] shadow-[var(--shadow-xs)] transition flex items-center justify-center gap-1.5 cursor-pointer ${
                     isCreator ? 'bg-[var(--p500)] hover:bg-purple-700' : 'bg-[var(--g600)] hover:bg-[var(--g700)]'
                   }`}
-                  title="Open live public store in new browser tab"
+                  title="Open live public page in new browser tab"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open Store ↗</span>
+                  <span>Open Page ↗</span>
                 </button>
               </div>
 
@@ -1251,7 +1328,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                 className="w-full py-2 px-3 rounded-xl bg-[#F6FAF7] hover:bg-emerald-50 border border-[#CFE3D5] text-[#14532D] font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Agency &amp; Print QR Mode</span>
+                <span>All Pages &amp; Print QR</span>
               </button>
             </div>
 

@@ -393,6 +393,114 @@ export async function isSlugBlocked(slug: string): Promise<boolean> {
   });
 }
 
+export interface SlugAvailabilityResult {
+  available: boolean;
+  normalizedSlug: string;
+  reason?: string;
+}
+
+const RESERVED_TOP_LEVEL_SLUGS = new Set([
+  ...Array.from(BLOCKED_SLUGS),
+  'onboarding',
+  'pricing',
+  'quote-pay',
+  'privacy-policy',
+  'terms-of-service',
+  'refund-policy',
+  'contact',
+  'about',
+  'features',
+  'templates',
+  'signup',
+  'register',
+  'help',
+  'docs',
+  'app',
+  'bio',
+  'portfolio',
+  'menu',
+  'offers',
+  'reviews',
+  'affiliate',
+  'recommendations',
+]);
+
+export async function checkSlugAvailability(
+  rawSlug: string,
+  excludeBusinessId?: string
+): Promise<SlugAvailabilityResult> {
+  const normalizedSlug = generateSlug(String(rawSlug || '').replace(/^@+/, ''));
+  if (!normalizedSlug || normalizedSlug.length < 2) {
+    return {
+      available: false,
+      normalizedSlug,
+      reason: 'Slug must be at least 2 characters (letters, numbers, or hyphens).',
+    };
+  }
+
+  if (RESERVED_TOP_LEVEL_SLUGS.has(normalizedSlug)) {
+    return {
+      available: false,
+      normalizedSlug,
+      reason: `"pagebee.in/${normalizedSlug}" is a reserved PageBee system path. Choose another slug.`,
+    };
+  }
+
+  if (await isSlugBlocked(normalizedSlug)) {
+    return {
+      available: false,
+      normalizedSlug,
+      reason: `"pagebee.in/${normalizedSlug}" is blocked or reserved. Choose another slug.`,
+    };
+  }
+
+  // Fast local check across already-cached user pages
+  const localMatch = getLocalBusinesses().find(
+    (b) =>
+      b &&
+      b.status !== 'deleted' &&
+      b.id !== excludeBusinessId &&
+      (b.slug?.trim().toLowerCase() === normalizedSlug ||
+        b.username?.trim().toLowerCase().replace(/^@+/, '') === normalizedSlug)
+  );
+  if (localMatch) {
+    return {
+      available: false,
+      normalizedSlug,
+      reason: `"pagebee.in/${normalizedSlug}" is already used by "${localMatch.name}". Pick a different top-level slug.`,
+    };
+  }
+
+  if (!isQuotaCooldownActive()) {
+    try {
+      const [slugSnap, usernameSnap] = await Promise.all([
+        getDocs(query(collection(db, 'businesses'), where('slug', '==', normalizedSlug), limit(3))),
+        getDocs(query(collection(db, 'businesses'), where('username', '==', normalizedSlug), limit(3))),
+      ]);
+
+      const conflictingDoc = [...slugSnap.docs, ...usernameSnap.docs].find((d) => {
+        const docData = d.data() as Partial<BusinessProfile>;
+        return d.id !== excludeBusinessId && docData?.status !== 'deleted';
+      });
+
+      if (conflictingDoc) {
+        return {
+          available: false,
+          normalizedSlug,
+          reason: `"pagebee.in/${normalizedSlug}" is already taken. Please choose another slug.`,
+        };
+      }
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceeded('checkSlugAvailability');
+      }
+      // Fall through cleanly if offline/quota restricted
+    }
+  }
+
+  return { available: true, normalizedSlug };
+}
+
 export async function incrementShareCount(businessId: string): Promise<void> {
   try {
     const docRef = doc(db, 'businesses', businessId);
@@ -419,29 +527,58 @@ export async function createBusiness(
       ? { ...maybeData!, ownerId: dataOrOwnerId }
       : dataOrOwnerId;
 
+  const hasExplicitSlug = Boolean(data.slug && data.slug.trim().length > 0);
+  const rawSlugCandidate = generateSlug((data.slug || data.name || 'page').replace(/^@+/, '')) || 'page';
+  let finalSlug = rawSlugCandidate;
+
+  const availability = await checkSlugAvailability(finalSlug);
+  if (!availability.available) {
+    if (hasExplicitSlug) {
+      throw new Error(
+        availability.reason ||
+          `The URL "pagebee.in/${finalSlug}" is already taken. Please choose a unique slug.`
+      );
+    }
+    // Auto-generated slug collided: append short unique suffix so auto creation succeeds
+    finalSlug = `${rawSlugCandidate}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+
   const businessDocRef = doc(collection(db, 'businesses'));
   const businessId = businessDocRef.id;
   const now = Date.now();
-  const slug = data.slug || generateSlug(data.name);
+
+  const resolvedPageType =
+    data.pageType ||
+    data.specializedTemplate ||
+    (Array.isArray(data.enabledModules) && data.enabledModules.length > 0
+      ? data.enabledModules[0]
+      : undefined) ||
+    data.primaryDestination ||
+    (data.profileType === 'creator' ? 'bio' : 'storefront');
 
   const business: BusinessProfile = {
     subscriptionStatus: 'trial',
     subscriptionPlan: 'trial',
     ...data,
+    pageType: resolvedPageType,
     ownerEmail: data.ownerEmail || auth.currentUser?.email || data.email || undefined,
     id: businessId,
-    slug,
+    slug: finalSlug,
+    username: data.username ? generateSlug(data.username.replace(/^@+/, '')) || finalSlug : finalSlug,
     createdAt: now,
     updatedAt: now,
   };
 
-  // Cache locally and warm server public cache for immediate public URL availability
-  saveLocalBusiness(business);
-  syncBusinessesToServerCache([business]);
-
   try {
     const sanitized = sanitizeForFirestore(business);
     await setDoc(businessDocRef, sanitized);
+    saveLocalBusiness(business);
+    cacheSlugInMemory(business, business.slug);
+    syncBusinessesToServerCache([business]);
+    try {
+      localStorage.setItem('storelly_active_biz', business.id);
+    } catch {}
+    invalidateReadCache();
     return business;
   } catch (err: any) {
     console.warn('Direct Firestore client write note for createBusiness, attempting backend endpoint:', err);
@@ -468,7 +605,12 @@ export async function createBusiness(
         const payload = await res.json();
         if (payload.business) {
           saveLocalBusiness(payload.business);
+          cacheSlugInMemory(payload.business, payload.business.slug);
           syncBusinessesToServerCache([payload.business]);
+          try {
+            localStorage.setItem('storelly_active_biz', payload.business.id);
+          } catch {}
+          invalidateReadCache();
           return payload.business;
         }
       }

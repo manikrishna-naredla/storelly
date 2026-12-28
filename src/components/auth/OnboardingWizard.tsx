@@ -67,7 +67,7 @@ import {
   VERTICAL_RELEVANT_MODULES,
   getRelevantModulesForVertical,
 } from '../../services/businessConfig';
-import { generateSlug, createCategory, createCatalogItem, createBioLink } from '../../services/firebaseService';
+import { generateSlug, checkSlugAvailability, createCategory, createCatalogItem, createBioLink } from '../../services/firebaseService';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { sanitizePhoneNumberInput, isValidPhoneNumber } from '../../utils/phoneHelper';
 import {
@@ -88,6 +88,13 @@ import {
   getMarketPresetById,
   seedMarketPresetContent,
 } from '../../utils/marketPresets';
+import {
+  PAGE_MODULE_CARDS,
+  PAGE_MODULE_FILTER_TABS,
+  PageModuleCardItem,
+  PageModuleCartoonVisual,
+  PageModuleCategoryFilter,
+} from '../common/PageTypeCartoonCards';
 
 const EXTRA_GROWTH_TOOL_DEFS: {
   key: keyof BusinessModuleConfig;
@@ -128,6 +135,8 @@ interface OnboardingWizardProps {
   currentUserEmail?: string;
   currentUserName?: string;
   onSignOut?: () => void;
+  isAdditionalPage?: boolean;
+  existingSlugs?: string[];
 }
 
 // 17 Vendor Verticals in exact required sequence
@@ -238,9 +247,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   currentUserEmail,
   currentUserName,
   onSignOut,
+  isAdditionalPage = false,
+  existingSlugs = [],
 }) => {
-  const initialIntent = getPendingIntent() || captureIntentFromUrl(false);
-  const initialIntentMeta = getIntentMetadata(initialIntent);
+  const initialIntent = isAdditionalPage ? null : getPendingIntent() || captureIntentFromUrl(false);
+  const initialIntentMeta = initialIntent ? getIntentMetadata(initialIntent) : null;
 
   // Strict Intent-First primary module selection (exactly ONE primary intent active by default)
   const [selectedIntent, setSelectedIntent] = useState<string>(
@@ -255,13 +266,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [selectedProfileType, setSelectedProfileType] = useState<ProfileType>(
     () => initialIntentMeta?.profileType || 'vendor'
   );
-  const [step, setStep] = useState<number>(() => (initialIntentMeta ? 1 : 0));
+  const [step, setStep] = useState<number>(() => (initialIntentMeta && !isAdditionalPage ? 1 : 0));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMoreTools, setShowMoreTools] = useState<boolean>(false);
+  const [step0CategoryFilter, setStep0CategoryFilter] = useState<PageModuleCategoryFilter>('all');
+  const [failedCartoonCards, setFailedCartoonCards] = useState<Record<string, boolean>>({});
 
-  // Common Identity States (honor claimed slug from Hero link-claim bar if present)
+  // Common Identity States (honor claimed slug only on first-time signup)
   const [claimedSlug] = useState<string>(() => {
+    if (isAdditionalPage) return '';
     try {
       const raw = sessionStorage.getItem('pagebee_claimed_slug') || '';
       return raw ? generateSlug(raw) : '';
@@ -272,6 +286,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [name, setName] = useState('');
   const [username, setUsername] = useState(() => claimedSlug);
   const [slug, setSlug] = useState(() => claimedSlug);
+  const [slugCheckStatus, setSlugCheckStatus] = useState<{
+    state: 'idle' | 'checking' | 'available' | 'taken';
+    message?: string;
+  }>({ state: 'idle' });
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
   const [professionTitle, setProfessionTitle] = useState(() =>
@@ -406,11 +424,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setShowMoreTools(false);
     setStarterPath(preset.profileType === 'creator' ? 'creator_coach' : 'shop_brand');
 
-    if (!name.trim()) {
-      setName(preset.sampleBusinessName);
-      setSlug(generateSlug(preset.sampleBusinessName));
-      setUsername(generateSlug(preset.sampleBusinessName));
-    }
     if (!tagline.trim()) {
       setTagline(preset.sampleTagline);
     }
@@ -441,12 +454,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
-  // Auto-apply preset selected from landing page Template Gallery & consume claimed slug
+  // Auto-apply preset selected from landing page Template Gallery & consume claimed slug (skip on "+ New Page")
   React.useEffect(() => {
     if (claimedSlug) {
       try {
         sessionStorage.removeItem('pagebee_claimed_slug');
       } catch {}
+    }
+    if (isAdditionalPage) {
+      consumePendingMarketPreset();
+      return;
     }
     const pendingPreset = consumePendingMarketPreset();
     if (pendingPreset) {
@@ -454,6 +471,53 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Debounced live top-level slug availability verification (prevents collisions across own & global pages)
+  React.useEffect(() => {
+    const clean = generateSlug((slug || '').replace(/^@+/, ''));
+    if (!clean) {
+      setSlugCheckStatus({ state: 'idle' });
+      return;
+    }
+
+    const ownedMatch = existingSlugs.some(
+      (s) => String(s || '').trim().toLowerCase() === clean
+    );
+    if (ownedMatch) {
+      setSlugCheckStatus({
+        state: 'taken',
+        message: `You already own "pagebee.in/${clean}". Pick a unique top-level slug.`,
+      });
+      return;
+    }
+
+    let cancelled = false;
+    setSlugCheckStatus({ state: 'checking', message: `Checking pagebee.in/${clean}...` });
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await checkSlugAvailability(clean);
+        if (cancelled) return;
+        if (res.available) {
+          setSlugCheckStatus({
+            state: 'available',
+            message: `Available: pagebee.in/${res.normalizedSlug}`,
+          });
+        } else {
+          setSlugCheckStatus({
+            state: 'taken',
+            message: res.reason || `pagebee.in/${clean} is already taken.`,
+          });
+        }
+      } catch {
+        if (!cancelled) setSlugCheckStatus({ state: 'idle' });
+      }
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [slug, existingSlugs]);
 
   const handleSelectStarterPath = (path: StarterPathId, advanceStep = false) => {
     const defaultIntent =
@@ -708,10 +772,29 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       const hasSocials = Boolean(cleanInstagram || cleanWebsite || cleanYouTube || cleanTwitter || cleanLinkedIn || cleanWhatsApp);
 
+      const resolvedPageType =
+        selectedMarketPreset ||
+        strictBase.specializedTemplate ||
+        normalizeIntent(selectedIntent) ||
+        (isCreator ? 'bio' : 'storefront');
+
+      const finalSlug = generateSlug((slug || username || name).replace(/^@+/, '')) || generateSlug(name);
+
+      const resolvedPublicPageConfig = {
+        mode:
+          strictBase.intentId === 'bio' && activeEnabledModules.size === 1
+            ? ('bio_selected' as const)
+            : ('single_module' as const),
+        selectedSingleModule: strictBase.intentId,
+        bioModules: [] as string[],
+        updatedAt: now,
+      };
+
       const businessData: Omit<BusinessProfile, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'> = {
         name: name.trim(),
-        username: username.trim() || generateSlug(name),
-        slug: slug.trim() || generateSlug(name),
+        username: generateSlug((username || finalSlug).replace(/^@+/, '')) || finalSlug,
+        slug: finalSlug,
+        pageType: resolvedPageType,
         profileType: isCreator ? 'creator' : 'vendor',
         storeType: isCreator ? 'creator' : 'vendor',
         type: isCreator ? strictBase.businessType : vendorType,
@@ -736,6 +819,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         enabledSections: starterEnabledSections,
         creatorModulesConfig,
         moduleStates: creatorModulesConfig,
+        publicPageConfig: resolvedPublicPageConfig,
         primaryDestination: strictBase.primaryDestination,
         specializedTemplate: strictBase.specializedTemplate,
         status: 'active',
@@ -763,18 +847,25 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       };
 
       const activePreset = getMarketPresetById(selectedMarketPreset || strictBase.meta.marketPresetId);
-      const activeIntent = getPendingIntent() || initialIntent;
+      const activeIntent = isAdditionalPage ? null : getPendingIntent() || initialIntent;
       const baseWithPreset = activePreset
         ? {
             ...businessData,
+            pageType: activePreset.specializedTemplate || activePreset.id,
             type: activePreset.businessType,
             primaryDestination: activePreset.primaryDestination,
             specializedTemplate: activePreset.specializedTemplate,
             enabledModules: [normalizeIntent(activePreset.specializedTemplate) || selectedIntent],
             modules: { ...activePreset.modules, analytics: true },
             enabledSections: { ...activePreset.enabledSections },
-            address: businessData.address || activePreset.sampleAddress,
-            locationUrl: businessData.locationUrl || activePreset.sampleMapLink,
+            publicPageConfig: {
+              mode: 'single_module' as const,
+              selectedSingleModule: normalizeIntent(activePreset.specializedTemplate) || selectedIntent,
+              bioModules: [],
+              updatedAt: now,
+            },
+            address: businessData.address || '',
+            locationUrl: businessData.locationUrl || '',
           }
         : businessData;
 
@@ -791,8 +882,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         await seedMarketPresetContent(newBiz, activePreset.id);
       }
 
-      // Create initial category and item for vendors if provided
-      if (!isCreator && initialCategoryName.trim()) {
+      const hasStoreCatalogModule = Boolean(
+        finalModules.products ||
+          finalModules.menu ||
+          finalModules.services ||
+          finalModules.rooms ||
+          finalModules.vehicles
+      );
+
+      // Create initial category and item for storefront vendors ONLY if storefront catalog is enabled
+      if (!isCreator && hasStoreCatalogModule && initialCategoryName.trim()) {
         try {
           const cat = await createCategory(newBiz.id, {
             name: initialCategoryName.trim(),
@@ -1107,157 +1206,123 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
         <div className="w-full bg-white rounded-3xl shadow-sm border border-slate-200/90 p-5 sm:p-8 md:p-10 space-y-8">
           {/* =========================================================================
-              STEP 0: 3 CLEAR STARTER PATHS
+              STEP 0: UNIFIED 18-MODULE 2D CARTOON SHOWCASE GRID + CATEGORY FILTERS
              ========================================================================= */}
           {step === 0 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="text-center max-w-2xl mx-auto space-y-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#14532D]">
-                  Clean Intent-First Workspace
+                  {isAdditionalPage ? 'Independent Top-Level Page' : 'One Link · Every Role & Business Type'}
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900 font-heading text-balance">
-                  What are you building first?
+                  {isAdditionalPage ? 'Create a New Independent Page' : 'What are you building first?'}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
-                  We activate ONLY the single tool you pick so your dashboard stays clean. Add any extra tools anytime from + Add More Tools.
+                  {isAdditionalPage
+                    ? 'Every new page gets its own standalone top-level link (pagebee.in/your-slug) and completely isolated dashboard data.'
+                    : 'We activate ONLY the single tool you pick so your dashboard stays clean. Add any extra tools anytime from + Add More Tools.'}
                 </p>
               </div>
 
-              {/* Primary Single-Intent Goal Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch w-full pt-1">
-                {[
-                  {
-                    intentId: 'bio',
-                    title: 'Bio Links',
-                    desc: 'Share your social links, WhatsApp, and key buttons on one link-in-bio page.',
-                    icon: LinkIcon,
-                  },
-                  {
-                    intentId: 'storefront',
-                    title: 'WhatsApp Store',
-                    desc: 'List products or services with cart checkout and instant WhatsApp orders.',
-                    icon: Store,
-                  },
-                  {
-                    intentId: 'rate_card',
-                    title: 'QR Menu / Rate Card',
-                    desc: 'Publish a fast scannable service price list or menu with WhatsApp booking.',
-                    icon: ListOrdered,
-                  },
-                  {
-                    intentId: 'digital_products',
-                    title: 'Digital PDFs',
-                    desc: 'Sell or distribute paid and free downloadable PDFs, guides, and files.',
-                    icon: FileText,
-                  },
-                ].map((goal) => {
-                  const IconComp = goal.icon;
-                  const isActive = selectedIntent === goal.intentId && !selectedMarketPreset;
+              {/* Category Filter Pills */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {PAGE_MODULE_FILTER_TABS.map((tab) => {
+                  const activeFilter = step0CategoryFilter === tab.id;
                   return (
                     <button
-                      key={goal.intentId}
+                      key={tab.id}
                       type="button"
-                      onClick={() => handleSelectSingleIntent(goal.intentId, true)}
-                      className={`p-5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-4 bg-white group ${
-                        isActive
-                          ? 'border-[#14532D] ring-2 ring-[#14532D]/15 shadow-sm'
-                          : 'border-slate-200 hover:border-[#14532D]/60 hover:shadow-sm'
+                      onClick={() => setStep0CategoryFilter(tab.id)}
+                      className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                        activeFilter
+                          ? 'bg-[#14532D] text-white border-[#14532D] shadow-sm'
+                          : 'bg-[#F6FAF7] text-[#14532D] border-[#DCE8DF] hover:border-[#14532D]/50 hover:bg-white'
                       }`}
                     >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="w-10 h-10 rounded-xl bg-[#EDF7F0] text-[#14532D] flex items-center justify-center">
-                            <IconComp className="w-5 h-5" />
-                          </div>
-                          {isActive && (
-                            <span className="w-5 h-5 rounded-full bg-[#14532D] text-white flex items-center justify-center">
-                              <Check className="w-3 h-3 stroke-[3]" />
-                            </span>
-                          )}
-                        </div>
-                        <div>
-                          <h2 className="text-base font-black text-slate-900 font-heading">
-                            {goal.title}
-                          </h2>
-                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                            {goal.desc}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#14532D] group-hover:translate-x-0.5 transition-transform">
-                        <span>Start with {goal.title}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
+                      {tab.label}
                     </button>
                   );
                 })}
               </div>
 
-              {/* 1-Click Role-Tailored Market Starter Presets */}
-              <div className="pt-6 mt-2 border-t border-slate-200/80 space-y-4">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#14532D]">
-                    <Sparkles className="w-3.5 h-3.5 text-[#14532D]" />
-                    Or pick a ready-made category template
-                  </span>
-                  <h2 className="text-lg sm:text-xl font-black text-slate-900 font-heading mt-0.5">
-                    Wedding Invite, Real Estate, Leader / Trust, Printing Agency &amp; more
-                  </h2>
-                </div>
+              {/* Unified 18 2D Cartoon Illustrated Cards Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch w-full pt-1">
+                {PAGE_MODULE_CARDS.filter(
+                  (card) => step0CategoryFilter === 'all' || card.category === step0CategoryFilter
+                ).map((card: PageModuleCardItem) => {
+                  const isActive = card.marketPresetId
+                    ? selectedMarketPreset === card.marketPresetId
+                    : selectedIntent === card.intent && !selectedMarketPreset;
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-                  {MARKET_PRESETS.map((preset) => {
-                    const isSelected = selectedMarketPreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleSelectMarketPreset(preset.id, true)}
-                        className={`text-left rounded-2xl border-2 bg-white overflow-hidden transition-all cursor-pointer flex flex-col justify-between group ${
-                          isSelected
-                            ? 'border-[#14532D] ring-4 ring-[#14532D]/15 shadow-lg'
-                            : 'border-slate-200 hover:border-[#14532D]/60 hover:shadow-md'
-                        }`}
-                      >
-                        <div>
-                          <div className="relative h-28 bg-slate-100 overflow-hidden">
-                            <img
-                              src={preset.previewImage}
-                              alt={preset.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-                            <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-md bg-[#14532D] text-white text-[10px] font-bold">
-                              {preset.badge}
+                  const handleCardSelect = () => {
+                    try {
+                      sessionStorage.setItem('pagebee_selected_intent_slug', card.slug);
+                    } catch {
+                      // Ignore storage issues
+                    }
+                    if (card.marketPresetId) {
+                      handleSelectMarketPreset(card.marketPresetId, true);
+                    } else {
+                      handleSelectSingleIntent(card.intent, true);
+                    }
+                  };
+
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={handleCardSelect}
+                      aria-label={`Select ${card.title}`}
+                      className={`group h-full text-left bg-white rounded-2xl border p-4 flex flex-col justify-between transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 cursor-pointer ${
+                        isActive
+                          ? 'border-[#14532D] ring-2 ring-[#14532D]/20 shadow-md'
+                          : 'border-[#DCE8DF] hover:border-[#14532D]/55 hover:shadow-md shadow-xs'
+                      }`}
+                    >
+                      <div>
+                        <div
+                          className="relative w-full aspect-[7/8] rounded-xl border flex items-center justify-center mb-3.5 overflow-hidden"
+                          style={{
+                            backgroundColor: card.pastelBg,
+                            borderColor: card.pastelBorder,
+                          }}
+                        >
+                          <PageModuleCartoonVisual
+                            card={card}
+                            imgFailed={Boolean(failedCartoonCards[card.id])}
+                            onImageError={() =>
+                              setFailedCartoonCards((prev) =>
+                                prev[card.id] ? prev : { ...prev, [card.id]: true }
+                              )
+                            }
+                          />
+                          {isActive && (
+                            <span className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#14532D] text-white flex items-center justify-center shadow-sm">
+                              <Check className="w-3.5 h-3.5 stroke-[3]" />
                             </span>
-                          </div>
-                          <div className="p-3.5 space-y-1.5">
-                            <h3 className="text-sm font-black text-slate-900 leading-snug">
-                              {preset.title}
-                            </h3>
-                            <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
-                              {preset.tagline}
-                            </p>
-                            <ul className="pt-1.5 space-y-1 text-[10px] text-slate-700">
-                              {preset.highlights.slice(0, 3).map((item) => (
-                                <li key={item} className="flex items-center gap-1.5">
-                                  <Check className="w-3 h-3 text-[#14532D] shrink-0" />
-                                  <span className="truncate">{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
+                          )}
                         </div>
-                        <div className="px-3.5 pb-3.5 pt-2">
-                          <span className="w-full py-2 px-3 rounded-xl bg-[#F6FAF7] group-hover:bg-[#14532D] text-[#14532D] group-hover:text-white border border-[#CFE3D5] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors">
-                            <span>Use Template</span>
-                            <ArrowRight className="w-3 h-3" />
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+
+                        <h2 className="text-base font-extrabold text-slate-900 font-heading tracking-[-0.02em] leading-snug">
+                          {card.title}
+                        </h2>
+                        <p className="mt-1 text-xs text-slate-600 leading-relaxed line-clamp-2">
+                          {card.subtitle}
+                        </p>
+                      </div>
+
+                      <div className="mt-3.5 pt-3 border-t border-[#E2ECE5]/80 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F6FAF7] group-hover:bg-[#14532D] border border-[#DCE8DF] group-hover:border-[#14532D] text-[#14532D] group-hover:text-white font-mono text-[11px] font-bold transition-colors truncate">
+                          {card.previewPath}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#14532D] shrink-0 group-hover:translate-x-0.5 transition-transform">
+                          <span>Start</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1299,23 +1364,37 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Store URL Slug *
+                          Top-Level Page URL Slug *
                         </label>
                         <div className="flex items-center text-xs border border-slate-200 rounded-xl bg-slate-50 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500 transition">
-                          <span className="pl-3.5 text-slate-400 font-mono select-none">
-                            https://
+                          <span className="pl-3.5 text-slate-500 font-mono select-none shrink-0">
+                            pagebee.in/
                           </span>
                           <input
                             type="text"
                             value={slug}
-                            onChange={(e) => setSlug(generateSlug(e.target.value))}
-                            placeholder="store-slug"
-                            className="w-full py-3 text-xs bg-transparent focus:outline-hidden font-mono text-emerald-800 font-bold"
+                            onChange={(e) => {
+                              const next = generateSlug(e.target.value);
+                              setSlug(next);
+                              setUsername(next);
+                            }}
+                            placeholder="your-page-slug"
+                            className="w-full py-3 pr-3.5 text-xs bg-transparent focus:outline-hidden font-mono text-emerald-800 font-bold"
                           />
-                          <span className="pr-3.5 text-slate-500 font-mono select-none shrink-0">
-                            .pagebee.in
-                          </span>
                         </div>
+                        {slugCheckStatus.state !== 'idle' && (
+                          <p
+                            className={`mt-1.5 text-[11px] font-semibold ${
+                              slugCheckStatus.state === 'available'
+                                ? 'text-emerald-700'
+                                : slugCheckStatus.state === 'taken'
+                                ? 'text-rose-600'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {slugCheckStatus.message}
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -1406,10 +1485,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
                     <button
                       type="button"
-                      disabled={!name.trim()}
+                      disabled={!name.trim() || !slug.trim() || slugCheckStatus.state === 'taken'}
                       onClick={() => {
                         if (!name.trim()) {
-                          setError('Please enter your business name');
+                          setError('Please enter your page or business name');
+                          return;
+                        }
+                        if (!slug.trim() || slugCheckStatus.state === 'taken') {
+                          setError(slugCheckStatus.message || 'Please pick an available top-level URL slug');
                           return;
                         }
                         setError(null);
@@ -1785,7 +1868,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       );
                     })()}
 
-                    {/* First Offering / Item Tailored to Vertical */}
+                    {/* First Offering / Item Tailored to Storefront Vertical ONLY */}
+                    {Boolean(
+                      vendorModules.products ||
+                        vendorModules.menu ||
+                        vendorModules.services ||
+                        vendorModules.rooms ||
+                        vendorModules.vehicles
+                    ) && (
                     <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-4">
                       <div className="flex items-center justify-between">
                         <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
@@ -1845,6 +1935,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         suggestedPresetType="item"
                       />
                     </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-5 border-t border-slate-100">
@@ -1867,12 +1958,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       {isSubmitting ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Setting Up Storefront...</span>
+                          <span>Setting Up Page...</span>
                         </>
                       ) : (
                         <>
                           <Sparkles className="w-4 h-4 text-amber-300" />
-                          <span>Launch {name || 'Store'} Storefront</span>
+                          <span>Launch {name || 'Public'} Page</span>
                         </>
                       )}
                     </button>
@@ -1909,7 +2000,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           type="text"
                           value={name}
                           onChange={(e) => handleNameChange(e.target.value)}
-                          placeholder="e.g. Alex Rivera, DevStudio"
+                          placeholder="e.g. Your Brand, Studio or Page Name"
                           className="w-full px-4 py-3 text-sm font-semibold border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                           required
                         />
@@ -1917,22 +2008,38 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Public Handle @username *
+                          Top-Level Page URL Slug *
                         </label>
                         <div className="flex items-center text-xs border border-slate-200 rounded-xl bg-slate-50 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-500">
-                          <span className="pl-3.5 text-slate-400 font-mono">@</span>
+                          <span className="pl-3.5 text-slate-500 font-mono select-none shrink-0">
+                            pagebee.in/
+                          </span>
                           <input
                             type="text"
-                            value={username}
+                            value={slug || username}
                             onChange={(e) => {
-                              setUsername(generateSlug(e.target.value));
-                              setSlug(generateSlug(e.target.value));
+                              const next = generateSlug(e.target.value);
+                              setUsername(next);
+                              setSlug(next);
                             }}
-                            placeholder="username"
+                            placeholder="your-page-slug"
                             className="w-full py-3 pr-3 text-xs bg-transparent focus:outline-hidden font-mono text-indigo-800 font-bold"
                             required
                           />
                         </div>
+                        {slugCheckStatus.state !== 'idle' && (
+                          <p
+                            className={`mt-1.5 text-[11px] font-semibold ${
+                              slugCheckStatus.state === 'available'
+                                ? 'text-emerald-700'
+                                : slugCheckStatus.state === 'taken'
+                                ? 'text-rose-600'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {slugCheckStatus.message}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1998,10 +2105,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={!name.trim() || !whatsapp.trim()}
+                      disabled={!name.trim() || !whatsapp.trim() || !slug.trim() || slugCheckStatus.state === 'taken'}
                       onClick={() => {
                         if (!name.trim() || !whatsapp.trim()) {
                           setError('Name and contact number are required');
+                          return;
+                        }
+                        if (!slug.trim() || slugCheckStatus.state === 'taken') {
+                          setError(slugCheckStatus.message || 'Please pick an available top-level URL slug');
                           return;
                         }
                         setError(null);

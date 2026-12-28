@@ -65,7 +65,7 @@ const DEFAULT_FIELDS = (): CustomFormField[] => [
     id: `f_name_${Date.now()}`,
     label: 'Full Name / Brand Name',
     type: 'short_text',
-    placeholder: 'e.g. Ananya Sharma',
+    placeholder: 'e.g. Your Full Name',
     required: true,
   },
   {

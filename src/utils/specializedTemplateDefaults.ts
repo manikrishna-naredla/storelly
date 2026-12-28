@@ -298,8 +298,7 @@ export function buildDefaultSpecializedData(
   const phone = business?.whatsapp || business?.phone || '';
   const name = business?.name || meta.title;
   const address = business?.address || business?.city || '';
-  const mapsUrl =
-    business?.locationUrl || 'https://maps.google.com/?q=Jubilee+Hills+Hyderabad';
+  const mapsUrl = business?.locationUrl || '';
 
   const theme: SpecializedThemeConfig = {
     bgPreset: meta.defaultBg,
@@ -317,14 +316,14 @@ export function buildDefaultSpecializedData(
       theme,
       socialLinks,
       wedding: {
-        coupleNames: business?.name || 'Ananya & Rohan',
+        coupleNames: business?.name || 'Celebration Host',
         invitationLine:
           business?.tagline ||
           'Together with our families, we warmly invite you to celebrate our special day',
         eventDate: getFutureDateIso(21),
         eventTime: '10:30 AM Onwards',
-        venueName: 'Sri Lakshmi Convention Hall',
-        venueAddress: address || 'Jubilee Hills Road No. 36, Hyderabad',
+        venueName: business?.name ? `${business.name} Venue` : 'Main Event Venue',
+        venueAddress: address || 'Event Venue Address',
         mapsUrl,
         bannerImage: business?.banner || weddingImg,
         rsvpEnabled: true,
@@ -369,13 +368,13 @@ export function buildDefaultSpecializedData(
       theme,
       socialLinks,
       real_estate: {
-        agencyName: name || 'GreenLeaf Estates & Plots',
+        agencyName: name || 'Real Estate Showcase',
         tagline:
-          business?.tagline || 'HMDA Approved Open Plots & Ready-to-Move 3 BHK Flats',
+          business?.tagline || 'Approved Open Plots & Ready-to-Move Residences',
         heroTitle: 'East-Facing 3 BHK Flat — Gated Community',
         heroPrice: '₹78.5 Lakhs',
         heroArea: '1,680 Sq.Ft',
-        heroLocation: address || 'Financial District, Gachibowli, Hyderabad',
+        heroLocation: address || 'Prime Residential District',
         mapsUrl,
         videoTourUrl: '',
         heroImage: business?.banner || realEstateImg,
@@ -387,18 +386,18 @@ export function buildDefaultSpecializedData(
             priceLabel: '₹78.5 Lakhs',
             areaLabel: '1,680 Sq.Ft',
             propertyType: 'Flat',
-            location: 'Gachibowli, Hyderabad',
+            location: address || 'Prime Residential Zone',
             mapsUrl,
             image: realEstateImg,
             highlights: '2 Covered Parkings · Ready to Move · RERA Approved',
           },
           {
             id: createItemId('prop'),
-            title: 'HMDA Corner Open Plot',
+            title: 'Corner Open Plot',
             priceLabel: '₹36 Lakhs',
             areaLabel: '200 Sq.Yds',
             propertyType: 'Plot',
-            location: 'Shadnagar Highway Venture',
+            location: address || 'Highway Growth Corridor',
             mapsUrl,
             image: hotelImg,
             highlights: 'Clear Title · 40 Ft BT Road · Bank Loan Ready',
@@ -417,13 +416,13 @@ export function buildDefaultSpecializedData(
       theme,
       socialLinks,
       printing_agency: {
-        studioName: name || 'Sri Sai Print & Design Studio',
+        studioName: name || 'Print & Design Studio',
         tagline:
           business?.tagline ||
           'Fast Digital Printing, Flex Banners, Visiting Cards & Client QR Pages',
         bannerImage: business?.banner || printingImg,
         phone,
-        address: address || 'Main Market Road, Near Bus Stand',
+        address: address || 'Main Market Road',
         mapsUrl,
         services: [
           {
@@ -474,13 +473,13 @@ export function buildDefaultSpecializedData(
       theme,
       socialLinks,
       coaching: {
-        educatorName: name || 'Apex Academy & Notes Hub',
+        educatorName: name || 'Coaching & Notes Hub',
         courseTagline:
           business?.tagline ||
           'Free Chapter PDF Notes, Solved Mock Tests & Live Exam Prep Classes',
         photo: business?.logo || business?.banner || educatorImg,
         phone,
-        instituteAddress: address || 'Ameerpet Main Road, Academic Block',
+        instituteAddress: address || 'Main Campus / Online',
         pdfs: [
           {
             id: createItemId('pdf'),
@@ -516,12 +515,12 @@ export function buildDefaultSpecializedData(
       theme,
       socialLinks,
       restaurant: {
-        restaurantName: name || 'Royal Spice Dhaba & Kitchen',
+        restaurantName: name || 'Restaurant & Kitchen',
         tagline:
           business?.tagline ||
-          'Fresh Tandoor, Dum Biryani & Home-Style Meals · Order at Table',
+          'Fresh Tandoor, Biryani & Home-Style Meals · Order at Table',
         bannerImage: business?.banner || foodImg,
-        address: address || 'NH-44 Highway Corner, Near City Plaza',
+        address: address || 'Main Street',
         mapsUrl,
         phone,
         timing: '11:00 AM – 11:00 PM Daily',
@@ -539,11 +538,11 @@ export function buildDefaultSpecializedData(
           },
           {
             id: createItemId('dish'),
-            name: 'Hyderabadi Dum Biryani (Serves 2)',
+            name: 'Signature Dum Biryani (Serves 2)',
             category: 'Biryani & Rice',
             price: 290,
             isVeg: false,
-            description: 'Slow-cooked saffron basmati rice served with raita and mirchi ka salan.',
+            description: 'Slow-cooked saffron basmati rice served with raita and salan.',
             image: sweetsImg,
             isAvailable: true,
           },
@@ -577,15 +576,15 @@ export function buildDefaultSpecializedData(
     theme,
     socialLinks,
     leader_trust: {
-      name: name || 'Suresh Kumar Reddy',
-      designation: 'Ward Member & Seva Trust Chairperson',
-      constituency: address || 'Ward 14 · Main Circle Constituency',
+      name: name || 'Community & Trust Profile',
+      designation: 'Public Representative & Trust Coordinator',
+      constituency: address || 'Local Constituency & Trust Office',
       bio:
         business?.tagline ||
         'Committed to transparent public service, rapid grievance redressal, and community development initiatives.',
       photo: business?.logo || business?.banner || leaderImg,
       phone,
-      officeAddress: address || 'Public Service Office, Near Main Temple Circle',
+      officeAddress: address || 'Community Service Office',
       mapsUrl,
       volunteerPassEnabled: true,
       awards: [
@@ -599,21 +598,21 @@ export function buildDefaultSpecializedData(
           id: createItemId('awd'),
           year: '2023',
           title: 'Civic Sanitation Leadership Award',
-          description: 'Completed LED streetlight installation and drainage repairs across 12 lanes.',
+          description: 'Completed LED streetlight installation and drainage repairs across local lanes.',
         },
       ],
       works: [
         {
           id: createItemId('wrk'),
           title: 'Free Medical & Eye Check-Up Camp',
-          location: 'Community Hall, Ward 14',
+          location: 'Community Hall',
           image: clinicImg,
           description: 'Served 450+ senior citizens and families with free consultations & medicines.',
         },
         {
           id: createItemId('wrk'),
-          title: 'Annadanam & Festival Seva Drive',
-          location: 'Main Temple Grounds',
+          title: 'Community Seva & Meal Drive',
+          location: 'Main Grounds',
           image: printingImg,
           description: 'Monthly community meal program coordinated by registered local volunteers.',
         },

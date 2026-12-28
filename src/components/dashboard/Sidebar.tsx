@@ -400,8 +400,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <h4 className="text-xs font-heading font-bold truncate text-[var(--t1)]">
                   {business.name}
                 </h4>
-                <p className="text-[10px] font-medium truncate text-[var(--t3)]">
-                  {isCreator ? "Creator Page" : bizMeta.label}
+                <p className="text-[10px] font-medium truncate text-[var(--t3)] font-mono">
+                  /{business.slug} · {getIntentMetadata(business.pageType || business.publicPageConfig?.selectedSingleModule || enabledModuleIds[0])?.shortTag || (isCreator ? "Creator" : bizMeta.label)}
                 </p>
               </div>
               <button

@@ -5710,6 +5710,28 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
       return res.status(403).json({ error: "Forbidden: Business ID already belongs to another account." });
     }
 
+    const normalizedSlug = String(business.slug || business.name || "page")
+      .toLowerCase()
+      .trim()
+      .replace(/^@+/, "")
+      .replace(/[^\w\s-]/g, "")
+      .replace(/[\s_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || `page-${Date.now().toString(36).slice(-4)}`;
+
+    if (!existingSnap.exists) {
+      const slugConflictSnap = await adminDb
+        .collection("businesses")
+        .where("slug", "==", normalizedSlug)
+        .limit(3)
+        .get();
+      const hasActiveConflict = slugConflictSnap.docs.some((d) => d.id !== businessId && d.data()?.status !== "deleted");
+      if (hasActiveConflict) {
+        return res.status(409).json({
+          error: `The URL "pagebee.in/${normalizedSlug}" is already taken. Please choose another top-level slug.`,
+        });
+      }
+    }
+
     // Strip server-authoritative / privileged fields for non-admins
     const sanitizedInput: Record<string, any> = { ...business };
     if (!isPlatformAdmin) {
@@ -5732,10 +5754,22 @@ app.post("/api/businesses/create", verifyAuth, async (req: any, res: express.Res
       }
     }
 
+    const resolvedPageType =
+      sanitizedInput.pageType ||
+      sanitizedInput.specializedTemplate ||
+      (Array.isArray(sanitizedInput.enabledModules) && sanitizedInput.enabledModules.length > 0
+        ? sanitizedInput.enabledModules[0]
+        : undefined) ||
+      sanitizedInput.primaryDestination ||
+      (sanitizedInput.profileType === "creator" ? "bio" : "storefront");
+
     const now = Date.now();
     const finalBusiness = {
       ...sanitizedInput,
       id: businessId,
+      slug: normalizedSlug,
+      username: sanitizedInput.username ? String(sanitizedInput.username).toLowerCase().replace(/^@+/, "") : normalizedSlug,
+      pageType: resolvedPageType,
       ownerId: isPlatformAdmin && business.ownerId ? business.ownerId : authenticatedUid,
       ownerEmail: sanitizedInput.ownerEmail || req.user?.email || sanitizedInput.email,
       subscriptionPlan: safePlan,

@@ -21,6 +21,7 @@ import {
 } from './components/common/DashboardSkeleton';
 import { SmartImage } from './components/common/SmartImage';
 import { scheduleIdleDashboardPrefetch } from './utils/prefetchTabs';
+import { ActivePageSwitcherBar } from './components/dashboard/ActivePageSwitcherBar';
 import {
   Store,
   Briefcase,
@@ -1172,29 +1173,38 @@ function MainContent() {
     viewMode,
   ]);
 
-  // Business Selector Handler
+  // Business Selector Handler (strictly resets transient UI state and read caches so zero data mixes across pages)
   const handleSelectBusiness = (biz: BusinessProfile) => {
+    invalidateReadCache();
     selectBusiness(biz);
-    // Reset to overview to ensure no cross-profile tab state leaks
     setActiveTab('overview');
     setIsAddToolsOpen(false);
+    setIsShareModalOpen(false);
+    setActiveAlertNotification(null);
+    setIsSidebarOpen(false);
   };
 
-  // Onboarding Complete Handler
+  // Onboarding Complete Handler (switches immediately to newly created independent top-level page)
   const handleOnboardingComplete = async (newBiz: BusinessProfile) => {
+    const hadPriorPages = businesses.length > 0;
+    try {
+      localStorage.setItem('storelly_active_biz', newBiz.id);
+    } catch {}
+    invalidateReadCache();
+    setBusinesses((prev) => [newBiz, ...prev.filter((b) => b.id !== newBiz.id)]);
+    selectBusiness(newBiz);
     setIsOnboardingOpen(false);
-    await refreshBusinesses();
-    const pendingIntent = getPendingIntent() || captureIntentFromUrl(false);
+    setIsAddToolsOpen(false);
+    setIsShareModalOpen(false);
+    setActiveAlertNotification(null);
 
-    if (Array.isArray(newBiz.enabledModules) && newBiz.enabledModules.length > 0) {
-      selectBusiness(newBiz);
+    const pendingIntent = hadPriorPages ? null : getPendingIntent() || captureIntentFromUrl(false);
+
+    if (newBiz.specializedTemplate) {
+      setActiveTab('overview');
+    } else if (Array.isArray(newBiz.enabledModules) && newBiz.enabledModules.length > 0) {
       setActiveTab(mapIntentToDashboardTab(newBiz.enabledModules[0]));
-      clearPendingIntent();
-      stripIntentFromUrl();
-      return;
-    }
-
-    if (pendingIntent) {
+    } else if (pendingIntent) {
       const { targetTab, updates, updatedBusiness } = applyIntentToBusinessUpdates(
         newBiz,
         pendingIntent
@@ -1207,11 +1217,18 @@ function MainContent() {
       if (Object.keys(updates).length > 0) {
         updateBusiness(newBiz.id, updates, newBiz).catch(() => {});
       }
-      clearPendingIntent();
-      stripIntentFromUrl();
     } else {
-      selectBusiness(newBiz);
       setActiveTab('overview');
+    }
+
+    clearPendingIntent();
+    stripIntentFromUrl();
+
+    try {
+      await refreshBusinesses();
+      selectBusiness(newBiz);
+    } catch {
+      // Keep newBiz active from state/localStorage
     }
   };
 
@@ -1688,6 +1705,8 @@ function MainContent() {
           currentUserEmail={currentUser?.email || undefined}
           currentUserName={currentUser?.displayName || undefined}
           onSignOut={logout}
+          isAdditionalPage={businesses.length > 0}
+          existingSlugs={businesses.map((b) => b.slug).filter(Boolean)}
         />
       </Suspense>
     );
@@ -1792,6 +1811,22 @@ function MainContent() {
               </div>
             </div>
           )}
+
+          {/* Prominent Active Page Switcher Pill + New Independent Page Action */}
+          <ActivePageSwitcherBar
+            business={biz}
+            userBusinesses={businesses}
+            onSelectBusiness={handleSelectBusiness}
+            onCreateNewBusiness={() => {
+              clearPendingIntent();
+              setIsOnboardingOpen(true);
+            }}
+            onNavigateToPages={() => {
+              setActiveTab('agency');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+
           <Suspense fallback={<DashboardTabSkeleton />}>
             {activeTab === 'overview' && (
               <DashboardOverview
@@ -2026,14 +2061,14 @@ function MainContent() {
                 businesses={businesses}
                 selectedBusiness={biz}
                 onSelectBusiness={(clientBiz) => {
-                  selectBusiness(clientBiz);
-                  setActiveTab('overview');
+                  handleSelectBusiness(clientBiz);
                 }}
                 onOpenSettings={(clientBiz) => {
-                  selectBusiness(clientBiz);
+                  handleSelectBusiness(clientBiz);
                   setActiveTab('settings');
                 }}
                 onBusinessCreated={(newClient) => {
+                  invalidateReadCache();
                   setBusinesses((prev) => [newClient, ...prev.filter((b) => b.id !== newClient.id)]);
                 }}
                 onBusinessUpdated={(updated) => {

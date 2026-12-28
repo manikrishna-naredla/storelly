@@ -401,7 +401,7 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
                 className={INPUT_CLASS}
                 value={w.coupleNames}
                 onChange={(e) => setW({ coupleNames: e.target.value })}
-                placeholder="e.g. Ananya & Rohan"
+                placeholder="e.g. Couple or Host Names"
               />
             </div>
             <div>

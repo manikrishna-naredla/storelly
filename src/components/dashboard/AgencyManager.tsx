@@ -85,7 +85,20 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
   const [clientPhone, setClientPhone] = useState('');
   const [clientCity, setClientCity] = useState('');
   const [clientPreset, setClientPreset] = useState<
-    MarketPresetId | 'bio' | 'storefront' | 'rate_card' | 'digital_products'
+    | MarketPresetId
+    | 'bio'
+    | 'storefront'
+    | 'portfolio'
+    | 'affiliate'
+    | 'reviews'
+    | 'rate_card'
+    | 'digital_products'
+    | 'bookings'
+    | 'events'
+    | 'quotes'
+    | 'membership_passes'
+    | 'offers'
+    | 'forms'
   >('storefront');
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -248,6 +261,7 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         name: cleanName,
         slug: cleanSlug,
         username: cleanSlug,
+        pageType: preset?.specializedTemplate || strict.specializedTemplate || intentId,
         profileType: strict.profileType,
         type: strict.businessType,
         tagline: preset?.sampleTagline || `Official page for ${cleanName}`,
@@ -255,8 +269,7 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         phone: cleanPhone,
         whatsapp: cleanPhone,
         city: clientCity.trim() || undefined,
-        address: preset?.sampleAddress || clientCity.trim() || undefined,
-        locationUrl: preset?.sampleMapLink || undefined,
+        address: clientCity.trim() || undefined,
         currency: 'INR',
         currencySymbol: '₹',
         deliveryAvailable: false,
@@ -271,6 +284,7 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
         enabledModules: strict.enabledModules,
         modules: strict.modules,
         enabledSections: strict.enabledSections,
+        publicPageConfig: strict.publicPageConfig,
         specializedTemplate: preset?.specializedTemplate || strict.specializedTemplate,
         creatorModulesConfig: isCreator && !preset ? strict.creatorModulesConfig : undefined,
       });
@@ -868,8 +882,17 @@ export const AgencyManager: React.FC<AgencyManagerProps> = ({
                 >
                   <option value="bio">Bio Links (@username Hub)</option>
                   <option value="storefront">WhatsApp Store &amp; Catalog</option>
+                  <option value="portfolio">Work Portfolio</option>
+                  <option value="affiliate">Affiliate Picks</option>
+                  <option value="reviews">Customer Reviews</option>
                   <option value="rate_card">QR Menu / Service Rate Card</option>
                   <option value="digital_products">Digital PDFs &amp; Downloads</option>
+                  <option value="bookings">1:1 Consultations &amp; Bookings</option>
+                  <option value="events">Events &amp; Tickets</option>
+                  <option value="quotes">Custom Quotes</option>
+                  <option value="membership_passes">Membership Passes</option>
+                  <option value="offers">Offers &amp; Coupons</option>
+                  <option value="forms">Enquiry Forms</option>
                   {MARKET_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title} — {p.badge}

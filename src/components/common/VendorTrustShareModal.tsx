@@ -73,7 +73,7 @@ export const VendorTrustShareModal: React.FC<VendorTrustShareModalProps> = ({
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
-              <span>Trust Card (Sri Lakshmi Style)</span>
+              <span>WhatsApp Trust Card</span>
             </button>
             <button
               type="button"

@@ -151,6 +151,7 @@ export interface BusinessProfile {
   customDomain?: string; // Verified custom domain (e.g. shop.mybrand.in)
   customDomainVerified?: boolean;
   template?: string; // Active layout template id
+  pageType?: string; // Explicit top-level page type ('portfolio' | 'store' | 'bio' | 'wedding' | 'real_estate' | etc.)
   profileType?: ProfileType; // Explicit 'vendor' vs 'creator' separation
   storeType?: ProfileType; // Backward-compatible alias
   type: BusinessType;
