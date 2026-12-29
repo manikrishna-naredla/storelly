@@ -710,7 +710,27 @@ function verifyDownloadToken(token: string): {
 }
 
 export const app = express();
-const PORT = process.env.PORT || 3000;
+function resolveCliArg(flag: string): string | undefined {
+  const eqPrefix = `--${flag}=`;
+  for (let i = 0; i < process.argv.length; i++) {
+    const arg = process.argv[i];
+    if (arg === `--${flag}` && process.argv[i + 1]) {
+      return process.argv[i + 1];
+    }
+    if (arg.startsWith(eqPrefix)) {
+      return arg.slice(eqPrefix.length);
+    }
+  }
+  return undefined;
+}
+
+const cliPort = resolveCliArg("port");
+const cliHost = resolveCliArg("host") || "0.0.0.0";
+const PORT =
+  cliPort ||
+  (process.env.NGINX_PORT || process.env.NODE_ENV !== "production"
+    ? process.env.DEFAULT_APP_PORT || "3000"
+    : process.env.PORT || process.env.DEFAULT_APP_PORT || "3000");
 
 // Skip JSON/urlencoded parsing for Razorpay webhook so raw HMAC body stays intact
 const jsonParser = express.json({ limit: "50mb" });
@@ -7449,13 +7469,18 @@ if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
 }
 
 const startServer = async () => {
-  // Vite middleware for development (loaded dynamically so Vercel serverless never bundles Vite)
+  // Bind port immediately in dev while Vite initializes in background so health checks never time out
   if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
     const vitePkg = "vite";
-    const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: "spa",
+    const vitePromise = (async () => {
+      const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
+      return createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: "spa",
+      });
+    })();
+    vitePromise.catch((err) => {
+      console.error("[Vite Dev Server Init Error]:", err);
     });
 
     // Single-Page Application (SPA) HTML handler for development routes (e.g. /store/:slug, /@:slug, /portfolio/:slug)
@@ -7488,6 +7513,7 @@ const startServer = async () => {
               console.warn("[Meta Resolution Warning]:", metaErr);
             }
             try {
+              const vite = await vitePromise;
               template = await vite.transformIndexHtml(req.originalUrl, template);
             } catch (viteErr) {
               console.warn("[Vite Transform Warning]:", viteErr);
@@ -7502,7 +7528,14 @@ const startServer = async () => {
       next();
     });
 
-    app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        return vite.middlewares(req, res, next);
+      } catch (err) {
+        return next(err);
+      }
+    });
 
     // Global Express Error Handler for local/Node server
     app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -7514,8 +7547,8 @@ const startServer = async () => {
   }
 
   if (!process.env.VERCEL) {
-    const server = app.listen(Number(PORT), "0.0.0.0", () => {
-      console.log(`Server running on http://0.0.0.0:${PORT}`);
+    const server = app.listen(Number(PORT), cliHost, () => {
+      console.log(`Server running on http://${cliHost}:${PORT}`);
     });
 
     // Set generous keep-alive timeouts to prevent connection drops behind Cloud Run reverse proxies
