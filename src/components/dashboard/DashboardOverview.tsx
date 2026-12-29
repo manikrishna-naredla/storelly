@@ -91,6 +91,38 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = (props) => {
   return <StandardDashboardOverview {...props} />;
 };
 
+const OVERVIEW_CACHE_PREFIX = 'pagebee_overview_cache_v1_';
+
+interface CachedOverviewPayload {
+  summary: AnalyticsSummary | null;
+  creatorSummary: CreatorAnalyticsSummary | null;
+  weeklyTrends: WeeklyTrendItem[];
+  timestamp: number;
+}
+
+function readOverviewCache(businessId: string): CachedOverviewPayload | null {
+  if (!businessId) return null;
+  try {
+    const raw = localStorage.getItem(`${OVERVIEW_CACHE_PREFIX}${businessId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as CachedOverviewPayload;
+  } catch {
+    return null;
+  }
+}
+
+function writeOverviewCache(businessId: string, payload: Omit<CachedOverviewPayload, 'timestamp'>) {
+  if (!businessId) return;
+  try {
+    localStorage.setItem(
+      `${OVERVIEW_CACHE_PREFIX}${businessId}`,
+      JSON.stringify({ ...payload, timestamp: Date.now() })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   business,
   setActiveTab,
@@ -100,10 +132,15 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   onOpenAddTools,
 }) => {
   const { t } = useLanguage();
-  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
-  const [creatorSummary, setCreatorSummary] = useState<CreatorAnalyticsSummary | null>(null);
-  const [weeklyTrends, setWeeklyTrends] = useState<WeeklyTrendItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCache = readOverviewCache(business.id);
+  const [summary, setSummary] = useState<AnalyticsSummary | null>(() => initialCache?.summary ?? null);
+  const [creatorSummary, setCreatorSummary] = useState<CreatorAnalyticsSummary | null>(
+    () => initialCache?.creatorSummary ?? null
+  );
+  const [weeklyTrends, setWeeklyTrends] = useState<WeeklyTrendItem[]>(
+    () => initialCache?.weeklyTrends ?? []
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCache);
   const [copied, setCopied] = useState(false);
   const [copiedUrlKey, setCopiedUrlKey] = useState<string | null>(null);
   const [cardQrUrl, setCardQrUrl] = useState<string>('');
@@ -139,17 +176,31 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   useEffect(() => {
     let isMounted = true;
-    setSummary(null);
-    setCreatorSummary(null);
-    setWeeklyTrends([]);
-    async function loadData() {
+    const cached = readOverviewCache(business.id);
+    if (cached) {
+      setSummary(cached.summary ?? null);
+      setCreatorSummary(cached.creatorSummary ?? null);
+      setWeeklyTrends(cached.weeklyTrends ?? []);
+      setIsLoading(false);
+    } else {
+      setSummary(null);
+      setCreatorSummary(null);
+      setWeeklyTrends([]);
       setIsLoading(true);
+    }
+
+    async function loadData() {
       try {
         if (isCreator) {
           const creatorData = await getCreatorAnalyticsSummary(business.id, '7d');
           if (isMounted) {
             setCreatorSummary(creatorData);
             setIsLoading(false);
+            writeOverviewCache(business.id, {
+              summary: null,
+              creatorSummary: creatorData,
+              weeklyTrends: [],
+            });
           }
         } else if (hasStorefront || hasDigitalProducts) {
           const [summaryData, ordersData] = await Promise.all([
@@ -197,6 +248,11 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
 
             setWeeklyTrends(daysArr);
             setIsLoading(false);
+            writeOverviewCache(business.id, {
+              summary: summaryData,
+              creatorSummary: null,
+              weeklyTrends: daysArr,
+            });
           }
         } else {
           const summaryData = await getAnalyticsSummary(business.id);
@@ -204,6 +260,11 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             setSummary(summaryData);
             setWeeklyTrends([]);
             setIsLoading(false);
+            writeOverviewCache(business.id, {
+              summary: summaryData,
+              creatorSummary: null,
+              weeklyTrends: [],
+            });
           }
         }
       } catch (err) {
@@ -831,8 +892,8 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
         {/* Chart View */}
         <div className="w-full h-64 sm:h-72">
           {isLoading ? (
-            <div className="w-full h-full flex items-center justify-center bg-slate-50/60 rounded-2xl animate-pulse">
-              <span className="text-xs text-slate-400 font-medium">Loading weekly chart...</span>
+            <div className="w-full h-full flex items-center justify-center bg-[#F6FAF7] rounded-2xl">
+              <div className="w-6 h-6 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
             </div>
           ) : isCreator ? (
             <ResponsiveContainer width="100%" height="100%">

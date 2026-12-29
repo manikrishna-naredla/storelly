@@ -176,7 +176,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Safety fallback: prevent white screen if Firebase Auth hangs or is blocked in iframe sandbox
+    // Safety fallback: prevent blank wait if Firebase Auth is slow or blocked in iframe sandbox
     const safetyTimer = setTimeout(() => {
       setAuthLoading((prev) => {
         if (prev) {
@@ -185,7 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         return prev;
       });
-    }, 3500);
+    }, 2500);
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       clearTimeout(safetyTimer);

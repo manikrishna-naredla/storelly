@@ -369,13 +369,8 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
 
         {/* Portfolio Items Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-72 rounded-3xl bg-white border border-slate-200 animate-pulse"
-              />
-            ))}
+          <div className="py-12 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="py-12 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 space-y-2">

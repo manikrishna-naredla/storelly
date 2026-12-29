@@ -18,6 +18,7 @@ import {
   PublicPageSkeleton,
   DashboardShellSkeleton,
   AdminPageSkeleton,
+  SmoothTopProgressBar,
 } from './components/common/DashboardSkeleton';
 import { SmartImage } from './components/common/SmartImage';
 import { scheduleIdleDashboardPrefetch } from './utils/prefetchTabs';
@@ -72,6 +73,8 @@ import { BusinessProfile } from './types';
 import {
   getUserBusinesses,
   getBusinessBySlug,
+  getCachedBusinessBySlug,
+  getCachedBusinessByCustomDomain,
   resolveBusinessBySlugWithStatus,
   resolveBusinessByCustomDomainWithStatus,
   getBusinessById,
@@ -105,15 +108,15 @@ import {
 } from './services/adminService';
 import { PlatformGlobalSettings, PlatformSeoConfig } from './types/admin';
 
-const Sidebar = lazyWithRetry(() => import('./components/dashboard/Sidebar').then(m => ({ default: m.Sidebar })));
-const Header = lazyWithRetry(() => import('./components/dashboard/Header').then(m => ({ default: m.Header })));
+import { Sidebar } from './components/dashboard/Sidebar';
+import { Header } from './components/dashboard/Header';
+import { DashboardOverview } from './components/dashboard/DashboardOverview';
+import { LandingPage } from './components/landing/LandingPage';
+import { AuthModal } from './components/auth/AuthModal';
 const FloatingActionButton = lazyWithRetry(() => import('./components/dashboard/FloatingActionButton').then(m => ({ default: m.FloatingActionButton })));
-const DashboardOverview = lazyWithRetry(() => import('./components/dashboard/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
 const CatalogManager = lazyWithRetry(() => import('./components/dashboard/CatalogManager').then(m => ({ default: m.CatalogManager })));
 const OrderManager = lazyWithRetry(() => import('./components/dashboard/OrderManager').then(m => ({ default: m.OrderManager })));
 const QuotePaymentView = lazyWithRetry(() => import('./components/storefront/QuotePaymentView').then(m => ({ default: m.QuotePaymentView })));
-const LandingPage = lazyWithRetry(() => import('./components/landing/LandingPage').then(m => ({ default: m.LandingPage })));
-const AuthModal = lazyWithRetry(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
 
 const PortfolioManager = lazyWithRetry(() => import('./components/dashboard/PortfolioManager').then(m => ({ default: m.PortfolioManager })));
 const EventManager = lazyWithRetry(() => import('./components/dashboard/EventManager').then(m => ({ default: m.EventManager })));
@@ -171,23 +174,11 @@ function isMasterAdminUrl(pathname?: string | null, search?: string | null): boo
 }
 
 /**
- * Mobile-optimized tab loading placeholder
+ * Clean inline spinner for tab loading (zero gray skeleton flicker)
  */
 const DashboardTabSkeleton: React.FC = () => (
-  <div className="space-y-4 animate-pulse p-2 sm:p-4">
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200">
-      <div className="space-y-2">
-        <div className="h-6 bg-slate-200 rounded-lg w-48" />
-        <div className="h-3.5 bg-slate-200 rounded-md w-72" />
-      </div>
-      <div className="h-10 bg-slate-200 rounded-xl w-32" />
-    </div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-      <div className="h-36 bg-slate-200 rounded-2xl" />
-      <div className="h-36 bg-slate-200 rounded-2xl" />
-      <div className="h-36 bg-slate-200 rounded-2xl" />
-    </div>
-    <div className="h-64 bg-slate-200 rounded-2xl w-full" />
+  <div className="py-16 flex items-center justify-center select-none">
+    <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
   </div>
 );
 
@@ -560,15 +551,32 @@ function MainContent() {
     retryLoadBusinesses,
   } = useAuth();
 
-  // Platform Global Settings & Startup Firestore Sync
-  const [platformGlobalSettings, setPlatformGlobalSettings] = useState<PlatformGlobalSettings | null>(null);
-  const [platformSeoConfig, setPlatformSeoConfig] = useState<PlatformSeoConfig | null>(null);
+  // Platform Global Settings & Startup Firestore Sync (hydrated immediately, deferred on public routes)
+  const [platformGlobalSettings, setPlatformGlobalSettings] = useState<PlatformGlobalSettings | null>(() => {
+    try {
+      const raw = localStorage.getItem('pagebee_platform_settings_cache');
+      if (raw) return (JSON.parse(raw) as { global?: PlatformGlobalSettings })?.global || null;
+    } catch {}
+    return null;
+  });
+  const [platformSeoConfig, setPlatformSeoConfig] = useState<PlatformSeoConfig | null>(() => {
+    try {
+      const raw = localStorage.getItem('pagebee_platform_settings_cache');
+      if (raw) return (JSON.parse(raw) as { seo?: PlatformSeoConfig })?.seo || null;
+    } catch {}
+    return null;
+  });
 
   useEffect(() => {
     let isMounted = true;
+    const isInitialPublicRoute = Boolean(
+      typeof window !== 'undefined' &&
+        (resolvePublicRouteFromUrl().slug || resolvePublicRouteFromUrl().customDomainHost)
+    );
+
     async function initPlatformSettings() {
       try {
-        const [global, branding, seo, domains] = await Promise.all([
+        const [global, _branding, seo, _domains] = await Promise.all([
           adminGetGlobalSettings(),
           adminGetBranding(),
           adminGetSeoConfig(),
@@ -577,13 +585,20 @@ function MainContent() {
         if (isMounted) {
           setPlatformGlobalSettings(global);
           setPlatformSeoConfig(seo);
+          try {
+            localStorage.setItem('pagebee_platform_settings_cache', JSON.stringify({ global, seo }));
+          } catch {}
         }
       } catch (err) {
         console.warn('Error loading platform settings at startup:', err);
       }
     }
 
-    initPlatformSettings();
+    const delayMs = isInitialPublicRoute ? 1800 : 0;
+    const bootTimer = delayMs > 0 ? window.setTimeout(initPlatformSettings, delayMs) : null;
+    if (delayMs === 0) {
+      initPlatformSettings();
+    }
 
     const handleGlobalSettingsChanged = (e: any) => {
       if (e?.detail) {
@@ -601,6 +616,7 @@ function MainContent() {
 
     return () => {
       isMounted = false;
+      if (bootTimer) window.clearTimeout(bootTimer);
       window.removeEventListener('storelly_global_settings_changed', handleGlobalSettingsChanged);
       window.removeEventListener('storelly_seo_changed', handleSeoChanged);
     };
@@ -685,14 +701,20 @@ function MainContent() {
     };
   }, [activeAlertNotification]);
 
-  // Public Storefront Resolution States
+  // Public Storefront Resolution States (synchronously hydrated from memory/local cache to avoid loading flashes)
   const [publicRouteInfo, setPublicRouteInfo] = useState<PublicRouteInfo>(() => resolvePublicRouteFromUrl());
   const publicStoreSlug = publicRouteInfo.slug;
   const publicCustomDomainHost = publicRouteInfo.customDomainHost || null;
-  const [publicBusiness, setPublicBusiness] = useState<BusinessProfile | null>(null);
-  const [isLoadingPublicStore, setIsLoadingPublicStore] = useState<boolean>(
-    Boolean(publicRouteInfo.slug || publicRouteInfo.customDomainHost)
-  );
+  const [publicBusiness, setPublicBusiness] = useState<BusinessProfile | null>(() => {
+    if (publicRouteInfo.slug) return getCachedBusinessBySlug(publicRouteInfo.slug);
+    if (publicRouteInfo.customDomainHost) return getCachedBusinessByCustomDomain(publicRouteInfo.customDomainHost);
+    return null;
+  });
+  const [isLoadingPublicStore, setIsLoadingPublicStore] = useState<boolean>(() => {
+    if (publicRouteInfo.slug) return !getCachedBusinessBySlug(publicRouteInfo.slug);
+    if (publicRouteInfo.customDomainHost) return !getCachedBusinessByCustomDomain(publicRouteInfo.customDomainHost);
+    return false;
+  });
   const [publicStoreNotFound, setPublicStoreNotFound] = useState(false);
   const [publicStoreQuotaExceeded, setPublicStoreQuotaExceeded] = useState(false);
 
@@ -891,7 +913,7 @@ function MainContent() {
   // Fetch and resolve public business whenever publicRouteInfo.slug or customDomainHost changes
   const resolvePublicStore = useCallback(async (slug: string, forceFresh = false) => {
     const cleanSlug = slug.trim().replace(/^@/, '').toLowerCase();
-    // Fast-path: if signed-in owner's businesses are already loaded and match, resolve instantly
+    // Fast-path 1: signed-in owner's businesses
     const ownedMatch = (businesses || []).find(
       (b) =>
         b &&
@@ -909,20 +931,36 @@ function MainContent() {
       return;
     }
 
-    try {
+    // Fast-path 2: instant memory/localStorage cache while refreshing quietly in background
+    const cachedMatch = !forceFresh ? getCachedBusinessBySlug(slug) : null;
+    if (cachedMatch) {
+      setPublicBusiness(cachedMatch);
+      setPublicStoreNotFound(false);
+      setPublicStoreQuotaExceeded(false);
+      setIsLoadingPublicStore(false);
+      setViewMode('storefront');
+    } else {
       setIsLoadingPublicStore(true);
       setPublicStoreNotFound(false);
       setPublicStoreQuotaExceeded(false);
+    }
+
+    try {
       if (forceFresh) {
         clearQuotaCooldown();
       }
-      const { business: biz, quotaExceeded } = await resolveBusinessBySlugWithStatus(slug);
-      if (biz) {
+      const { business: biz, quotaExceeded, blocked } = await resolveBusinessBySlugWithStatus(slug);
+      if (blocked) {
+        setPublicBusiness(null);
+        setPublicStoreNotFound(true);
+        setPublicStoreQuotaExceeded(false);
+        setViewMode('storefront');
+      } else if (biz) {
         setPublicBusiness(biz);
         setPublicStoreNotFound(false);
         setPublicStoreQuotaExceeded(false);
         setViewMode('storefront');
-      } else {
+      } else if (!cachedMatch || !quotaExceeded) {
         setPublicBusiness(null);
         setPublicStoreNotFound(true);
         setPublicStoreQuotaExceeded(quotaExceeded);
@@ -930,20 +968,32 @@ function MainContent() {
       }
     } catch (err) {
       console.error('Error resolving store by slug:', err);
-      setPublicBusiness(null);
-      setPublicStoreNotFound(true);
-      setPublicStoreQuotaExceeded(false);
-      setViewMode('storefront');
+      if (!cachedMatch) {
+        setPublicBusiness(null);
+        setPublicStoreNotFound(true);
+        setPublicStoreQuotaExceeded(false);
+        setViewMode('storefront');
+      }
     } finally {
       setIsLoadingPublicStore(false);
     }
   }, [businesses]);
 
   const resolvePublicStoreByCustomDomain = useCallback(async (host: string, forceFresh = false) => {
-    try {
+    const cachedMatch = !forceFresh ? getCachedBusinessByCustomDomain(host) : null;
+    if (cachedMatch) {
+      setPublicBusiness(cachedMatch);
+      setPublicStoreNotFound(false);
+      setPublicStoreQuotaExceeded(false);
+      setIsLoadingPublicStore(false);
+      setViewMode('storefront');
+    } else {
       setIsLoadingPublicStore(true);
       setPublicStoreNotFound(false);
       setPublicStoreQuotaExceeded(false);
+    }
+
+    try {
       if (forceFresh) {
         clearQuotaCooldown();
       }
@@ -953,7 +1003,7 @@ function MainContent() {
         setPublicStoreNotFound(false);
         setPublicStoreQuotaExceeded(false);
         setViewMode('storefront');
-      } else {
+      } else if (!cachedMatch || !quotaExceeded) {
         setPublicBusiness(null);
         setPublicStoreNotFound(true);
         setPublicStoreQuotaExceeded(quotaExceeded);
@@ -961,10 +1011,12 @@ function MainContent() {
       }
     } catch (err) {
       console.error('Error resolving store by custom domain:', err);
-      setPublicBusiness(null);
-      setPublicStoreNotFound(true);
-      setPublicStoreQuotaExceeded(false);
-      setViewMode('storefront');
+      if (!cachedMatch) {
+        setPublicBusiness(null);
+        setPublicStoreNotFound(true);
+        setPublicStoreQuotaExceeded(false);
+        setViewMode('storefront');
+      }
     } finally {
       setIsLoadingPublicStore(false);
     }
@@ -1318,15 +1370,13 @@ function MainContent() {
           }}
         />
         {isAuthModalOpen && (
-          <Suspense fallback={null}>
-            <AuthModal
-              isOpen={isAuthModalOpen}
-              onClose={() => setIsAuthModalOpen(false)}
-              initialMode={authModalMode}
-              activeIntent={authModalIntent}
-              allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
-            />
-          </Suspense>
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            onClose={() => setIsAuthModalOpen(false)}
+            initialMode={authModalMode}
+            activeIntent={authModalIntent}
+            allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
+          />
         )}
       </>
     );
@@ -1337,7 +1387,7 @@ function MainContent() {
   // ==========================================
   if (legalPage) {
     return (
-      <Suspense fallback={<PublicPageSkeleton />}>
+      <Suspense fallback={<SmoothTopProgressBar />}>
         <LegalPagesView
           page={legalPage}
           onNavigate={(slug) => {
@@ -1516,6 +1566,7 @@ function MainContent() {
       return (
         <div className="relative">
           <ViewRouter
+            key={targetBusiness.id}
             viewMode={targetView === 'store' ? 'storefront' : targetView === 'bio' ? 'biolink' : targetView}
             targetBusiness={targetBusiness}
             isOwner={isVerifiedOwner}
@@ -1600,7 +1651,7 @@ function MainContent() {
   // ROUTE 2: AUTHENTICATION & LOADING GATES
   // ==========================================
   if (authLoading || (currentUser && businessLoading)) {
-    return <PublicPageSkeleton />;
+    return <DashboardShellSkeleton />;
   }
 
   // Business Resolution Error Gate (Network/Firestore error - NEVER send to onboarding on error!)
@@ -1636,10 +1687,10 @@ function MainContent() {
     );
   }
 
-  // If User is Not Logged In -> Show Full SaaS Landing Page Experience
+  // If User is Not Logged In -> Show Full SaaS Landing Page Experience immediately
   if (!currentUser) {
     return (
-      <Suspense fallback={<PublicPageSkeleton />}>
+      <>
         <LandingPage
           onOpenAuth={(mode, intent) => {
             if (intent) {
@@ -1665,7 +1716,7 @@ function MainContent() {
             allowNewRegistrations={platformGlobalSettings?.allowNewRegistrations ?? true}
           />
         )}
-      </Suspense>
+      </>
     );
   }
 
@@ -1729,52 +1780,48 @@ function MainContent() {
   return (
     <div key={biz.id} className="min-h-screen bg-slate-100/70 flex font-sans text-slate-900 w-full overflow-x-hidden">
       {/* Sidebar Navigation */}
-      <Suspense fallback={null}>
-        <Sidebar
-          activeTab={activeTab}
-          setActiveTab={(tab) => {
-            setActiveTab(tab);
-            setIsSidebarOpen(false);
-          }}
-          business={biz}
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
-          onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
-          onLogout={logout}
-          onOpenMasterAdmin={() => setIsMasterAdminMode(true)}
-          onOpenAddTools={() => setIsAddToolsOpen(true)}
-        />
-      </Suspense>
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={(tab) => {
+          setActiveTab(tab);
+          setIsSidebarOpen(false);
+        }}
+        business={biz}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
+        onLogout={logout}
+        onOpenMasterAdmin={() => setIsMasterAdminMode(true)}
+        onOpenAddTools={() => setIsAddToolsOpen(true)}
+      />
 
       {/* Main Workspace Area: lg:pl-64 guarantees zero overlap with fixed sidebar on desktop */}
       <div className="flex-1 flex flex-col min-w-0 w-full lg:pl-64 overflow-x-hidden">
         {/* Top Header */}
-        <Suspense fallback={<div className="h-16 bg-white border-b border-slate-200 animate-pulse" />}>
-          <Header
-            business={biz}
-            userBusinesses={businesses}
-            onSelectBusiness={handleSelectBusiness}
-            onCreateNewBusiness={() => setIsOnboardingOpen(true)}
-            onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-            onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
-            onOpenShareModal={() => setIsShareModalOpen(true)}
-            onNavigateToNotifications={() => {
-              setActiveTab('notifications');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToCrm={() => {
-              setActiveTab('customers');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToPages={() => {
-              setActiveTab('agency');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            userName={currentUser.displayName || currentUser.email}
-            onLogout={logout}
-            onOpenSettings={() => setActiveTab('settings')}
-          />
-        </Suspense>
+        <Header
+          business={biz}
+          userBusinesses={businesses}
+          onSelectBusiness={handleSelectBusiness}
+          onCreateNewBusiness={() => setIsOnboardingOpen(true)}
+          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+          onOpenStorefront={() => navigateToStorefront(biz.slug, undefined, true)}
+          onOpenShareModal={() => setIsShareModalOpen(true)}
+          onNavigateToNotifications={() => {
+            setActiveTab('notifications');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateToCrm={() => {
+            setActiveTab('customers');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateToPages={() => {
+            setActiveTab('agency');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          userName={currentUser.displayName || currentUser.email}
+          onLogout={logout}
+          onOpenSettings={() => setActiveTab('settings')}
+        />
 
         {/* Tab Content Router */}
         <main className="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">

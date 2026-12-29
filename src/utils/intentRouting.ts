@@ -12,6 +12,39 @@ import type { SpecializedTemplateId } from '../types/specializedTemplates';
 import type { DashboardTab } from '../components/dashboard/Sidebar';
 
 export const PENDING_INTENT_STORAGE_KEY = 'pagebee_pending_intent';
+export const PENDING_VERTICAL_STORAGE_KEY = 'pagebee_pending_vertical';
+
+export function persistPendingVertical(vertical: BusinessType | string | null | undefined): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (vertical && String(vertical).trim()) {
+      sessionStorage.setItem(PENDING_VERTICAL_STORAGE_KEY, String(vertical).trim());
+    } else {
+      sessionStorage.removeItem(PENDING_VERTICAL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export function getPendingVertical(): BusinessType | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = sessionStorage.getItem(PENDING_VERTICAL_STORAGE_KEY);
+    return val ? (val as BusinessType) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingVertical(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem(PENDING_VERTICAL_STORAGE_KEY);
+  } catch {
+    // Ignore storage issues
+  }
+}
 
 export type StarterPathId = 'creator_coach' | 'shop_brand' | 'freelancer_pro';
 
@@ -666,18 +699,28 @@ export function buildStrictSingleIntentConfig(
   });
 
   if (normalized === 'storefront' && verticalType) {
-    if (verticalType === 'restaurant' || verticalType === 'bakery') {
+    if (verticalType === 'restaurant') {
       modules.menu = true;
+      modules.table_delivery = true;
       modules.products = false;
+    } else if (verticalType === 'bakery') {
+      modules.products = true;
+      modules.menu = true;
+      modules.cart_ordering = true;
     } else if (verticalType === 'salon' || verticalType === 'clinic' || verticalType === 'services' || verticalType === 'agency') {
       modules.services = true;
+      modules.booking_appointments = true;
       modules.products = false;
     } else if (verticalType === 'hotel') {
       modules.rooms = true;
+      modules.stay_booking = true;
       modules.products = false;
+      modules.cart_ordering = false;
     } else if (verticalType === 'rental') {
       modules.vehicles = true;
+      modules.rental_booking = true;
       modules.products = false;
+      modules.cart_ordering = false;
     }
   }
 
@@ -762,8 +805,29 @@ export function toggleWorkspaceTool(
       baseModules[key] = enabled;
     });
     if (normalized === 'storefront' && enabled) {
-      baseModules.products = true;
-      baseModules.cart_ordering = true;
+      if (business.type === 'hotel') {
+        baseModules.rooms = true;
+        baseModules.stay_booking = true;
+        baseModules.products = false;
+        baseModules.cart_ordering = false;
+      } else if (business.type === 'rental') {
+        baseModules.vehicles = true;
+        baseModules.rental_booking = true;
+        baseModules.products = false;
+        baseModules.cart_ordering = false;
+      } else if (business.type === 'restaurant') {
+        baseModules.menu = true;
+        baseModules.table_delivery = true;
+        baseModules.products = false;
+        baseModules.cart_ordering = true;
+      } else if (business.type === 'salon' || business.type === 'clinic') {
+        baseModules.services = true;
+        baseModules.booking_appointments = true;
+        baseModules.products = false;
+      } else {
+        baseModules.products = true;
+        baseModules.cart_ordering = true;
+      }
     }
   } else {
     (baseModules as Record<string, boolean | undefined>)[normalized] = enabled;

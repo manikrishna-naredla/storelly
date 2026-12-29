@@ -28,13 +28,16 @@ import {
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
 import {
-  applyIntentToBusinessUpdates,
   buildStrictSingleIntentConfig,
   captureIntentFromUrl,
+  clearPendingIntent,
+  clearPendingVertical,
   getIntentMetadata,
   getPendingIntent,
+  getPendingVertical,
   normalizeIntent,
   persistPendingIntent,
+  persistPendingVertical,
 } from '../../utils/intentRouting';
 import {
   MarketPresetId,
@@ -48,6 +51,8 @@ import {
   PageModuleCardItem,
   PageModuleCartoonVisual,
   PageModuleCategoryFilter,
+  PageModuleSubOption,
+  PageModuleSubOptionModal,
 } from '../common/PageTypeCartoonCards';
 
 interface OnboardingWizardProps {
@@ -75,6 +80,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const initialIntent = isAdditionalPage
     ? null
     : getPendingIntent() || captureIntentFromUrl(false);
+  const initialVertical = isAdditionalPage ? null : getPendingVertical();
   const initialIntentMeta = initialIntent ? getIntentMetadata(initialIntent) : null;
 
   // Strict Intent-First primary module selection (exactly ONE primary intent active)
@@ -88,7 +94,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     () => initialIntentMeta?.profileType || 'vendor'
   );
   const [vendorType, setVendorType] = useState<BusinessType>(
-    () => initialIntentMeta?.defaultBusinessType || 'retail'
+    () => initialVertical || initialIntentMeta?.defaultBusinessType || 'retail'
   );
 
   // Skip Step 0 whenever user already clicked a role/module card on the landing page
@@ -99,6 +105,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [step0CategoryFilter, setStep0CategoryFilter] =
     useState<PageModuleCategoryFilter>('all');
+  const [subOptionModalCard, setSubOptionModalCard] =
+    useState<PageModuleCardItem | null>(null);
   const [failedCartoonCards, setFailedCartoonCards] = useState<Record<string, boolean>>({});
   const [showOptionalDetails, setShowOptionalDetails] = useState<boolean>(false);
 
@@ -132,14 +140,19 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
-  const handleSelectSingleIntent = (rawIntent: string, advanceStep = true) => {
-    const strict = buildStrictSingleIntentConfig(rawIntent);
+  const handleSelectSingleIntent = (
+    rawIntent: string,
+    advanceStep = true,
+    explicitVertical?: BusinessType
+  ) => {
+    const strict = buildStrictSingleIntentConfig(rawIntent, explicitVertical);
     setSelectedIntent(strict.intentId);
     setSelectedMarketPreset(strict.meta.marketPresetId || null);
     setSelectedProfileType(strict.profileType);
-    setVendorType(strict.businessType);
+    setVendorType(explicitVertical || strict.businessType);
     setError(null);
     persistPendingIntent(strict.intentId);
+    persistPendingVertical(explicitVertical || null);
 
     if (advanceStep) {
       setStep(1);
@@ -158,6 +171,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setVendorType(preset.businessType);
     setError(null);
     persistPendingIntent(strict.intentId);
+    persistPendingVertical(preset.businessType);
 
     if (!tagline.trim()) {
       setTagline(preset.sampleTagline);
@@ -179,9 +193,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
     if (isAdditionalPage) {
       consumePendingMarketPreset();
+      clearPendingVertical();
       return;
     }
     const pendingPreset = consumePendingMarketPreset();
+    clearPendingVertical();
     if (pendingPreset) {
       handleSelectMarketPreset(pendingPreset, true);
     }
@@ -236,12 +252,33 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   }, [slug, existingSlugs]);
 
   const activeIntentMeta = getIntentMetadata(selectedIntent) || getIntentMetadata('storefront')!;
+  const selectedSubOption: PageModuleSubOption | undefined = PAGE_MODULE_CARDS.flatMap(
+    (card) => card.subOptions || []
+  ).find(
+    (opt) =>
+      opt.intent === selectedIntent &&
+      (!opt.verticalType || opt.verticalType === vendorType) &&
+      (!opt.marketPresetId || opt.marketPresetId === selectedMarketPreset)
+  );
   const selectedModuleCard: PageModuleCardItem | undefined =
     PAGE_MODULE_CARDS.find((card) =>
       selectedMarketPreset
         ? card.marketPresetId === selectedMarketPreset
-        : card.intent === selectedIntent
-    ) || PAGE_MODULE_CARDS.find((card) => card.intent === selectedIntent);
+        : card.intent === selectedIntent &&
+          Boolean(card.verticalType) &&
+          card.verticalType === vendorType
+    ) ||
+    PAGE_MODULE_CARDS.find((card) =>
+      card.subOptions?.some(
+        (opt) =>
+          opt.intent === selectedIntent &&
+          (!opt.verticalType || opt.verticalType === vendorType)
+      )
+    ) ||
+    PAGE_MODULE_CARDS.find(
+      (card) => card.intent === selectedIntent && (!card.verticalType || card.verticalType === vendorType)
+    ) ||
+    PAGE_MODULE_CARDS.find((card) => card.intent === selectedIntent);
 
   const handleFinalSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -267,7 +304,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       const cleanWhatsApp = whatsapp.trim();
       const strictBase = buildStrictSingleIntentConfig(
         selectedIntent || (selectedProfileType === 'creator' ? 'bio' : 'storefront'),
-        selectedProfileType === 'vendor' ? vendorType : undefined
+        vendorType
       );
       const isCreator = strictBase.profileType === 'creator';
 
@@ -452,14 +489,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           }
         : businessData;
 
-      const finalPayload = !activePreset
-        ? {
-            ...baseWithPreset,
-            ...applyIntentToBusinessUpdates(baseWithPreset as BusinessProfile, strictBase.intentId)
-              .updates,
-          }
-        : baseWithPreset;
+      const finalPayload = baseWithPreset;
 
+      clearPendingIntent();
+      clearPendingVertical();
       const newBiz = await createBusinessFn(finalPayload);
 
       if (activePreset) {
@@ -477,9 +510,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       // Seed one default category cleanly for Storefront vendors
       if (!isCreator && hasStoreCatalogModule) {
         try {
+          const defaultCatName =
+            vendorType === 'hotel'
+              ? 'Deluxe Rooms'
+              : vendorType === 'rental'
+              ? 'Vehicles'
+              : vendorType === 'grocery'
+              ? 'Daily Essentials'
+              : vendorType === 'bakery'
+              ? 'Fresh Food & Sweets'
+              : vendorType === 'electronics'
+              ? 'Mobiles & Gadgets'
+              : 'Featured';
           await createCategory(newBiz.id, {
-            name: 'Featured',
-            slug: 'featured',
+            name: defaultCatName,
+            slug: generateSlug(defaultCatName) || 'featured',
             sortOrder: 0,
             isActive: true,
           });
@@ -514,8 +559,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
-  const displayModuleLabel = selectedModuleCard?.title || activeIntentMeta.label;
-  const displayModuleDescription = selectedModuleCard?.subtitle || activeIntentMeta.description;
+  const displayModuleLabel =
+    selectedSubOption?.label || selectedModuleCard?.title || activeIntentMeta.label;
+  const displayModuleDescription =
+    selectedSubOption?.description ||
+    selectedModuleCard?.subtitle ||
+    activeIntentMeta.description;
 
   return (
     <div className="min-h-screen bg-[#F6FAF7] text-[#0F172A] flex flex-col font-sans selection:bg-emerald-100 selection:text-emerald-900">
@@ -541,7 +590,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               className="text-xs font-bold text-[#14532D] hover:bg-[#F0FDF4] px-3 py-1.5 rounded-xl border border-[#DCE8DF] transition flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>All 18 Modules</span>
+              <span>All Modules</span>
             </button>
           )}
 
@@ -634,6 +683,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   : selectedIntent === card.intent && !selectedMarketPreset;
 
                 const handleCardSelect = () => {
+                  if (card.subOptions && card.subOptions.length > 0) {
+                    setSubOptionModalCard(card);
+                    return;
+                  }
                   try {
                     sessionStorage.setItem('pagebee_selected_intent_slug', card.slug);
                   } catch {
@@ -642,7 +695,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   if (card.marketPresetId) {
                     handleSelectMarketPreset(card.marketPresetId, true);
                   } else {
-                    handleSelectSingleIntent(card.intent, true);
+                    handleSelectSingleIntent(card.intent, true, card.verticalType);
                   }
                 };
 
@@ -927,6 +980,24 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           </form>
         )}
       </main>
+
+      <PageModuleSubOptionModal
+        card={subOptionModalCard}
+        onClose={() => setSubOptionModalCard(null)}
+        onSelectOption={(opt) => {
+          setSubOptionModalCard(null);
+          try {
+            sessionStorage.setItem('pagebee_selected_intent_slug', opt.slugSuggestion);
+          } catch {
+            // Ignore storage issues
+          }
+          if (opt.marketPresetId) {
+            handleSelectMarketPreset(opt.marketPresetId, true);
+          } else {
+            handleSelectSingleIntent(opt.intent, true, opt.verticalType);
+          }
+        }}
+      />
     </div>
   );
 };

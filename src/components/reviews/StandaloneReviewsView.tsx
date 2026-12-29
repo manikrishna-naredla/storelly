@@ -31,13 +31,24 @@ interface StandaloneReviewsViewProps {
   isOwner?: boolean;
 }
 
+const readReviewsCache = (bizId: string): Review[] | null => {
+  if (!bizId) return null;
+  try {
+    const raw = localStorage.getItem(`storelly_reviews_cache_${bizId}`);
+    return raw ? (JSON.parse(raw) as Review[]) : null;
+  } catch {
+    return null;
+  }
+};
+
 export const StandaloneReviewsView: React.FC<StandaloneReviewsViewProps> = ({
   business,
   onBackToDashboard,
   isOwner = false,
 }) => {
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCachedReviews = readReviewsCache(business.id);
+  const [reviews, setReviews] = useState<Review[]>(() => initialCachedReviews || []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCachedReviews);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [submittedNotice, setSubmittedNotice] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -49,9 +60,9 @@ export const StandaloneReviewsView: React.FC<StandaloneReviewsViewProps> = ({
   const reviewsUrl = getModuleDeepUrl(business, 'reviews');
   const storeUrl = getModuleDeepUrl(business, 'catalog');
 
-  const fetchReviews = async () => {
+  const fetchReviews = async (silent = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) setIsLoading(true);
       const data = await getReviews(business.id);
       const visible = (data || [])
         .filter((r) => r.status === 'published' || r.isApproved === true || !r.status)
@@ -61,6 +72,9 @@ export const StandaloneReviewsView: React.FC<StandaloneReviewsViewProps> = ({
           return (b.createdAt || 0) - (a.createdAt || 0);
         });
       setReviews(visible);
+      try {
+        localStorage.setItem(`storelly_reviews_cache_${business.id}`, JSON.stringify(visible));
+      } catch {}
     } catch (err) {
       console.error('Error fetching reviews:', err);
     } finally {
@@ -71,7 +85,14 @@ export const StandaloneReviewsView: React.FC<StandaloneReviewsViewProps> = ({
   useEffect(() => {
     document.title = `Customer Reviews — ${business.name}`;
     recordAnalyticsEvent(business.id, 'review_view', { slug: business.slug }).catch(() => {});
-    fetchReviews();
+    const cached = readReviewsCache(business.id);
+    if (cached) {
+      setReviews(cached);
+      setIsLoading(false);
+      fetchReviews(true);
+    } else {
+      fetchReviews(false);
+    }
   }, [business.id, business.slug, business.name]);
 
   const hasReviews = reviews.length > 0;

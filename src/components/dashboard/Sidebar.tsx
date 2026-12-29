@@ -239,12 +239,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const IconComp = MODULE_ICON_MAP[modId] || Sparkles;
 
     if (modId === "storefront") {
+      const isHotelBiz = business?.type === "hotel" || business?.modules?.stay_booking === true;
+      const isRentalBiz = business?.type === "rental" || business?.modules?.rental_booking === true;
       if (!seenTabs.has("catalog")) {
         seenTabs.add("catalog");
         activeModuleNavItems.push({
           key: "storefront-catalog",
           tab: "catalog",
-          label: meta.sidebarLabel,
+          label: isHotelBiz ? "Rooms & Stays" : isRentalBiz ? "Vehicle Fleet" : meta.sidebarLabel,
           icon: Store,
           isActive: activeTab === "catalog",
         });
@@ -254,12 +256,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         activeModuleNavItems.push({
           key: "storefront-categories",
           tab: "categories",
-          label: "Categories",
+          label: isHotelBiz ? "Room Types" : isRentalBiz ? "Vehicle Categories" : "Categories",
           icon: Layers,
           isActive: activeTab === "categories",
         });
       }
-      if (!seenTabs.has("orders")) {
+      if ((isHotelBiz || isRentalBiz) && !seenTabs.has("bookings")) {
+        seenTabs.add("bookings");
+        activeModuleNavItems.push({
+          key: "storefront-bookings",
+          tab: "bookings",
+          label: isHotelBiz ? "Stay Bookings" : "Rental Bookings",
+          icon: CalendarCheck,
+          isActive: activeTab === "bookings",
+        });
+      } else if (!isHotelBiz && !isRentalBiz && !seenTabs.has("orders")) {
         seenTabs.add("orders");
         activeModuleNavItems.push({
           key: "storefront-orders",

@@ -86,15 +86,32 @@ interface Props {
   onOpenStorefront?: () => void;
 }
 
+const readBioCache = (bizId: string): Record<string, any> | null => {
+  if (!bizId) return null;
+  try {
+    const raw = localStorage.getItem(`storelly_bio_cache_${bizId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard }) => {
-  const [links, setLinks] = useState<BioLink[]>([]);
-  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>([]);
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [membershipPlans, setMembershipPlans] = useState<MembershipPlan[]>([]);
-  const [rateCardItems, setRateCardItems] = useState<RateCardItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = readBioCache(business?.id || '');
+  const [links, setLinks] = useState<BioLink[]>(() => initialCache?.links || []);
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>(() => initialCache?.catalogItems || []);
+  const [categories, setCategories] = useState<Category[]>(() => initialCache?.categories || []);
+  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>(
+    () => initialCache?.affiliateProducts || []
+  );
+  const [offers, setOffers] = useState<Offer[]>(() => initialCache?.offers || []);
+  const [membershipPlans, setMembershipPlans] = useState<MembershipPlan[]>(
+    () => initialCache?.membershipPlans || []
+  );
+  const [rateCardItems, setRateCardItems] = useState<RateCardItem[]>(
+    () => initialCache?.rateCardItems || []
+  );
+  const [loading, setLoading] = useState<boolean>(() => !initialCache);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -279,16 +296,44 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
       ]);
 
       const activeLinks = normalizePublicBioLinks((linksData as BioLink[]) || []);
+      const cleanCatalog = (catalogData as CatalogItem[]) || [];
+      const cleanCategories = (categoriesData as Category[]) || [];
+      const cleanAffiliates = ((affiliateData as AffiliateProductItem[]) || []).filter(
+        (a) => a.status !== 'archived'
+      );
+      const cleanOffers = ((offersData as Offer[]) || []).filter((o) => o.isActive !== false);
+      const cleanPlans = ((membershipPlansData as MembershipPlan[]) || []).filter(
+        (p) => p.isActive !== false
+      );
+      const cleanRates = ((rateCardData as RateCardItem[]) || []).filter(
+        (r) => r.isAvailable !== false
+      );
 
       setLinks(activeLinks);
-      setCatalogItems((catalogData as CatalogItem[]) || []);
-      setCategories((categoriesData as Category[]) || []);
-      setAffiliateProducts(
-        ((affiliateData as AffiliateProductItem[]) || []).filter((a) => a.status !== 'archived')
-      );
-      setOffers(((offersData as Offer[]) || []).filter((o) => o.isActive !== false));
-      setMembershipPlans(((membershipPlansData as MembershipPlan[]) || []).filter((p) => p.isActive !== false));
-      setRateCardItems(((rateCardData as RateCardItem[]) || []).filter((r) => r.isAvailable !== false));
+      setCatalogItems(cleanCatalog);
+      setCategories(cleanCategories);
+      setAffiliateProducts(cleanAffiliates);
+      setOffers(cleanOffers);
+      setMembershipPlans(cleanPlans);
+      setRateCardItems(cleanRates);
+
+      try {
+        localStorage.setItem(
+          `storelly_bio_cache_${businessId}`,
+          JSON.stringify({
+            links: activeLinks,
+            catalogItems: cleanCatalog,
+            categories: cleanCategories,
+            affiliateProducts: cleanAffiliates,
+            offers: cleanOffers,
+            membershipPlans: cleanPlans,
+            rateCardItems: cleanRates,
+            timestamp: Date.now(),
+          })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       console.error('Error loading biolinks:', err);
     } finally {
@@ -1141,13 +1186,8 @@ export const BioProfileView: React.FC<Props> = ({ business, onBackToDashboard })
           }
         >
           {loading && displayedLinks.length === 0 ? (
-            <div className={theme.linksLayout === 'grid' ? 'col-span-full grid grid-cols-1 sm:grid-cols-2 gap-3.5' : 'flex flex-col gap-3.5'}>
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="h-20 rounded-2xl border border-white/15 bg-white/10 animate-pulse"
-                />
-              ))}
+            <div className="col-span-full py-10 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-white/25 border-t-white animate-spin" />
             </div>
           ) : displayedLinks.length === 0 ? (
             <div className="py-8 col-span-full flex flex-col items-center justify-center space-y-1.5 text-center p-5 rounded-2xl border border-white/10 bg-black/10 backdrop-blur-xs">

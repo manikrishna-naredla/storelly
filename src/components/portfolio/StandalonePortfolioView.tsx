@@ -112,15 +112,26 @@ function normalizeSocialHref(platform: string, raw: string): string {
   }
 }
 
+const readPortfolioCache = (bizId: string): { items?: PortfolioItem[]; testimonials?: Testimonial[] } | null => {
+  if (!bizId) return null;
+  try {
+    const raw = localStorage.getItem(`storelly_portfolio_cache_${bizId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = ({
   business,
   onBackToDashboard,
   onBookConsultation,
   isOwner,
 }) => {
-  const [items, setItems] = useState<PortfolioItem[]>([]);
-  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCache = readPortfolioCache(business.id);
+  const [items, setItems] = useState<PortfolioItem[]>(() => initialCache?.items || []);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>(() => initialCache?.testimonials || []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCache);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedTechFilter, setSelectedTechFilter] = useState<string>('all');
   const [reviewSlideIdx, setReviewSlideIdx] = useState<number>(0);
@@ -151,17 +162,39 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
     settings.themeColor || (isDark ? 'dark' : 'default');
   const layoutMode: PortfolioLayoutMode = settings.layoutMode || preset?.layoutMode || 'grid';
 
-  // Load items and testimonials from Firebase
+  // Load items and testimonials from Firebase with instant per-business cache
   useEffect(() => {
+    const cached = readPortfolioCache(business.id);
+    if (cached) {
+      setItems(cached.items || []);
+      setTestimonials(cached.testimonials || []);
+      setIsLoading(false);
+    }
+
     const loadData = async () => {
-      setIsLoading(true);
+      if (!cached) {
+        setIsLoading(true);
+      }
       try {
         const [fetchedItems, fetchedTestimonials] = await Promise.all([
           getPortfolioItems(business.id),
           getTestimonials(business.id),
         ]);
-        setItems(fetchedItems.filter((i) => i.isActive !== false));
-        setTestimonials(fetchedTestimonials.filter((t) => t.isActive !== false));
+        const activeItems = fetchedItems.filter((i) => i.isActive !== false);
+        const activeTestimonials = fetchedTestimonials.filter((t) => t.isActive !== false);
+        setItems(activeItems);
+        setTestimonials(activeTestimonials);
+
+        try {
+          localStorage.setItem(
+            `storelly_portfolio_cache_${business.id}`,
+            JSON.stringify({
+              items: activeItems,
+              testimonials: activeTestimonials,
+              timestamp: Date.now(),
+            })
+          );
+        } catch {}
 
         recordAnalyticsEvent(business.id, 'portfolio_view', {
           slug: business.slug,
@@ -573,27 +606,7 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
     );
   }
 
-  if (isLoading) {
-    return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center p-6 select-none"
-        style={{ backgroundColor: templateId === 'designer' ? '#0F172A' : themeConfig.backgroundColor }}
-      >
-        {heroAvatar ? (
-          <div
-            className="p-2 rounded-3xl mb-4"
-            style={{ background: `radial-gradient(circle, ${glowColor}30 0%, transparent 72%)` }}
-          >
-            <div className="w-16 h-16 aspect-square rounded-full overflow-hidden shadow-lg">
-              <img src={heroAvatar} alt={business.name} className="w-full h-full object-cover" />
-            </div>
-          </div>
-        ) : (
-          <div className="w-10 h-10 rounded-full border-3 border-indigo-200 border-t-indigo-600 animate-spin" />
-        )}
-      </div>
-    );
-  }
+
 
   const pageBackgroundStyle =
     templateId === 'designer'

@@ -530,13 +530,8 @@ export const ReviewsManager: React.FC<ReviewsManagerProps> = ({ business }) => {
 
           {/* Reviews List */}
           {isLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-28 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse"
-                />
-              ))}
+            <div className="py-12 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
             </div>
           ) : filteredReviews.length > 0 ? (
             <div className="space-y-3">

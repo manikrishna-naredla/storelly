@@ -668,7 +668,7 @@ export async function forceSyncLocalToFirestore() {
 const slugMemoryCache = new Map<string, { business: BusinessProfile; expiresAt: number }>();
 
 function cacheSlugInMemory(biz: BusinessProfile, requestedSlug?: string) {
-  const expiresAt = Date.now() + 60_000;
+  const expiresAt = Date.now() + 5 * 60_000;
   const keys = new Set<string>();
   if (requestedSlug) keys.add(requestedSlug.trim().toLowerCase().replace(/^@/, ''));
   if (biz.slug) keys.add(biz.slug.trim().toLowerCase());
@@ -677,6 +677,45 @@ function cacheSlugInMemory(biz: BusinessProfile, requestedSlug?: string) {
   for (const k of keys) {
     if (k) slugMemoryCache.set(k, { business: biz, expiresAt });
   }
+}
+
+function findLocalBusinessBySlug(slug: string): BusinessProfile | null {
+  if (!slug) return null;
+  const clean = slug.trim().replace(/^@/, '');
+  const lowerSlug = clean.toLowerCase();
+  if (!clean || BLOCKED_SLUGS.has(lowerSlug)) return null;
+  const localList = getLocalBusinesses();
+  const match = localList.find(
+    (b) =>
+      b &&
+      b.status !== 'deleted' &&
+      (b.slug?.toLowerCase() === lowerSlug ||
+        b.username?.toLowerCase().replace(/^@/, '') === lowerSlug ||
+        b.id === clean)
+  );
+  return match || null;
+}
+
+/**
+ * Synchronous zero-latency lookup from in-memory + localStorage cache
+ */
+export function getCachedBusinessBySlug(rawSlug: string): BusinessProfile | null {
+  if (!rawSlug) return null;
+  const slug = rawSlug.trim().replace(/^@/, '');
+  const lowerSlug = slug.toLowerCase();
+  if (!slug || BLOCKED_SLUGS.has(lowerSlug)) return null;
+
+  const mem = slugMemoryCache.get(lowerSlug);
+  if (mem && Date.now() < mem.expiresAt && mem.business.status !== 'deleted') {
+    return mem.business;
+  }
+
+  const localCached = findLocalBusinessBySlug(slug);
+  if (localCached) {
+    cacheSlugInMemory(localCached, slug);
+    return localCached;
+  }
+  return null;
 }
 
 export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<{
@@ -689,7 +728,8 @@ export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<
   const lowerSlug = slug.toLowerCase();
   if (!slug) return { business: null, quotaExceeded: false, blocked: false };
 
-  if (await isSlugBlocked(slug)) {
+  // Synchronous reserved/blocked slug short-circuit
+  if (BLOCKED_SLUGS.has(lowerSlug)) {
     console.warn('Blocked slug access attempt:', rawSlug);
     return { business: null, quotaExceeded: false, blocked: true };
   }
@@ -700,20 +740,16 @@ export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<
     return { business: mem.business, quotaExceeded: false, blocked: false };
   }
 
-  const findLocalMatch = (): BusinessProfile | null => {
-    const localList = getLocalBusinesses();
-    const match = localList.find(
-      (b) =>
-        (b.slug?.toLowerCase() === lowerSlug ||
-          b.username?.toLowerCase().replace(/^@/, '') === lowerSlug ||
-          b.id === slug) &&
-        b.status !== 'deleted'
-    );
-    return match || null;
-  };
+  const findLocalMatch = (): BusinessProfile | null => findLocalBusinessBySlug(slug);
+
+  // Check Firestore blocked_slugs IN PARALLEL with business lookup instead of blocking sequentially
+  const blockedCheckPromise = isSlugBlocked(slug).catch(() => false);
 
   // If quota cooldown is active, check local cache first and then Express server cache
   if (isQuotaCooldownActive()) {
+    const isBlocked = await blockedCheckPromise;
+    if (isBlocked) return { business: null, quotaExceeded: false, blocked: true };
+
     const localCached = findLocalMatch();
     if (localCached) {
       cacheSlugInMemory(localCached, slug);
@@ -740,27 +776,89 @@ export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<
 
   let quotaHit = false;
 
-  // 1. Try exact slug in Firestore (Authority)
-  try {
-    const q = query(collection(db, 'businesses'), where('slug', '==', slug), limit(1));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      const data = { ...snap.docs[0].data(), id: snap.docs[0].id } as BusinessProfile;
-      if (data.status === 'deleted') {
-        removeLocalBusiness(data.id);
-        return { business: null, quotaExceeded: false, blocked: false };
+  // 1. Fire Firestore exact slug lookup AND Express warm server cache IN PARALLEL
+  const firestoreExactPromise = (async (): Promise<BusinessProfile | 'deleted' | null> => {
+    try {
+      const q = query(collection(db, 'businesses'), where('slug', '==', slug), limit(1));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const data = { ...snap.docs[0].data(), id: snap.docs[0].id } as BusinessProfile;
+        if (data.status === 'deleted') {
+          removeLocalBusiness(data.id);
+          return 'deleted';
+        }
+        saveLocalBusiness(data);
+        cacheSlugInMemory(data, slug);
+        return data;
       }
-      saveLocalBusiness(data);
-      cacheSlugInMemory(data, slug);
-      return { business: data, quotaExceeded: false, blocked: false };
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        quotaHit = true;
+        markQuotaExceeded('getBusinessBySlug');
+      } else {
+        console.warn('Firestore slug lookup (exact) warning:', err);
+      }
     }
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) {
-      quotaHit = true;
-      markQuotaExceeded('getBusinessBySlug');
-    } else {
-      console.warn('Firestore slug lookup (exact) warning:', err);
+    return null;
+  })();
+
+  const serverCachePromise = (async (): Promise<BusinessProfile | null> => {
+    try {
+      const resp = await fetch(`/api/public/business/${encodeURIComponent(slug)}`);
+      if (resp.ok) {
+        const payload = await resp.json();
+        if (payload?.quotaExceeded) {
+          quotaHit = true;
+        }
+        if (payload?.found && payload.business && payload.business.status !== 'deleted') {
+          return payload.business as BusinessProfile;
+        }
+      }
+    } catch {
+      // Non-blocking
     }
+    return null;
+  })();
+
+  // Return immediately on whichever resolves positively first, after ensuring blocked check clears
+  const fastestPositiveMatch = await new Promise<BusinessProfile | 'deleted' | null>((resolve) => {
+    let pending = 2;
+    let settled = false;
+    const finishIfDone = (val: BusinessProfile | 'deleted' | null) => {
+      if (settled) return;
+      if (val && val !== 'deleted') {
+        settled = true;
+        resolve(val);
+        return;
+      }
+      if (val === 'deleted') {
+        settled = true;
+        resolve('deleted');
+        return;
+      }
+      pending -= 1;
+      if (pending <= 0) {
+        settled = true;
+        resolve(null);
+      }
+    };
+    firestoreExactPromise.then(finishIfDone);
+    serverCachePromise.then(finishIfDone);
+  });
+
+  if (await blockedCheckPromise) {
+    console.warn('Blocked slug access attempt:', rawSlug);
+    return { business: null, quotaExceeded: false, blocked: true };
+  }
+
+  if (fastestPositiveMatch === 'deleted') {
+    return { business: null, quotaExceeded: false, blocked: false };
+  }
+
+  if (fastestPositiveMatch) {
+    saveLocalBusiness(fastestPositiveMatch);
+    cacheSlugInMemory(fastestPositiveMatch, slug);
+    return { business: fastestPositiveMatch, quotaExceeded: false, blocked: false };
   }
 
   // 2. Parallel fallback lookups (lowercase slug, username handle, direct document ID)
@@ -801,28 +899,11 @@ export async function resolveBusinessBySlugWithStatus(rawSlug: string): Promise<
     }
   }
 
-  // 5. Fallback to localStorage & server cache when quota was hit (or cross-tab cache)
+  // 3. LocalStorage fallback when quota hit
   const localMatch = findLocalMatch();
   if (quotaHit && localMatch) {
     cacheSlugInMemory(localMatch, slug);
     return { business: localMatch, quotaExceeded: false, blocked: false };
-  }
-
-  try {
-    const resp = await fetch(`/api/public/business/${encodeURIComponent(slug)}`);
-    if (resp.ok) {
-      const payload = await resp.json();
-      if (payload?.found && payload.business && payload.business.status !== 'deleted') {
-        saveLocalBusiness(payload.business);
-        cacheSlugInMemory(payload.business, slug);
-        return { business: payload.business, quotaExceeded: false, blocked: false };
-      }
-      if (payload?.quotaExceeded) {
-        quotaHit = true;
-      }
-    }
-  } catch {
-    // Non-blocking
   }
 
   if (!quotaHit && localMatch) {
@@ -838,6 +919,39 @@ export async function getBusinessBySlug(rawSlug: string): Promise<BusinessProfil
 }
 
 const customDomainMemoryCache = new Map<string, { business: BusinessProfile; expiresAt: number }>();
+
+/**
+ * Synchronous zero-latency lookup for custom domains from memory + localStorage
+ */
+export function getCachedBusinessByCustomDomain(rawHost: string): BusinessProfile | null {
+  const cleanHost = normalizeDomainHost(rawHost);
+  if (!cleanHost) return null;
+  const altHost = cleanHost.startsWith('www.') ? cleanHost.slice(4) : `www.${cleanHost}`;
+  const candidates = [cleanHost, altHost];
+
+  for (const cand of candidates) {
+    const mem = customDomainMemoryCache.get(cand);
+    if (mem && Date.now() < mem.expiresAt && mem.business.status !== 'deleted') {
+      return mem.business;
+    }
+  }
+
+  const localMatch = getLocalBusinesses().find((b) => {
+    const bizDomain = normalizeDomainHost(b.customDomain);
+    return (
+      b.status !== 'deleted' &&
+      b.customDomainVerified !== false &&
+      Boolean(bizDomain) &&
+      candidates.includes(bizDomain)
+    );
+  });
+
+  if (localMatch) {
+    customDomainMemoryCache.set(cleanHost, { business: localMatch, expiresAt: Date.now() + 5 * 60_000 });
+    return localMatch;
+  }
+  return null;
+}
 
 /**
  * Resolves a verified custom domain hostname (e.g. `shop.brand.in` or `www.shop.brand.in`)
@@ -878,26 +992,28 @@ export async function resolveBusinessByCustomDomainWithStatus(rawHost: string): 
 
   let quotaHit = false;
 
-  // 2. Direct Firestore lookup on businesses.customDomain (supports verified custom domains stored on business records)
-  for (const cand of candidates) {
-    try {
-      const q = query(collection(db, 'businesses'), where('customDomain', '==', cand), limit(1));
-      const snap = await getDocs(q);
+  // 2. Direct Firestore lookup on businesses.customDomain (parallel candidates)
+  try {
+    const snaps = await Promise.all(
+      candidates.map((cand) =>
+        getDocs(query(collection(db, 'businesses'), where('customDomain', '==', cand), limit(1)))
+      )
+    );
+    for (const snap of snaps) {
       if (!snap.empty) {
         const data = { ...snap.docs[0].data(), id: snap.docs[0].id } as BusinessProfile;
         if (data.status !== 'deleted' && data.customDomainVerified !== false) {
           saveLocalBusiness(data);
           cacheSlugInMemory(data, data.slug);
-          customDomainMemoryCache.set(cleanHost, { business: data, expiresAt: Date.now() + 60_000 });
+          customDomainMemoryCache.set(cleanHost, { business: data, expiresAt: Date.now() + 5 * 60_000 });
           return { business: data, quotaExceeded: false };
         }
       }
-    } catch (err) {
-      if (isFirestoreQuotaError(err)) {
-        quotaHit = true;
-        markQuotaExceeded('resolveBusinessByCustomDomain');
-        break;
-      }
+    }
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      quotaHit = true;
+      markQuotaExceeded('resolveBusinessByCustomDomain');
     }
   }
 

@@ -896,10 +896,8 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
           </div>
 
           {isLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-20 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse" />
-              ))}
+            <div className="py-12 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
             </div>
           ) : filteredCustomers.length > 0 ? (
             <div className="bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] shadow-[var(--shadow-xs)] divide-y divide-[var(--border)] overflow-hidden">
@@ -1043,10 +1041,8 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ business }) =>
           </div>
 
           {isLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-16 bg-white rounded-[var(--r16)] border border-slate-200 animate-pulse" />
-              ))}
+            <div className="py-12 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
             </div>
           ) : filteredUnifiedLeads.length > 0 ? (
             <div className="bg-white rounded-[var(--r16)] border border-slate-200 shadow-[var(--shadow-xs)] overflow-hidden">

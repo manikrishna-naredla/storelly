@@ -539,10 +539,8 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ business, onCa
 
       {/* Categories List */}
       {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-16 bg-white rounded-2xl border border-slate-200 animate-pulse" />
-          ))}
+        <div className="py-12 flex items-center justify-center">
+          <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
         </div>
       ) : displayedCategories.length > 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs divide-y divide-slate-100 overflow-hidden">

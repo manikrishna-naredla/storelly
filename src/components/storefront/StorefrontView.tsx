@@ -255,17 +255,37 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setIsCartOpen,
   } = useStorefrontCart();
 
-  // Data states
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [events, setEvents] = useState<EventItem[]>([]);
-  const [bioLinks, setBioLinks] = useState<any[]>([]);
-  const [portfolioItems, setPortfolioItems] = useState<any[]>([]);
-  const [testimonials, setTestimonials] = useState<any[]>([]);
-  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const readStoreCache = (bizId: string): Record<string, any> | null => {
+    try {
+      const raw = localStorage.getItem(`storelly_store_cache_${bizId}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+  const initialStoreCache = readStoreCache(business.id);
+
+  // Data states (synchronously hydrated per business.id to eliminate initial flicker)
+  const [categories, setCategories] = useState<Category[]>(() =>
+    initialStoreCache?.categories
+      ? (initialStoreCache.categories as Category[])
+          .filter((c) => c.isActive !== false && c.isArchived !== true)
+          .sort((a, b) => ((b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0)) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      : []
+  );
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>(() =>
+    initialStoreCache?.items ? (initialStoreCache.items as CatalogItem[]) : []
+  );
+  const [offers, setOffers] = useState<Offer[]>(() => initialStoreCache?.offers || []);
+  const [reviews, setReviews] = useState<Review[]>(() => initialStoreCache?.reviews || []);
+  const [events, setEvents] = useState<EventItem[]>(() => initialStoreCache?.events || []);
+  const [bioLinks, setBioLinks] = useState<any[]>(() => initialStoreCache?.bioLinks || []);
+  const [portfolioItems, setPortfolioItems] = useState<any[]>(() => initialStoreCache?.portfolioItems || []);
+  const [testimonials, setTestimonials] = useState<any[]>(() => initialStoreCache?.testimonials || []);
+  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>(
+    () => initialStoreCache?.affiliateProducts || []
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialStoreCache);
 
   // Filter & Search states
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -538,30 +558,24 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   // Load all public store data from Firestore with Instant LocalStorage Caching
   const loadStoreData = async () => {
     const cacheKey = `storelly_store_cache_${business.id}`;
-    
-    // 1. Instantly load from cache if available for 0ms load time
-    const cachedData = localStorage.getItem(cacheKey);
-    if (cachedData) {
-      try {
-        const parsed = JSON.parse(cachedData);
-        setCatalogItems(filterCatalogItemsByModules(parsed.items || []));
-        setCategories(sortVisibleCategories(parsed.categories || []));
-        setOffers(parsed.offers || []);
-        setReviews(parsed.reviews || []);
-        setEvents(parsed.events || []);
-        setBioLinks(parsed.bioLinks || []);
-        setPortfolioItems(isPortfolioEnabled ? (parsed.portfolioItems || []) : []);
-        setTestimonials(parsed.testimonials || []);
-        setIsLoading(false);
-      } catch (e) {
-        // ignore parse errors
-      }
+    const cachedObj = readStoreCache(business.id);
+    if (cachedObj) {
+      setCatalogItems(filterCatalogItemsByModules(cachedObj.items || []));
+      setCategories(sortVisibleCategories(cachedObj.categories || []));
+      setOffers(cachedObj.offers || []);
+      setReviews(cachedObj.reviews || []);
+      setEvents(cachedObj.events || []);
+      setBioLinks(cachedObj.bioLinks || []);
+      setPortfolioItems(isPortfolioEnabled ? (cachedObj.portfolioItems || []) : []);
+      setTestimonials(cachedObj.testimonials || []);
+      setAffiliateProducts(cachedObj.affiliateProducts || []);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
     }
 
     try {
-      if (!cachedData) {
-        setIsLoading(true);
-      }
+      const needPortfolio = isPortfolioEnabled && secPortfolio;
       const [
         fetchedItems,
         fetchedCategories,
@@ -573,14 +587,18 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         fetchedTestimonials,
         fetchedAffiliates,
       ] = await Promise.all([
-        getCatalogItems(business.id, true),
-        getCategories(business.id),
-        getOffers(business.id),
-        getReviews(business.id),
-        getEvents(business.id),
-        getBioLinks(business.id) as Promise<any[]>,
-        isPortfolioEnabled ? getPortfolioItems(business.id, true) : Promise.resolve([]),
-        getTestimonials(business.id, true),
+        secCatalog || secDigital || secConsultations
+          ? getCatalogItems(business.id, true)
+          : Promise.resolve([]),
+        secCollections || secCatalog
+          ? getCategories(business.id)
+          : Promise.resolve([]),
+        secOffers ? getOffers(business.id) : Promise.resolve([]),
+        secReviews ? getReviews(business.id) : Promise.resolve([]),
+        secEvents ? getEvents(business.id) : Promise.resolve([]),
+        secBioLinks ? (getBioLinks(business.id) as Promise<any[]>) : Promise.resolve([]),
+        needPortfolio ? getPortfolioItems(business.id, true) : Promise.resolve([]),
+        needPortfolio ? getTestimonials(business.id, true) : Promise.resolve([]),
         secAffiliate ? getAffiliateProducts(business.id) : Promise.resolve([]),
       ]);
 
@@ -621,6 +639,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           bioLinks: sortBioLinks(fetchedBioLinks.filter((l) => l.enabled)),
           portfolioItems: isPortfolioEnabled ? fetchedPortfolioItems : [],
           testimonials: fetchedTestimonials,
+          affiliateProducts: activeAffiliates,
           timestamp: Date.now(),
         })
       );
@@ -800,20 +819,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       business.modules?.table_delivery
     );
 
-  if (isLoading) {
-    const bizLogo = getBusinessLogo(business);
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 select-none">
-        {bizLogo ? (
-          <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-sm border border-slate-200 mb-4 bg-white flex items-center justify-center p-1">
-            <SmartImage src={bizLogo} alt={business.name} thumbnail priority fallbackType="avatar" fallbackText={business.name} className="w-full h-full object-contain" />
-          </div>
-        ) : (
-          <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-emerald-600 animate-spin" />
-        )}
-      </div>
-    );
-  }
+
 
   return (
     <div
@@ -1733,7 +1739,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       </div>
                     )}
 
-                    {filteredItems.length === 0 ? (
+                    {isLoading && filteredItems.length === 0 ? (
+                      <div className="py-16 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
+                      </div>
+                    ) : filteredItems.length === 0 ? (
                       isCreator && !isDigitalProductsEnabled ? (
                         <div className="py-12 px-6 text-center bg-white rounded-3xl border border-slate-200/80 p-8 space-y-4 shadow-xs max-w-md mx-auto my-6">
                           <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto border border-purple-100 shadow-xs">

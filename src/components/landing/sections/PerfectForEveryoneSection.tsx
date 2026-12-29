@@ -4,9 +4,18 @@ import { motion, useReducedMotion } from 'motion/react';
 import type { InteractiveModuleKey } from './FannedPhoneShowcaseSection';
 import {
   PAGE_MODULE_CARDS,
+  PAGE_MODULE_FILTER_TABS,
   PageModuleCardItem,
   PageModuleCartoonVisual,
+  PageModuleCategoryFilter,
+  PageModuleSubOption,
+  PageModuleSubOptionModal,
 } from '../../common/PageTypeCartoonCards';
+import { persistPendingVertical } from '../../../utils/intentRouting';
+import {
+  consumePendingMarketPreset,
+  savePendingMarketPreset,
+} from '../../../utils/marketPresets';
 
 interface PerfectForEveryoneSectionProps {
   onOpenAuth: (mode: 'login' | 'signup', intent?: string) => void;
@@ -292,6 +301,12 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
   onSelectModule,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const [categoryFilter, setCategoryFilter] = useState<PageModuleCategoryFilter>('all');
+  const [subOptionModalCard, setSubOptionModalCard] = useState<PageModuleCardItem | null>(null);
+  const filteredCards =
+    categoryFilter === 'all'
+      ? PAGE_MODULE_CARDS
+      : PAGE_MODULE_CARDS.filter((card) => card.category === categoryFilter);
   const totalDesktopRows = Math.ceil(PAGE_MODULE_CARDS.length / 4);
   const [headerVisible, setHeaderVisible] = useState<boolean>(false);
   const [revealedRows, setRevealedRows] = useState<boolean[]>(() =>
@@ -369,14 +384,51 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
     return () => window.clearInterval(id);
   }, [headerVisible, prefersReducedMotion]);
 
-  const handleSelectRoleCard = (card: PageModuleCardItem) => {
+  const launchSelection = (
+    slug: string,
+    intent: string,
+    moduleKey: InteractiveModuleKey,
+    verticalType?: PageModuleCardItem['verticalType'],
+    marketPresetId?: PageModuleCardItem['marketPresetId']
+  ) => {
     try {
-      sessionStorage.setItem('pagebee_selected_intent_slug', card.slug);
+      sessionStorage.setItem('pagebee_selected_intent_slug', slug);
     } catch {
       // Ignore storage failures in private browsing
     }
-    onSelectModule?.(card.moduleKey);
-    onOpenAuth('signup', card.intent);
+    persistPendingVertical(verticalType || null);
+    if (marketPresetId) {
+      savePendingMarketPreset(marketPresetId);
+    } else {
+      consumePendingMarketPreset();
+    }
+    onSelectModule?.(moduleKey);
+    onOpenAuth('signup', intent);
+  };
+
+  const handleSelectRoleCard = (card: PageModuleCardItem) => {
+    if (card.subOptions && card.subOptions.length > 0) {
+      setSubOptionModalCard(card);
+      return;
+    }
+    launchSelection(
+      card.slug,
+      card.intent,
+      card.moduleKey,
+      card.verticalType,
+      card.marketPresetId
+    );
+  };
+
+  const handleSelectSubOption = (opt: PageModuleSubOption) => {
+    setSubOptionModalCard(null);
+    launchSelection(
+      opt.slugSuggestion,
+      opt.intent,
+      opt.moduleKey,
+      opt.verticalType,
+      opt.marketPresetId
+    );
   };
 
   const headerBubble =
@@ -511,14 +563,37 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
           </motion.div>
         </div>
 
+        {/* CLEAN MODULE & BUSINESS CATEGORY FILTER TABS */}
+        <div className="flex flex-wrap items-center gap-2">
+          {PAGE_MODULE_FILTER_TABS.map((tab) => {
+            const active = categoryFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCategoryFilter(tab.id)}
+                className={`min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-['Outfit',sans-serif] font-bold border transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#14532D] text-white border-[#14532D] shadow-sm'
+                    : 'bg-[#F6FAF7] text-[#14532D] border-[#DCE8DF] hover:border-[#14532D]/50 hover:bg-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* BALANCED 4-COLUMN DESKTOP GRID / 2-COLUMN TABLET / 1-COLUMN MOBILE */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {PAGE_MODULE_CARDS.map((card, idx) => {
+          {filteredCards.map((card, idx) => {
             const rowIdx = Math.floor(idx / 4);
             const colIdx = idx % 4;
-            const isRowAnchor = colIdx === 0;
+            const isRowAnchor = colIdx === 0 && categoryFilter === 'all';
             const isRevealed =
-              revealedRows[rowIdx] || Boolean(prefersReducedMotion);
+              categoryFilter !== 'all' ||
+              Boolean(revealedRows[rowIdx]) ||
+              Boolean(prefersReducedMotion);
 
             return (
               <motion.button
@@ -546,7 +621,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
                 className="group h-full text-left bg-white rounded-2xl border border-[#DCE8DF] hover:border-[#14532D]/45 p-4 flex flex-col justify-between transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-md shadow-xs cursor-pointer focus-visible:outline-none"
               >
                 <div>
-                  {/* Large Full-Bleed Multi-Module Scene Illustration with Tailored Business Background */}
+                  {/* Clean Single-Module 2D Cartoon Illustration */}
                   <div
                     className="w-full aspect-[7/8] rounded-xl border flex items-center justify-center mb-4 overflow-hidden"
                     style={{
@@ -565,7 +640,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
                     />
                   </div>
 
-                  {/* Exact Audience Title & Short Description */}
+                  {/* Exact Module / Category Title & Short Description */}
                   <h3 className="text-base sm:text-[17px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.02em] leading-snug">
                     {card.title}
                   </h3>
@@ -643,6 +718,12 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
           </div>
         </div>
       </div>
+
+      <PageModuleSubOptionModal
+        card={subOptionModalCard}
+        onClose={() => setSubOptionModalCard(null)}
+        onSelectOption={(opt) => handleSelectSubOption(opt)}
+      />
     </section>
   );
 };

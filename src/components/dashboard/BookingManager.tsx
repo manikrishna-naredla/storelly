@@ -349,10 +349,8 @@ export const BookingManager: React.FC<BookingManagerProps> = ({ business, onOpen
 
       {/* Bookings List */}
       {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-20 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse" />
-          ))}
+        <div className="py-12 flex items-center justify-center">
+          <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
         </div>
       ) : filteredBookings.length > 0 ? (
         <div className="bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] shadow-[var(--shadow-xs)] divide-y divide-[var(--border)] overflow-hidden">

@@ -562,13 +562,8 @@ export const OffersManager: React.FC<OffersManagerProps> = ({ business, onOpenCr
       {activeSubTab === 'offers' && (
         <>
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-44 bg-[var(--card)] rounded-[var(--r16)] border border-[var(--border)] animate-pulse"
-                />
-              ))}
+            <div className="py-12 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#DCE8DF] border-t-[#14532D] animate-spin" />
             </div>
           ) : offers.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
