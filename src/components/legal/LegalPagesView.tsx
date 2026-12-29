@@ -154,10 +154,10 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({ page, onNavigate
                     2. How Your Data Is Stored &amp; Protected
                   </h2>
                   <p>
-                    Account credentials, business profiles, orders, and customer leads are stored securely using{' '}
-                    <strong>Google Firebase</strong> (Firebase Authentication and Cloud Firestore) with strict
-                    access controls. Uploaded product photos, banners, and media assets are hosted and delivered
-                    securely via <strong>Cloudinary</strong> over encrypted HTTPS connections.
+                    Account credentials, business profiles, orders, and customer leads are stored securely using
+                    encrypted cloud database and authentication infrastructure with strict access controls. Uploaded
+                    product photos, banners, and media assets are hosted and delivered securely over encrypted HTTPS
+                    connections.
                   </p>
                   <p>
                     Payment transactions for subscriptions and online checkouts are processed directly through

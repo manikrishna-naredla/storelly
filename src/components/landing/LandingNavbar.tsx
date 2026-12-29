@@ -39,8 +39,8 @@ export const LandingNavbar: React.FC<Props> = ({ onOpenAuth }) => {
   const isDefaultPageBee = cleanBrandLabel === 'PageBee';
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-[72px] z-50 bg-white/95 backdrop-blur border-b border-slate-200/80">
-      <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+    <header className="fixed top-0 left-0 right-0 w-full h-[72px] z-50 bg-white/95 backdrop-blur border-b border-slate-200/80">
+      <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-8 lg:px-14 flex items-center justify-between gap-8">
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"

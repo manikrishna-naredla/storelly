@@ -1559,7 +1559,7 @@ function MainContent() {
           status="UNPUBLISHED"
           title="Database Daily Read Limit Reached"
           message="This public PageBee.in page couldn't be loaded right now because the database reached its daily free-tier read limit."
-          helperNote="Free daily quotas reset at midnight Pacific time. Owners can upgrade the Firestore database quota or try refreshing."
+          helperNote="Daily service limits reset automatically at midnight Pacific time. Please try refreshing shortly."
           requestedSlug={publicStoreSlug || publicCustomDomainHost}
           targetView={publicRouteInfo.explicitView}
           isExplicitPreview={false}
@@ -1782,21 +1782,13 @@ function MainContent() {
             <div className="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="space-y-1">
                 <div className="font-extrabold text-amber-950">
-                  Daily Firestore Free Read Quota Reached
+                  Daily Service Limit Reached
                 </div>
                 <p className="text-amber-900 leading-relaxed">
-                  Showing locally cached data while Firestore’s free daily read quota resets (midnight Pacific). You can review or upgrade your database in Firebase Console.
+                  Showing locally cached data while daily service limits reset automatically (midnight Pacific).
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                <a
-                  href={FIRESTORE_UPGRADE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-bold transition"
-                >
-                  Open Database Console
-                </a>
                 <button
                   type="button"
                   onClick={() => {

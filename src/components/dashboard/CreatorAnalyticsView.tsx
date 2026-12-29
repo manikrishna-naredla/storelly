@@ -188,7 +188,7 @@ export const CreatorAnalyticsView: React.FC<CreatorAnalyticsViewProps> = ({ busi
             {isLoading ? '...' : `${currencySymbol}${(data?.totalRevenue ?? 0).toLocaleString()}`}
           </div>
           <p className="text-[11px] text-[var(--t3)]">
-            Authoritative Firestore settlement total
+            Verified account settlement total
           </p>
         </div>
       </div>

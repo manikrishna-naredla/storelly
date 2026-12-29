@@ -429,8 +429,8 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
       {/* ====================================================================
           STEP 01 — ALL 17 VENDOR BUSINESS VERTICALS (9:16 VERTICAL SLIDER)
          ==================================================================== */}
-      <section className="py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E2ECE5] overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-10">
+      <section className="w-full py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E2ECE5] overflow-hidden">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mb-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
@@ -558,7 +558,7 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
         </div>
 
         {/* Clean Unboxed 17-Vertical Index Strip */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mt-8">
           <div className="pt-6 border-t border-[#E2ECE5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <p className="text-xs text-[#475569] leading-relaxed max-w-4xl">
               <span className="font-bold text-[#0F172A]">All 17 verticals included:</span>{' '}
@@ -581,9 +581,9 @@ export const VerticalShowcaseCarousel: React.FC<VerticalShowcaseCarouselProps> =
          ==================================================================== */}
       <section
         id="creator-showcase"
-        className="scroll-mt-24 py-20 sm:py-24 bg-[#F6FAF7] border-b border-[#E2ECE5] overflow-hidden"
+        className="w-full scroll-mt-24 py-20 sm:py-24 bg-[#F6FAF7] border-b border-[#E2ECE5] overflow-hidden"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-10">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mb-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">

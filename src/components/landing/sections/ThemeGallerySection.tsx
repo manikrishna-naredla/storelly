@@ -519,7 +519,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
       `}</style>
 
       {/* Editorial Header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-12">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mb-12">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
             <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
@@ -611,7 +611,7 @@ export const ThemeGallerySection: React.FC<ThemeGallerySectionProps> = ({
       {/* 6 Specialized Ready-to-Launch Industry Templates */}
       <div
         id="specialized-templates"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 mt-16 pt-14 border-t border-[#DCE8DF]"
+        className="scroll-mt-24 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mt-16 pt-14 border-t border-[#DCE8DF]"
       >
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-9">
           <div className="max-w-2xl">

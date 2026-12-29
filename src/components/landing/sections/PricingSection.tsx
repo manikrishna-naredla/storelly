@@ -118,9 +118,9 @@ export const PricingSection: React.FC<Props> = ({ onOpenAuth }) => {
   return (
     <section
       id="pricing"
-      className="scroll-mt-24 py-20 sm:py-28 bg-[#F6FAF7] border-b border-[#E2ECE5]"
+      className="w-full scroll-mt-24 py-20 sm:py-28 bg-[#F6FAF7] border-b border-[#E2ECE5]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14">
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
           <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">

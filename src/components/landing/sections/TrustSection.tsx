@@ -26,8 +26,8 @@ const TRUST_ITEMS = [
 
 export const TrustSection: React.FC = () => {
   return (
-    <div className="px-4 sm:px-6 relative z-20 -mt-8">
-      <div className="bg-white py-6 sm:py-7 border border-[#DCE8DF] mx-auto max-w-6xl rounded-3xl shadow-lg shadow-[#14532D]/6">
+    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 relative z-20 -mt-8">
+      <div className="w-full bg-white py-6 sm:py-7 border border-[#DCE8DF] rounded-3xl shadow-lg shadow-[#14532D]/6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-5 px-5 sm:px-8 items-center justify-center text-center md:divide-x md:divide-[#E2ECE5]">
           {TRUST_ITEMS.map((item) => (
             <div key={item.title} className="space-y-1 flex flex-col items-center">

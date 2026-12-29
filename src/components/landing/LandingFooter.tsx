@@ -39,8 +39,8 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
       : appName.trim();
 
   return (
-    <footer className="bg-[#0D2F1A] text-emerald-100 py-16 sm:py-20 border-t border-[#184D2C]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+    <footer className="w-full bg-[#0D2F1A] text-emerald-100 py-16 sm:py-20 border-t border-[#184D2C]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14">
         {/* Top Conversion Banner (Replaces dead app store buttons with real action) */}
         <div className="mb-14 p-6 sm:p-8 rounded-3xl bg-[#14532D] border border-emerald-400/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-xl">

@@ -29,6 +29,11 @@ import {
   Brush,
   PartyPopper,
   Smile,
+  Instagram,
+  Linkedin,
+  Github,
+  Twitter,
+  Globe,
 } from 'lucide-react';
 import {
   BusinessProfile,
@@ -47,7 +52,10 @@ import {
   getBorderRadiusClass,
   getCardStyleClasses,
   getFontFamilyClass,
+  getReadableAccentColor,
+  normalizePortfolioTemplateId,
 } from '../../utils/portfolioTheme';
+import { normalizeSocialLinksToObject } from '../../utils/profileHelper';
 
 interface PortfolioLiveMockupProps {
   business: BusinessProfile;
@@ -96,8 +104,16 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
 
   const professionKey = settings.profession || 'custom';
   const preset = PORTFOLIO_PRESETS[professionKey] || PORTFOLIO_PRESETS.custom;
+  const normalizedTemplate = normalizePortfolioTemplateId(settings.templateId);
 
-  const isDark = themeConfig.colorMode === 'dark';
+  const isDark = themeConfig.colorMode === 'dark' || normalizedTemplate === 'designer';
+  const accentColor = getReadableAccentColor(themeConfig.primaryColor, isDark);
+  const heroAvatar = settings.avatarUrl || business.logo || business.profileImage;
+  const baseSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
+  const social = { ...baseSocials, ...(settings.socialLinks || {}) };
+  const hasSocial = Boolean(
+    social.instagram || social.youtube || social.linkedin || social.github || social.twitter || social.website
+  );
 
   // Guaranteed showcase items
   const effectiveItems: PortfolioItem[] =
@@ -123,9 +139,9 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
     preset.professionTitle ||
     (settings.profession ? settings.profession.replace('_', ' ').toUpperCase() : 'Creator');
 
-  const locationText = settings.location || preset.location || 'India';
+  const locationText = settings.location || '';
   const specializations = settings.specializations || preset.specializations || [];
-  const sloganText = settings.slogan || preset.slogan || settings.headline || preset.headline || '';
+  const sloganText = settings.slogan || settings.headline || '';
   const aboutStory =
     settings.aboutStory ||
     preset.aboutStory ||
@@ -174,9 +190,12 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
   // Theme Wrapper Class
   const getThemeWrapperClass = () => {
     const fontClass = getFontFamilyClass(themeConfig.fontFamily);
+    if (normalizedTemplate === 'designer') {
+      return `bg-[#0F172A] text-slate-100 ${fontClass}`;
+    }
     switch (themeColor) {
       case 'dark':
-        return `bg-slate-950 text-slate-100 ${fontClass}`;
+        return `bg-[#0F172A] text-slate-100 ${fontClass}`;
       case 'minimal':
         return `bg-[#F9F9F8] text-[#1A1A1A] ${fontClass}`;
       case 'photo':
@@ -186,9 +205,9 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
       case 'indigo':
         return `bg-[#F5F3FF] text-slate-900 ${fontClass}`;
       case 'emerald':
-        return `bg-[#F0FDF4] text-emerald-950 ${fontClass}`;
+        return `bg-[#F3F8F5] text-emerald-950 ${fontClass}`;
       case 'amber':
-        return `bg-[#FFFBEB] text-amber-950 ${fontClass}`;
+        return `bg-[#FFFDF8] text-amber-950 ${fontClass}`;
       default:
         return `bg-slate-50 text-slate-900 ${fontClass}`;
     }
@@ -310,12 +329,20 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
           {/* Phone Inner Scroll Canvas */}
           <div
             className={`w-full flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-4 text-left transition-all ${getThemeWrapperClass()}`}
-            style={{ backgroundColor: themeConfig.backgroundColor }}
+            style={{ backgroundColor: normalizedTemplate === 'designer' ? '#0F172A' : themeConfig.backgroundColor }}
           >
             {/* HERO SECTION */}
-            <div className={`p-4 border space-y-3.5 shadow-2xs ${getCardRadiusClass()} ${getCardClass()}`}>
+            <div
+              className={`p-4 border space-y-3.5 shadow-2xs ${getCardRadiusClass()} ${getCardClass()} ${
+                normalizedTemplate === 'creator'
+                  ? 'text-center bg-gradient-to-b from-amber-50/70 to-white dark:from-amber-950/20 dark:to-slate-900'
+                  : normalizedTemplate === 'designer'
+                  ? 'bg-slate-900/90 border-slate-800 text-white'
+                  : ''
+              }`}
+            >
               {(settings.bannerImage || business.banner || business.coverImage) && (
-                <div className="w-full h-24 rounded-xl overflow-hidden border border-black/5 dark:border-white/10 relative shadow-2xs">
+                <div className="w-full h-24 rounded-2xl overflow-hidden relative shadow-sm">
                   <img
                     src={settings.bannerImage || business.banner || business.coverImage}
                     alt="Cover Banner"
@@ -324,39 +351,112 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
                   />
                 </div>
               )}
-              <div className="flex items-center gap-3">
-                <div className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-md bg-slate-100 shrink-0">
-                  {business.logo || business.profileImage ? (
-                    <img src={business.logo || business.profileImage} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div
-                      className="w-full h-full text-white flex items-center justify-center font-black text-xl"
-                      style={{ backgroundColor: themeConfig.primaryColor }}
-                    >
-                      {business.name.charAt(0)}
-                    </div>
-                  )}
-                  <div className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
+              <div
+                className={`flex gap-3 ${
+                  normalizedTemplate === 'creator' ? 'flex-col items-center text-center' : 'items-center'
+                }`}
+              >
+                <div
+                  className="p-1.5 rounded-3xl shrink-0"
+                  style={{
+                    background: `radial-gradient(circle, ${accentColor}30 0%, transparent 72%)`,
+                  }}
+                >
+                  <div
+                    className={`relative w-14 h-14 aspect-square overflow-hidden shadow-lg ${
+                      normalizedTemplate === 'creator' ? 'rounded-full' : 'rounded-2xl'
+                    }`}
+                  >
+                    {heroAvatar ? (
+                      <img src={heroAvatar} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div
+                        className="w-full h-full text-white flex items-center justify-center font-black text-xl"
+                        style={{ backgroundColor: accentColor }}
+                      >
+                        {business.name.charAt(0)}
+                      </div>
+                    )}
+                    <div className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                  </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1 flex-wrap">
+                  <div
+                    className={`flex items-center gap-1 flex-wrap ${
+                      normalizedTemplate === 'creator' ? 'justify-center' : ''
+                    }`}
+                  >
                     <h2 className="font-black text-sm tracking-tight truncate font-heading">{business.name}</h2>
                     <div className="w-3.5 h-3.5 rounded-full bg-blue-500 text-white flex items-center justify-center text-[8px]">
                       <Check className="w-2.5 h-2.5 stroke-[3]" />
                     </div>
                   </div>
                   <p className="text-[10px] font-bold opacity-75">{professionTitle}</p>
-                  <p className="text-[10px] opacity-60 flex items-center gap-1">
-                    <MapPin className="w-2.5 h-2.5 text-red-500" />
-                    <span>{locationText}</span>
-                  </p>
+                  {locationText && (
+                    <p
+                      className={`text-[10px] opacity-60 flex items-center gap-1 ${
+                        normalizedTemplate === 'creator' ? 'justify-center' : ''
+                      }`}
+                    >
+                      <MapPin className="w-2.5 h-2.5 text-red-500" />
+                      <span>{locationText}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
               {sloganText && (
-                <p className="text-[10px] italic font-serif opacity-80 border-t border-slate-100 dark:border-slate-800 pt-1.5">
+                <p className="text-[10px] italic font-serif opacity-80 border-t border-slate-100/80 dark:border-slate-800 pt-1.5">
                   "{sloganText}"
                 </p>
+              )}
+
+              {hasSocial && (
+                <div className={`flex items-center gap-1.5 flex-wrap ${normalizedTemplate === 'creator' ? 'justify-center' : ''}`}>
+                  {social.instagram && (
+                    <span className="w-6 h-6 rounded-lg bg-pink-500/10 text-pink-500 flex items-center justify-center">
+                      <Instagram className="w-3 h-3" />
+                    </span>
+                  )}
+                  {social.youtube && (
+                    <span className="w-6 h-6 rounded-lg bg-red-500/10 text-red-500 flex items-center justify-center">
+                      <Youtube className="w-3 h-3" />
+                    </span>
+                  )}
+                  {social.linkedin && (
+                    <span className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                      <Linkedin className="w-3 h-3" />
+                    </span>
+                  )}
+                  {social.github && (
+                    <span className="w-6 h-6 rounded-lg bg-slate-500/15 flex items-center justify-center">
+                      <Github className="w-3 h-3" />
+                    </span>
+                  )}
+                  {social.twitter && (
+                    <span className="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center">
+                      <Twitter className="w-3 h-3" />
+                    </span>
+                  )}
+                  {social.website && (
+                    <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                      <Globe className="w-3 h-3" />
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {normalizedTemplate === 'developer' && toolsList.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {toolsList.slice(0, 4).map((tool, i) => (
+                    <span
+                      key={i}
+                      className="px-2 py-0.5 rounded-md text-[9px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
+                    >
+                      {tool}
+                    </span>
+                  ))}
+                </div>
               )}
 
               {/* Action Buttons */}
@@ -372,7 +472,7 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
                 <button
                   type="button"
                   className="py-2 px-2.5 rounded-lg text-white font-bold text-[10px] flex items-center justify-center gap-1 shadow-xs"
-                  style={{ backgroundColor: themeConfig.primaryColor }}
+                  style={{ backgroundColor: accentColor }}
                 >
                   <Briefcase className="w-3 h-3" />
                   <span>{secondaryBtnLabel}</span>
@@ -596,12 +696,20 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
           {/* Desktop Canvas Scroll Area */}
           <div
             className={`w-full flex-1 overflow-y-auto no-scrollbar p-6 space-y-6 text-left transition-all ${getThemeWrapperClass()}`}
-            style={{ backgroundColor: themeConfig.backgroundColor }}
+            style={{ backgroundColor: normalizedTemplate === 'designer' ? '#0F172A' : themeConfig.backgroundColor }}
           >
             {/* Desktop Hero */}
-            <div className={`p-6 border space-y-4 shadow-xs ${getCardRadiusClass()} ${getCardClass()}`}>
+            <div
+              className={`p-6 border space-y-4 shadow-xs ${getCardRadiusClass()} ${getCardClass()} ${
+                normalizedTemplate === 'creator'
+                  ? 'text-center bg-gradient-to-b from-amber-50/70 to-white dark:from-amber-950/20 dark:to-slate-900'
+                  : normalizedTemplate === 'designer'
+                  ? 'bg-slate-900/90 border-slate-800 text-white'
+                  : ''
+              }`}
+            >
               {(settings.bannerImage || business.banner || business.coverImage) && (
-                <div className="w-full h-36 rounded-2xl overflow-hidden border border-black/5 dark:border-white/10 relative shadow-2xs">
+                <div className="w-full h-36 rounded-3xl overflow-hidden relative shadow-sm">
                   <img
                     src={settings.bannerImage || business.banner || business.coverImage}
                     alt="Cover Banner"
@@ -610,41 +718,100 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
                   />
                 </div>
               )}
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md bg-slate-100 shrink-0">
-                    {business.logo || business.profileImage ? (
-                      <img src={business.logo || business.profileImage} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <div
-                        className="w-full h-full text-white flex items-center justify-center font-black text-2xl"
-                        style={{ backgroundColor: themeConfig.primaryColor }}
-                      >
-                        {business.name.charAt(0)}
-                      </div>
-                    )}
+              <div
+                className={`flex gap-4 ${
+                  normalizedTemplate === 'creator'
+                    ? 'flex-col items-center text-center'
+                    : 'items-start justify-between'
+                }`}
+              >
+                <div
+                  className={`flex gap-4 ${
+                    normalizedTemplate === 'creator' ? 'flex-col items-center' : 'items-center'
+                  }`}
+                >
+                  <div
+                    className="p-2 rounded-3xl shrink-0"
+                    style={{
+                      background: `radial-gradient(circle, ${accentColor}30 0%, transparent 72%)`,
+                    }}
+                  >
+                    <div
+                      className={`w-16 h-16 aspect-square overflow-hidden shadow-lg ${
+                        normalizedTemplate === 'creator' ? 'rounded-full' : 'rounded-3xl'
+                      }`}
+                    >
+                      {heroAvatar ? (
+                        <img src={heroAvatar} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <div
+                          className="w-full h-full text-white flex items-center justify-center font-black text-2xl"
+                          style={{ backgroundColor: accentColor }}
+                        >
+                          {business.name.charAt(0)}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className={`flex items-center gap-2 ${normalizedTemplate === 'creator' ? 'justify-center' : ''}`}>
                       <h2 className="font-black text-xl font-heading">{business.name}</h2>
                       <div className="w-4 h-4 rounded-full bg-blue-500 text-white flex items-center justify-center text-[10px]">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 text-xs font-bold opacity-80 mt-0.5">
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <div className={`flex items-center gap-2 text-xs font-bold opacity-80 mt-0.5 flex-wrap ${normalizedTemplate === 'creator' ? 'justify-center' : ''}`}>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100/80 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
                         {professionTitle}
                       </span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-red-500" />
-                        <span>{locationText}</span>
-                      </span>
+                      {locationText && (
+                        <>
+                          <span>•</span>
+                          <span className="flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-red-500" />
+                            <span>{locationText}</span>
+                          </span>
+                        </>
+                      )}
                     </div>
+                    {hasSocial && (
+                      <div className={`flex items-center gap-1.5 mt-2 ${normalizedTemplate === 'creator' ? 'justify-center' : ''}`}>
+                        {social.instagram && (
+                          <span className="w-6 h-6 rounded-lg bg-pink-500/10 text-pink-500 flex items-center justify-center">
+                            <Instagram className="w-3 h-3" />
+                          </span>
+                        )}
+                        {social.youtube && (
+                          <span className="w-6 h-6 rounded-lg bg-red-500/10 text-red-500 flex items-center justify-center">
+                            <Youtube className="w-3 h-3" />
+                          </span>
+                        )}
+                        {social.linkedin && (
+                          <span className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                            <Linkedin className="w-3 h-3" />
+                          </span>
+                        )}
+                        {social.github && (
+                          <span className="w-6 h-6 rounded-lg bg-slate-500/15 flex items-center justify-center">
+                            <Github className="w-3 h-3" />
+                          </span>
+                        )}
+                        {social.twitter && (
+                          <span className="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center">
+                            <Twitter className="w-3 h-3" />
+                          </span>
+                        )}
+                        {social.website && (
+                          <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                            <Globe className="w-3 h-3" />
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     className="py-2 px-3.5 rounded-xl text-white font-black text-xs flex items-center gap-1.5 shadow-xs"
@@ -656,7 +823,7 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
                   <button
                     type="button"
                     className="py-2 px-3.5 rounded-xl text-white font-black text-xs flex items-center gap-1.5 shadow-xs"
-                    style={{ backgroundColor: themeConfig.primaryColor }}
+                    style={{ backgroundColor: accentColor }}
                   >
                     <Briefcase className="w-3.5 h-3.5" />
                     <span>{secondaryBtnLabel}</span>

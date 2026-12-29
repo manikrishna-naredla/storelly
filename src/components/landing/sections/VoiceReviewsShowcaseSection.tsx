@@ -169,9 +169,9 @@ export const VoiceReviewsShowcaseSection: React.FC<VoiceReviewsShowcaseSectionPr
   return (
     <section
       id="voice-reviews"
-      className="scroll-mt-24 py-20 sm:py-28 bg-[#FFFFFF] border-b border-[#E2ECE5]"
+      className="w-full scroll-mt-24 py-20 sm:py-28 bg-[#FFFFFF] border-b border-[#E2ECE5]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-14">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 space-y-14">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">

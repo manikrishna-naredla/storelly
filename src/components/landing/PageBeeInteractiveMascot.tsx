@@ -503,31 +503,11 @@ const PageBeeCharacterSvg: React.FC<{
  */
 export const PageBeeInteractiveMascot: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
-  const [viewport, setViewport] = useState<{ w: number; h: number }>({
-    w: 1440,
-    h: 900,
-  });
-  const [stepIndex, setStepIndex] = useState<number>(0);
-  const [cycleCount, setCycleCount] = useState<number>(0);
   const [activeContext, setActiveContext] = useState<'hero' | 'modules' | 'cta'>('hero');
+  const [stepIndex, setStepIndex] = useState<number>(0);
   const [isClickReacting, setIsClickReacting] = useState<boolean>(false);
   const [staticGreetingIndex, setStaticGreetingIndex] = useState<number>(0);
   const clickTimerRef = useRef<number | null>(null);
-
-  const isMobile = viewport.w < 768;
-
-  // Track responsive viewport safely
-  useEffect(() => {
-    const syncViewport = () => {
-      setViewport({
-        w: window.innerWidth || 1440,
-        h: window.innerHeight || 900,
-      });
-    };
-    syncViewport();
-    window.addEventListener('resize', syncViewport, { passive: true });
-    return () => window.removeEventListener('resize', syncViewport);
-  }, []);
 
   // Lightweight passive scroll landmark detector (Hero -> Modules -> CTA)
   useEffect(() => {
@@ -573,368 +553,35 @@ export const PageBeeInteractiveMascot: React.FC = () => {
     };
   }, [prefersReducedMotion]);
 
-  // Choreographed continuous sequence with smooth believable transitions (never teleports)
-  const currentStep = useMemo<BeeSequenceStep>(() => {
-    const w = viewport.w;
-    const h = viewport.h;
-    const spriteSize = isMobile ? 64 : 86;
+  // Compact docked bottom-left sequence (subtle idle/wave/lookAround expressions without wandering over cards)
+  const dockedSequence = useMemo<
+    Array<{
+      state: BeeSequenceState;
+      mood: BeeMood;
+      headLookOffset: -1 | 0 | 1;
+      showBubble: boolean;
+      dwellMs: number;
+    }>
+  >(
+    () => [
+      { state: 'wave', mood: 'happy', headLookOffset: 1, showBubble: true, dwellMs: 3600 },
+      { state: 'idle', mood: 'gentle', headLookOffset: 0, showBubble: false, dwellMs: 3200 },
+      { state: 'lookAround', mood: 'curious', headLookOffset: 1, showBubble: false, dwellMs: 2200 },
+      { state: 'speak', mood: 'excited', headLookOffset: 1, showBubble: true, dwellMs: 3400 },
+      { state: 'idle', mood: 'happy', headLookOffset: 0, showBubble: false, dwellMs: 4200 },
+    ],
+    []
+  );
 
-    const heroMsg = HERO_WELCOME_LINES[cycleCount % HERO_WELCOME_LINES.length];
-    const moduleMsg = MODULE_EXPLORE_LINES[cycleCount % MODULE_EXPLORE_LINES.length];
-    const ctaMsg = CTA_PROMPT_LINES[cycleCount % CTA_PROMPT_LINES.length];
+  const currentStep = dockedSequence[stepIndex % dockedSequence.length];
 
-    if (isMobile) {
-      const safeRightX = Math.max(16, w - spriteSize - 14);
-      const safeLeftX = 14;
-      const safeBottomY = Math.max(120, h - spriteSize - 18);
-      const enterFromLeft = cycleCount % 2 === 1;
-      const startCornerX = enterFromLeft ? safeLeftX : safeRightX;
-      const otherCornerX = enterFromLeft ? safeRightX : safeLeftX;
-      const startBias: EdgeSide = enterFromLeft ? 'left' : 'right';
-      const otherBias: EdgeSide = enterFromLeft ? 'right' : 'left';
-
-      const mobileSequence: BeeSequenceStep[] = [
-        // 1. Fly entrance from edge
-        {
-          state: 'fly',
-          mood: 'happy',
-          x: enterFromLeft ? -74 : w + 18,
-          y: safeBottomY - 26,
-          rotate: enterFromLeft ? 6 : -6,
-          facing: enterFromLeft ? 1 : -1,
-          bubble: null,
-          edgeBias: startBias,
-          durationSec: 0.25,
-          dwellMs: 220,
-        },
-        // 2. Land softly near safe corner
-        {
-          state: 'land',
-          mood: 'happy',
-          x: startCornerX,
-          y: safeBottomY,
-          scaleX: [1, 1.08, 0.96, 1],
-          scaleY: [1, 0.9, 1.04, 1],
-          facing: enterFromLeft ? 1 : -1,
-          bubble: null,
-          edgeBias: startBias,
-          durationSec: 1.05,
-          dwellMs: 1100,
-        },
-        // 3. Wave & Speak friendly greeting
-        {
-          state: 'wave',
-          mood: 'happy',
-          x: startCornerX,
-          y: safeBottomY,
-          facing: enterFromLeft ? 1 : -1,
-          bubble: heroMsg,
-          edgeBias: startBias,
-          durationSec: 0.35,
-          dwellMs: 2900,
-        },
-        // 4. Fly gracefully across safe bottom lane
-        {
-          state: 'fly',
-          mood: 'excited',
-          x: otherCornerX,
-          y: safeBottomY - 10,
-          rotate: enterFromLeft ? 7 : -7,
-          facing: enterFromLeft ? 1 : -1,
-          bubble: null,
-          edgeBias: otherBias,
-          durationSec: 1.35,
-          dwellMs: 1300,
-        },
-        // 5. Look Around + excited module intro
-        {
-          state: 'lookAround',
-          mood: 'excited',
-          x: otherCornerX,
-          y: safeBottomY,
-          facing: enterFromLeft ? -1 : 1,
-          headLookOffset: 1,
-          bubble: moduleMsg,
-          edgeBias: otherBias,
-          durationSec: 0.4,
-          dwellMs: 3000,
-        },
-        // 6. Walk tiny steps + funny surprised / gentle moment
-        {
-          state: 'walk',
-          mood: cycleCount % 2 === 0 ? 'surprised' : 'gentle',
-          x: [
-            otherCornerX,
-            enterFromLeft ? otherCornerX - 18 : otherCornerX + 18,
-          ],
-          y: safeBottomY,
-          facing: enterFromLeft ? -1 : 1,
-          bubble: null,
-          edgeBias: otherBias,
-          durationSec: 1.2,
-          dwellMs: 1350,
-        },
-        // 7. Gentle Idle rest with blinking eyes
-        {
-          state: 'idle',
-          mood: 'gentle',
-          x: enterFromLeft ? otherCornerX - 18 : otherCornerX + 18,
-          y: safeBottomY,
-          facing: enterFromLeft ? -1 : 1,
-          bubble: ctaMsg,
-          edgeBias: otherBias,
-          durationSec: 0.35,
-          dwellMs: 2700,
-        },
-        // 8. Take Off (wings accelerate, tiny crouch-lift)
-        {
-          state: 'takeOff',
-          mood: 'excited',
-          x: enterFromLeft ? w + 28 : -78,
-          y: [safeBottomY, safeBottomY + 4, safeBottomY - 38],
-          rotate: enterFromLeft ? 10 : -10,
-          facing: enterFromLeft ? 1 : -1,
-          bubble: null,
-          edgeBias: otherBias,
-          durationSec: 1.15,
-          dwellMs: 1200,
-        },
-        // 9. Brief Hidden Pause before fresh return from opposite side
-        {
-          state: 'hidden',
-          mood: 'gentle',
-          x: enterFromLeft ? w + 28 : -78,
-          y: safeBottomY - 24,
-          facing: enterFromLeft ? -1 : 1,
-          bubble: null,
-          edgeBias: otherBias,
-          durationSec: 0.2,
-          dwellMs: 3400,
-        },
-      ];
-
-      return mobileSequence[stepIndex % mobileSequence.length];
-    }
-
-    // Desktop safe outer lanes (never overlaps Hero text/buttons, module cards, or header)
-    const safeRightX = Math.max(w - spriteSize - 26, w * 0.895);
-    const safeLeftX = 24;
-    const heroSafeY = Math.max(112, Math.round(h * 0.21));
-    const midSafeY = Math.round(h * 0.54);
-    const lowerSafeY = Math.min(h - spriteSize - 28, Math.round(h * 0.78));
-    const enterFromLeft = cycleCount % 2 === 1;
-    const primaryX = enterFromLeft ? safeLeftX + 6 : safeRightX - 6;
-    const primaryBias: EdgeSide = enterFromLeft ? 'left' : 'right';
-    const exploreX = activeContext === 'modules' ? safeLeftX + 6 : safeRightX;
-    const exploreBias: EdgeSide = activeContext === 'modules' ? 'left' : 'right';
-
-    const desktopSequence: BeeSequenceStep[] = [
-      // 1. Fly entrance smoothly from edge near Hero
-      {
-        state: 'fly',
-        mood: 'happy',
-        x: enterFromLeft ? -94 : w + 30,
-        y: heroSafeY - 12,
-        rotate: enterFromLeft ? 6 : -6,
-        facing: enterFromLeft ? 1 : -1,
-        bubble: null,
-        edgeBias: primaryBias,
-        durationSec: 0.25,
-        dwellMs: 220,
-      },
-      // 2. Land gently near Hero empty margin with tiny bounce
-      {
-        state: 'land',
-        mood: 'happy',
-        x: primaryX,
-        y: heroSafeY + 8,
-        scaleX: [1, 1.09, 0.96, 1],
-        scaleY: [1, 0.9, 1.04, 1],
-        facing: enterFromLeft ? 1 : -1,
-        bubble: null,
-        edgeBias: primaryBias,
-        durationSec: 1.25,
-        dwellMs: 1300,
-      },
-      // 3. Wave & Speak warm welcome
-      {
-        state: 'wave',
-        mood: 'happy',
-        x: primaryX,
-        y: heroSafeY + 8,
-        facing: enterFromLeft ? 1 : -1,
-        bubble: heroMsg,
-        edgeBias: primaryBias,
-        durationSec: 0.3,
-        dwellMs: 3000,
-      },
-      // 4. Fly toward features / modules side lane
-      {
-        state: 'fly',
-        mood: 'curious',
-        x: exploreX,
-        y: midSafeY,
-        rotate: exploreBias === 'left' ? -6 : 6,
-        facing: exploreBias === 'left' ? 1 : -1,
-        bubble: null,
-        edgeBias: exploreBias,
-        durationSec: 1.55,
-        dwellMs: 1500,
-      },
-      // 5. Look Around at features with curious expression
-      {
-        state: 'lookAround',
-        mood: 'curious',
-        x: exploreX,
-        y: midSafeY,
-        facing: exploreBias === 'left' ? 1 : -1,
-        headLookOffset: 1,
-        bubble: null,
-        edgeBias: exploreBias,
-        durationSec: 0.35,
-        dwellMs: 1700,
-      },
-      // 6. Speak excitedly when introducing modules
-      {
-        state: 'speak',
-        mood: 'excited',
-        x: exploreX,
-        y: midSafeY,
-        facing: exploreBias === 'left' ? 1 : -1,
-        headLookOffset: 1,
-        bubble: moduleMsg,
-        edgeBias: exploreBias,
-        durationSec: 0.35,
-        dwellMs: 3200,
-      },
-      // 7. Gentle gliding arc down to lower safe ledge + Land
-      {
-        state: 'land',
-        mood: 'gentle',
-        x: [exploreX, Math.round(w * 0.5), safeLeftX + 18],
-        y: [midSafeY, Math.max(h - 150, lowerSafeY - 26), lowerSafeY],
-        rotate: [0, -8, 6, 0],
-        scaleX: [1, 1, 1.08, 1],
-        scaleY: [1, 1, 0.92, 1],
-        facing: -1,
-        bubble: null,
-        edgeBias: 'left',
-        durationSec: 1.8,
-        dwellMs: 1850,
-      },
-      // 8. Walk a few tiny natural steps along safe edge
-      {
-        state: 'walk',
-        mood: 'gentle',
-        x: [safeLeftX + 18, safeLeftX + 48],
-        y: lowerSafeY,
-        facing: 1,
-        bubble: null,
-        edgeBias: 'left',
-        durationSec: 1.4,
-        dwellMs: 1500,
-      },
-      // 9. Funny occasional Surprised expression + quick look around
-      {
-        state: 'lookAround',
-        mood: cycleCount % 2 === 0 ? 'surprised' : 'curious',
-        x: safeLeftX + 48,
-        y: lowerSafeY,
-        facing: 1,
-        headLookOffset: -1,
-        bubble: null,
-        edgeBias: 'left',
-        durationSec: 0.3,
-        dwellMs: 1550,
-      },
-      // 10. Fly to safe CTA margin & Idle gentle smile
-      {
-        state: 'fly',
-        mood: 'happy',
-        x: safeRightX - 6,
-        y: activeContext === 'cta' ? Math.round(h * 0.67) : lowerSafeY - 10,
-        rotate: 6,
-        facing: 1,
-        bubble: null,
-        edgeBias: 'right',
-        durationSec: 1.65,
-        dwellMs: 1600,
-      },
-      // 11. Wave gently near CTA area without covering buttons
-      {
-        state: 'wave',
-        mood: 'happy',
-        x: safeRightX - 6,
-        y: activeContext === 'cta' ? Math.round(h * 0.67) : lowerSafeY - 10,
-        facing: -1,
-        bubble: ctaMsg,
-        edgeBias: 'right',
-        durationSec: 0.35,
-        dwellMs: 3100,
-      },
-      // 12. Calm Idle rest with gentle smile & blinking before takeoff
-      {
-        state: 'idle',
-        mood: 'gentle',
-        x: safeRightX - 6,
-        y: activeContext === 'cta' ? Math.round(h * 0.67) : lowerSafeY - 10,
-        facing: -1,
-        bubble: null,
-        edgeBias: 'right',
-        durationSec: 0.3,
-        dwellMs: 1800,
-      },
-      // 13. Take Off (accelerated wings + crouch-lift off edge)
-      {
-        state: 'takeOff',
-        mood: 'excited',
-        x: enterFromLeft ? w + 36 : -100,
-        y: [
-          activeContext === 'cta' ? Math.round(h * 0.67) : lowerSafeY - 10,
-          (activeContext === 'cta' ? Math.round(h * 0.67) : lowerSafeY - 10) + 5,
-          Math.round(h * 0.36),
-        ],
-        rotate: enterFromLeft ? 10 : -10,
-        facing: enterFromLeft ? 1 : -1,
-        bubble: null,
-        edgeBias: enterFromLeft ? 'right' : 'left',
-        durationSec: 1.3,
-        dwellMs: 1350,
-      },
-      // 14. Quiet Hidden pause off-edge before next varied return
-      {
-        state: 'hidden',
-        mood: 'gentle',
-        x: enterFromLeft ? w + 36 : -100,
-        y: heroSafeY,
-        facing: enterFromLeft ? -1 : 1,
-        bubble: null,
-        edgeBias: enterFromLeft ? 'right' : 'left',
-        durationSec: 0.2,
-        dwellMs: 3600,
-      },
-    ];
-
-    return desktopSequence[stepIndex % desktopSequence.length];
-  }, [activeContext, cycleCount, isMobile, stepIndex, viewport.h, viewport.w]);
-
-  // Sequence timer — pauses gently while reacting to a user click so the greeting completes naturally
   useEffect(() => {
     if (prefersReducedMotion || isClickReacting) return;
-
-    const totalSteps = isMobile ? 9 : 14;
     const timer = window.setTimeout(() => {
-      setStepIndex((prev) => {
-        const next = (prev + 1) % totalSteps;
-        if (next === 0) {
-          setCycleCount((c) => c + 1);
-        }
-        return next;
-      });
+      setStepIndex((prev) => (prev + 1) % dockedSequence.length);
     }, currentStep.dwellMs);
-
     return () => window.clearTimeout(timer);
-  }, [currentStep.dwellMs, isClickReacting, isMobile, prefersReducedMotion]);
+  }, [currentStep.dwellMs, dockedSequence.length, isClickReacting, prefersReducedMotion]);
 
   useEffect(() => {
     return () => {
@@ -959,7 +606,14 @@ export const PageBeeInteractiveMascot: React.FC = () => {
     }, 2600);
   };
 
-  // Accessible static fallback for prefers-reduced-motion
+  const contextBubble =
+    activeContext === 'cta'
+      ? CTA_PROMPT_LINES[stepIndex % CTA_PROMPT_LINES.length]
+      : activeContext === 'modules'
+        ? MODULE_EXPLORE_LINES[stepIndex % MODULE_EXPLORE_LINES.length]
+        : HERO_WELCOME_LINES[stepIndex % HERO_WELCOME_LINES.length];
+
+  // Accessible static fallback for prefers-reduced-motion (compact bottom-left, hidden on mobile)
   if (prefersReducedMotion) {
     const staticMessages = [
       'Hey! Nice to meet you!',
@@ -967,8 +621,8 @@ export const PageBeeInteractiveMascot: React.FC = () => {
       'Ready to create your page?',
     ];
     return (
-      <div className="fixed bottom-4 right-4 z-40 pointer-events-none select-none flex flex-col items-end">
-        <div className="mb-1.5 bg-[#FEF3C7] border border-[#F59E0B]/45 text-[#0F172A] px-3 py-1.5 rounded-2xl shadow-sm text-xs font-bold whitespace-nowrap">
+      <div className="fixed bottom-5 left-5 z-40 hidden md:flex flex-col items-start pointer-events-none select-none">
+        <div className="mb-1.5 bg-[#FEF3C7] border border-[#F59E0B]/55 text-[#0F172A] px-3 py-1.5 rounded-2xl shadow-sm text-xs font-bold whitespace-nowrap">
           {staticMessages[staticGreetingIndex]}
         </div>
         <button
@@ -980,8 +634,8 @@ export const PageBeeInteractiveMascot: React.FC = () => {
           <PageBeeCharacterSvg
             mood="happy"
             state="wave"
-            facing={-1}
-            compact={isMobile}
+            facing={1}
+            compact
           />
         </button>
       </div>
@@ -990,38 +644,18 @@ export const PageBeeInteractiveMascot: React.FC = () => {
 
   const activeState: BeeSequenceState = isClickReacting ? 'wave' : currentStep.state;
   const activeMood: BeeMood = isClickReacting ? 'happy' : currentStep.mood;
-  const displayedBubble =
-    activeState === 'hidden'
-      ? null
-      : isClickReacting
-        ? 'Hey! Nice to meet you!'
-        : currentStep.bubble;
-
-  const isOffscreen = currentStep.state === 'hidden' && !isClickReacting;
-  const showTrail = activeState === 'fly' || activeState === 'takeOff';
+  const displayedBubble = isClickReacting
+    ? 'Hey! Nice to meet you!'
+    : currentStep.showBubble
+      ? contextBubble
+      : null;
 
   return (
     <div
       aria-live="off"
-      className="fixed inset-0 pointer-events-none z-40 overflow-hidden"
+      className="fixed bottom-5 left-5 z-40 hidden md:flex flex-col items-start pointer-events-none select-none"
     >
       <style>{`
-        @keyframes pbWingL {
-          0%, 100% { transform: rotate(-16deg) scaleY(1); }
-          50% { transform: rotate(12deg) scaleY(0.8); }
-        }
-        @keyframes pbWingR {
-          0%, 100% { transform: rotate(14deg) scaleY(1); }
-          50% { transform: rotate(-14deg) scaleY(0.8); }
-        }
-        @keyframes pbWingTurboL {
-          0%, 100% { transform: rotate(-22deg) scaleY(1); }
-          50% { transform: rotate(18deg) scaleY(0.72); }
-        }
-        @keyframes pbWingTurboR {
-          0%, 100% { transform: rotate(20deg) scaleY(1); }
-          50% { transform: rotate(-20deg) scaleY(0.72); }
-        }
         @keyframes pbWingIdleL {
           0%, 100% { transform: rotate(-4deg); }
           50% { transform: rotate(4deg); }
@@ -1030,28 +664,9 @@ export const PageBeeInteractiveMascot: React.FC = () => {
           0%, 100% { transform: rotate(4deg); }
           50% { transform: rotate(-4deg); }
         }
-        @keyframes pbFlyBob {
-          0%, 100% { transform: translateY(0px) rotate(-2deg); }
-          50% { transform: translateY(-6px) rotate(2.5deg); }
-        }
-        @keyframes pbLandSettle {
-          0% { transform: translateY(-4px) scale(1); }
-          45% { transform: translateY(2px) scaleX(1.06) scaleY(0.93); }
-          75% { transform: translateY(-2px) scaleX(0.98) scaleY(1.03); }
-          100% { transform: translateY(0px) scale(1); }
-        }
-        @keyframes pbTakeOffLift {
-          0% { transform: translateY(2px) scaleY(0.94); }
-          45% { transform: translateY(-5px) scaleY(1.03); }
-          100% { transform: translateY(-7px) rotate(-3deg); }
-        }
         @keyframes pbIdleBreathe {
           0%, 100% { transform: translateY(0px) scaleY(1); }
           50% { transform: translateY(-2.5px) scaleY(1.018); }
-        }
-        @keyframes pbWalkWaddle {
-          0%, 100% { transform: translateY(0px) rotate(-2.4deg); }
-          50% { transform: translateY(-3px) rotate(2.4deg); }
         }
         @keyframes pbHeadLookAround {
           0%, 100% { transform: translateX(0px) rotate(0deg); }
@@ -1065,47 +680,11 @@ export const PageBeeInteractiveMascot: React.FC = () => {
           50% { transform: rotate(-9deg); }
           75% { transform: rotate(17deg); }
         }
-        @keyframes pbLegL {
-          0%, 100% { transform: translateY(0px) rotate(0deg); }
-          50% { transform: translateY(-4px) rotate(-18deg); }
-        }
-        @keyframes pbLegR {
-          0%, 100% { transform: translateY(-4px) rotate(18deg); }
-          50% { transform: translateY(0px) rotate(0deg); }
-        }
-        @keyframes pbArmSwingL {
-          0%, 100% { transform: rotate(10deg); }
-          50% { transform: rotate(-10deg); }
-        }
-        @keyframes pbArmSwingR {
-          0%, 100% { transform: rotate(-10deg); }
-          50% { transform: rotate(10deg); }
-        }
         @keyframes pbEyeBlink {
           0%, 42%, 46%, 88%, 92%, 100% { transform: scaleY(1); }
           44%, 90% { transform: scaleY(0.1); }
         }
-        @keyframes pbSparkleTrail {
-          0%, 100% { opacity: 0.28; transform: scale(0.85); }
-          50% { opacity: 0.88; transform: scale(1.1); }
-        }
 
-        .pb-wing-back-fast {
-          transform-origin: 42px 32px;
-          animation: pbWingL 0.16s ease-in-out infinite;
-        }
-        .pb-wing-front-fast {
-          transform-origin: 52px 32px;
-          animation: pbWingR 0.16s ease-in-out infinite;
-        }
-        .pb-wing-back-turbo {
-          transform-origin: 42px 32px;
-          animation: pbWingTurboL 0.1s ease-in-out infinite;
-        }
-        .pb-wing-front-turbo {
-          transform-origin: 52px 32px;
-          animation: pbWingTurboR 0.1s ease-in-out infinite;
-        }
         .pb-wing-back-idle {
           transform-origin: 42px 32px;
           animation: pbWingIdleL 1.6s ease-in-out infinite;
@@ -1114,20 +693,8 @@ export const PageBeeInteractiveMascot: React.FC = () => {
           transform-origin: 52px 32px;
           animation: pbWingIdleR 1.6s ease-in-out infinite;
         }
-        .pb-char-fly-bob {
-          animation: pbFlyBob 2.4s ease-in-out infinite;
-        }
-        .pb-char-land-settle {
-          animation: pbLandSettle 0.65s ease-out 1;
-        }
-        .pb-char-takeoff {
-          animation: pbTakeOffLift 0.55s ease-in forwards;
-        }
         .pb-char-idle-breathe {
           animation: pbIdleBreathe 2.8s ease-in-out infinite;
-        }
-        .pb-char-walk-waddle {
-          animation: pbWalkWaddle 0.5s ease-in-out infinite;
         }
         .pb-head-look-around {
           animation: pbHeadLookAround 2.2s ease-in-out infinite;
@@ -1136,135 +703,59 @@ export const PageBeeInteractiveMascot: React.FC = () => {
           transform-origin: 66px 50px;
           animation: pbWaveArm 0.8s ease-in-out infinite;
         }
-        .pb-leg-l {
-          transform-origin: 39px 74px;
-          animation: pbLegL 0.44s ease-in-out infinite;
-        }
-        .pb-leg-r {
-          transform-origin: 56px 74px;
-          animation: pbLegR 0.44s ease-in-out infinite;
-        }
-        .pb-arm-swing-l {
-          transform-origin: 28px 53px;
-          animation: pbArmSwingL 0.44s ease-in-out infinite;
-        }
-        .pb-arm-swing-r {
-          transform-origin: 67px 53px;
-          animation: pbArmSwingR 0.44s ease-in-out infinite;
-        }
         .pb-eye-blink {
           animation: pbEyeBlink 4.8s ease-in-out infinite;
         }
-        .pb-sparkle-trail {
-          animation: pbSparkleTrail 1.1s ease-in-out infinite;
-        }
 
         @media (prefers-reduced-motion: reduce) {
-          .pb-wing-back-fast,
-          .pb-wing-front-fast,
-          .pb-wing-back-turbo,
-          .pb-wing-front-turbo,
           .pb-wing-back-idle,
           .pb-wing-front-idle,
-          .pb-char-fly-bob,
-          .pb-char-land-settle,
-          .pb-char-takeoff,
           .pb-char-idle-breathe,
-          .pb-char-walk-waddle,
           .pb-head-look-around,
           .pb-arm-wave,
-          .pb-leg-l,
-          .pb-leg-r,
-          .pb-arm-swing-l,
-          .pb-arm-swing-r,
-          .pb-eye-blink,
-          .pb-sparkle-trail {
+          .pb-eye-blink {
             animation: none !important;
           }
         }
       `}</style>
 
-      {/* Fixed-Size Anchor Carrier (Pure GPU transform + opacity, zero bubble layout jump) */}
+      {/* Compact Speech Bubble above bottom-left Mascot */}
       <motion.div
         initial={false}
         animate={{
-          x: currentStep.x,
-          y: currentStep.y,
-          rotate: currentStep.rotate ?? 0,
-          scaleX: currentStep.scaleX ?? 1,
-          scaleY: isClickReacting ? 1.07 : (currentStep.scaleY ?? 1),
-          opacity: isOffscreen ? 0 : 1,
+          opacity: displayedBubble ? 1 : 0,
+          y: displayedBubble ? 0 : 6,
+          scale: displayedBubble ? 1 : 0.94,
         }}
-        transition={{
-          duration: isClickReacting ? 0.25 : currentStep.durationSec,
-          ease: [0.22, 1, 0.36, 1],
-        }}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: isMobile ? 64 : 86,
-          height: isMobile ? 64 : 86,
-          willChange: 'transform, opacity',
-        }}
-        className="flex items-center justify-center"
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="mb-1.5 w-max max-w-[205px] pointer-events-none"
       >
-        {/* Single Crisp Speech Bubble (Never overlaps sprite or triggers edge overflow) */}
-        <motion.div
-          initial={false}
-          animate={{
-            opacity: displayedBubble ? 1 : 0,
-            y: displayedBubble ? 0 : 6,
-            scale: displayedBubble ? 1 : 0.94,
-          }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className={`absolute bottom-full mb-2 w-max max-w-[195px] sm:max-w-[235px] pointer-events-none ${
-            currentStep.edgeBias === 'right' ? 'right-0' : 'left-0'
-          }`}
-        >
-          {displayedBubble && (
-            <div className="relative bg-[#FFFFFF]/95 backdrop-blur-sm border border-[#F59E0B]/55 text-[#0F172A] px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl shadow-[0_6px_20px_rgba(20,83,45,0.14)] text-[11px] sm:text-xs font-['Plus_Jakarta_Sans',sans-serif] font-bold leading-snug text-center">
-              <span>{displayedBubble}</span>
-              <span
-                aria-hidden="true"
-                className={`absolute -bottom-1.5 w-2.5 h-2.5 bg-[#FFFFFF] border-r border-b border-[#F59E0B]/55 rotate-45 ${
-                  currentStep.edgeBias === 'right' ? 'right-6' : 'left-6'
-                }`}
-              />
-            </div>
-          )}
-        </motion.div>
-
-        {/* Golden Sparkle Flight Trail */}
-        {showTrail && (
-          <div
-            aria-hidden="true"
-            className={`absolute top-1/2 -translate-y-1/2 flex items-center gap-1.5 pb-sparkle-trail ${
-              currentStep.facing === 1 ? '-left-7' : '-right-7 flex-row-reverse'
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]/70" />
-            <span className="w-1 h-1 rounded-full bg-[#FACC15]/80" />
-            <span className="w-1 h-1 rounded-full bg-[#FDE047]/60" />
+        {displayedBubble && (
+          <div className="relative bg-[#FFFFFF]/95 backdrop-blur-sm border border-[#F59E0B]/55 text-[#0F172A] px-3 py-1.5 rounded-2xl shadow-[0_6px_20px_rgba(20,83,45,0.14)] text-[11px] font-['Plus_Jakarta_Sans',sans-serif] font-bold leading-snug">
+            <span>{displayedBubble}</span>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-1.5 left-5 w-2.5 h-2.5 bg-[#FFFFFF] border-r border-b border-[#F59E0B]/55 rotate-45"
+            />
           </div>
         )}
-
-        {/* Interactive Mascot Character */}
-        <button
-          type="button"
-          onClick={handleMascotClick}
-          aria-label="PageBee animated mascot — click to say hello"
-          className="pointer-events-auto cursor-pointer rounded-full p-0.5 transition-transform duration-150 active:scale-95 focus-visible:outline-none"
-        >
-          <PageBeeCharacterSvg
-            mood={activeMood}
-            state={activeState}
-            facing={currentStep.facing}
-            headLookOffset={currentStep.headLookOffset ?? 0}
-            compact={isMobile}
-          />
-        </button>
       </motion.div>
+
+      {/* Compact Interactive Mascot Character */}
+      <button
+        type="button"
+        onClick={handleMascotClick}
+        aria-label="PageBee animated mascot — click to say hello"
+        className="pointer-events-auto cursor-pointer rounded-full p-0.5 transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none"
+      >
+        <PageBeeCharacterSvg
+          mood={activeMood}
+          state={activeState}
+          facing={1}
+          headLookOffset={currentStep.headLookOffset}
+          compact
+        />
+      </button>
     </div>
   );
 };

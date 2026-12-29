@@ -539,7 +539,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
         {savedSuccess && (
           <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Store settings saved successfully to Firestore!</span>
+            <span>Changes saved successfully!</span>
           </div>
         )}
 
@@ -548,10 +548,10 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-emerald-600" />
-              Brand Visuals (Cloudinary CDN)
+              Brand Visuals &amp; Media
             </h3>
             <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-              CDN Optimized
+              Fast Loading
             </span>
           </div>
 
@@ -1413,7 +1413,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
               </div>
 
               <div className="p-3.5 bg-red-50 rounded-2xl border border-red-200 text-xs text-red-900 leading-relaxed">
-                This will permanently remove <strong>{business.name}</strong>, all products, orders, and delete all merchant logos, banners, and product images from Cloudinary and Firebase storage buckets to free up system storage.
+                This will permanently remove <strong>{business.name}</strong>, all products, orders, and permanently delete all uploaded logos, banners, and product images.
               </div>
 
               <div>
@@ -1460,7 +1460,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             {autoSaveStatus === 'saving' && (
               <span className="flex items-center gap-1.5 text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
-                <span>Auto-saving changes to Firestore...</span>
+                <span>Saving changes...</span>
               </span>
             )}
             {autoSaveStatus === 'saved' && (

@@ -931,6 +931,10 @@ export type PortfolioFontStyle = 'sans' | 'serif' | 'mono' | 'display';
 export type PortfolioCardStyle = 'minimal' | 'bordered' | 'elevated' | 'glassmorphism' | 'brutalist';
 
 export type PortfolioTemplateId =
+  | 'creator'
+  | 'designer'
+  | 'developer'
+  | 'agency'
   | 'modern_showcase'
   | 'minimalist_studio'
   | 'dark_luxury'
@@ -1106,6 +1110,10 @@ export interface PortfolioSettings {
   customCategories?: string[];
   showSocialLinks?: boolean;
   socialLinks?: PortfolioSocialLinks;
+  avatarUrl?: string;
+  bannerImage?: string;
+  platformStats?: PlatformStat[];
+  brandCollabs?: BrandCollab[];
   enableCustomQuotes?: boolean;
   customQuoteTitle?: string;
   customQuoteDescription?: string;

@@ -51,7 +51,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
   return (
     <section
       aria-label="PageBee Hero"
-      className="relative pt-24 lg:pt-28 pb-20 lg:pb-24 overflow-hidden bg-[#F6FAF7] border-b border-[#E2ECE5]"
+      className="w-full relative pt-24 lg:pt-28 pb-20 lg:pb-24 overflow-hidden bg-[#F6FAF7] border-b border-[#E2ECE5]"
     >
       {/* Subtle Daylight Backdrop */}
       <div
@@ -59,10 +59,10 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_30%_45%,rgba(255,255,255,0.92)_0%,rgba(246,250,247,0.4)_65%,transparent_100%)]"
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 relative z-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* LEFT COLUMN: Editorial Headline, CTAs & Direct UPI Trust */}
-          <div className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left">
+          <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left">
             <p className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-[0.12em] text-[#14532D] mb-3.5">
               <Sparkles className="w-4 h-4 shrink-0" />
               <span>{heroCopy.badge}</span>
@@ -129,7 +129,7 @@ export const HeroSection: React.FC<Props> = ({ onOpenAuth, onSelectModule }) => 
           </div>
 
           {/* RIGHT COLUMN: Continuous 3D Circular 9:16 Orbit Stage */}
-          <div className="lg:col-span-7 flex flex-col items-center">
+          <div className="lg:col-span-6 flex flex-col items-center">
             <HeroVerticalDeck
               onSelectModule={onSelectModule}
               onOpenAuth={onOpenAuth}

@@ -186,7 +186,7 @@ export const PublicStatusView: React.FC<PublicStatusViewProps> = ({
                 ) : (
                   <Globe className="w-4 h-4" />
                 )}
-                {isPublishing ? 'Publishing...' : 'Publish Page Live Now'}
+                {isPublishing ? 'Publishing your page live...' : 'Publish Page Live Now'}
               </button>
             )}
 

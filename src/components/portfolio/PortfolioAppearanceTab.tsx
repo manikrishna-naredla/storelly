@@ -54,7 +54,10 @@ import {
   PORTFOLIO_THEME_PALETTES,
   PORTFOLIO_FONT_OPTIONS,
   PORTFOLIO_CARD_STYLES,
+  PORTFOLIO_LAYOUT_TEMPLATES,
+  PORTFOLIO_ACCENT_SWATCHES,
   BORDER_RADIUS_OPTIONS,
+  normalizePortfolioTemplateId,
   getEffectivePortfolioTheme,
   getCardStyleClasses,
   getFontFamilyClass,
@@ -137,11 +140,14 @@ export const PortfolioAppearanceTab: React.FC<PortfolioAppearanceTabProps> = ({
   );
 
   // Theme & Styling
+  const [selectedTemplateId, setSelectedTemplateId] = useState(
+    normalizePortfolioTemplateId(settings.templateId)
+  );
   const [themeColor, setThemeColor] = useState<PortfolioThemeColor>(
     settings.themeColor || 'default'
   );
-  const [primaryColor, setPrimaryColor] = useState<string>(initialTheme.primaryColor || '#4f46e5');
-  const [backgroundColor, setBackgroundColor] = useState<string>(initialTheme.backgroundColor || '#ffffff');
+  const [primaryColor, setPrimaryColor] = useState<string>(initialTheme.primaryColor || '#14532D');
+  const [backgroundColor, setBackgroundColor] = useState<string>(initialTheme.backgroundColor || '#F3F8F5');
   const [fontStyle, setFontStyle] = useState<PortfolioFontStyle>(initialTheme.fontFamily || 'sans');
   const [cardStyle, setCardStyle] = useState<PortfolioCardStyle>(initialTheme.cardStyle || 'bordered');
   const [borderRadius, setBorderRadius] = useState<'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full'>(
@@ -286,6 +292,7 @@ export const PortfolioAppearanceTab: React.FC<PortfolioAppearanceTabProps> = ({
 
       const updatedPortfolioSettings: PortfolioSettings = {
         ...settings,
+        templateId: selectedTemplateId,
         bannerImage: bannerUrl,
         avatarUrl,
         profession: selectedProfession,
@@ -575,6 +582,54 @@ export const PortfolioAppearanceTab: React.FC<PortfolioAppearanceTabProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-medium focus:outline-hidden focus:ring-2 focus:ring-indigo-500 resize-none"
             />
           </div>
+
+          <div className="sm:col-span-2 pt-3 border-t border-slate-100 space-y-2.5">
+            <label className="block font-bold text-slate-700">Social Media Links (Shown in Hero &amp; Contact)</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                value={socialLinks.instagram || ''}
+                onChange={(e) => setSocialLinks({ ...socialLinks, instagram: e.target.value })}
+                placeholder="Instagram (@handle or URL)"
+                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              />
+              <input
+                type="text"
+                value={socialLinks.youtube || ''}
+                onChange={(e) => setSocialLinks({ ...socialLinks, youtube: e.target.value })}
+                placeholder="YouTube channel URL"
+                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              />
+              <input
+                type="text"
+                value={socialLinks.linkedin || ''}
+                onChange={(e) => setSocialLinks({ ...socialLinks, linkedin: e.target.value })}
+                placeholder="LinkedIn profile URL"
+                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              />
+              <input
+                type="text"
+                value={socialLinks.github || ''}
+                onChange={(e) => setSocialLinks({ ...socialLinks, github: e.target.value })}
+                placeholder="GitHub profile URL"
+                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              />
+              <input
+                type="text"
+                value={socialLinks.twitter || ''}
+                onChange={(e) => setSocialLinks({ ...socialLinks, twitter: e.target.value })}
+                placeholder="X / Twitter handle or URL"
+                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              />
+              <input
+                type="text"
+                value={socialLinks.website || ''}
+                onChange={(e) => setSocialLinks({ ...socialLinks, website: e.target.value })}
+                placeholder="Personal Website URL"
+                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -677,15 +732,82 @@ export const PortfolioAppearanceTab: React.FC<PortfolioAppearanceTabProps> = ({
       </div>
 
       {/* ===================================================== */}
-      {/* SECTION 4: THEME COLORS & STYLING */}
+      {/* SECTION 4: PORTFOLIO STYLE & THEME */}
       {/* ===================================================== */}
       <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200/80 shadow-xs space-y-6">
         <div className="flex items-center gap-2 text-slate-900 font-heading font-black text-base">
           <Palette className="w-4 h-4 text-indigo-600" />
-          <span>Theme, Colors, Typography & Shapes</span>
+          <span>Portfolio Style &amp; Theme</span>
         </div>
 
-        {/* Theme Palette Presets */}
+        {/* 4 Designer Templates */}
+        <div className="space-y-3">
+          <label className="block text-xs font-bold text-slate-700">1-Click Designer Templates</label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {PORTFOLIO_LAYOUT_TEMPLATES.map((tmpl) => {
+              const isSelected = selectedTemplateId === tmpl.id;
+              return (
+                <button
+                  key={tmpl.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTemplateId(normalizePortfolioTemplateId(tmpl.id));
+                    setThemeColor(tmpl.recommendedTheme);
+                    setPrimaryColor(tmpl.recommendedPrimaryColor);
+                    setBackgroundColor(tmpl.recommendedBgColor);
+                    setFontStyle(tmpl.recommendedFont);
+                    setCardStyle(tmpl.recommendedCardStyle);
+                  }}
+                  className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                    isSelected
+                      ? 'border-indigo-600 bg-indigo-50/40 shadow-xs ring-2 ring-indigo-500/20'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-black text-slate-900">{tmpl.name}</div>
+                  <div className="text-[10px] font-bold text-indigo-600 mt-0.5">{tmpl.tagline}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 4 Signature Accent Swatches */}
+        <div className="space-y-3">
+          <label className="block text-xs font-bold text-slate-700">Signature Accent Swatches</label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {PORTFOLIO_ACCENT_SWATCHES.map((swatch) => {
+              const isSelected = primaryColor.toLowerCase() === swatch.hex.toLowerCase();
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  onClick={() => {
+                    setThemeColor(swatch.themeColor);
+                    setPrimaryColor(swatch.hex);
+                    setBackgroundColor(swatch.bgHex);
+                  }}
+                  className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition cursor-pointer ${
+                    isSelected
+                      ? 'border-indigo-600 bg-indigo-50/40 shadow-xs ring-2 ring-indigo-500/20'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div
+                    className="w-7 h-7 rounded-xl border border-black/10 shrink-0 shadow-xs"
+                    style={{ backgroundColor: swatch.hex }}
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">{swatch.name}</div>
+                    <div className="text-[10px] font-mono text-slate-400">{swatch.hex}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Preset Palettes */}
         <div className="space-y-3">
           <label className="block text-xs font-bold text-slate-700">Preset Palettes</label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

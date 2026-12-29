@@ -349,7 +349,7 @@ export const PortfolioItemEditor: React.FC<PortfolioItemEditorProps> = ({
             {isSaving ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving to Firestore...</span>
+                <span>Saving changes...</span>
               </>
             ) : (
               <>

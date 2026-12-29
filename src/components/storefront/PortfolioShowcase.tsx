@@ -81,7 +81,7 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
 }) => {
   const [items, setItems] = useState<PortfolioItem[]>(passedItems || []);
   const [testimonials, setTestimonials] = useState<Testimonial[]>(passedTestimonials || []);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(passedItems === undefined);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedItem, setSelectedItem] = useState<PortfolioItem | null>(null);
   const [activeGalleryIndex, setActiveGalleryIndex] = useState<number>(0);
@@ -89,9 +89,24 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   useEffect(() => {
-    if (passedItems) setItems(passedItems);
-    if (passedTestimonials) setTestimonials(passedTestimonials);
-  }, [passedItems, passedTestimonials]);
+    if (passedItems !== undefined) {
+      setItems(passedItems.filter((i) => i.isActive !== false));
+      setIsLoading(false);
+    } else if (business?.id) {
+      setIsLoading(true);
+      getPortfolioItems(business.id)
+        .then((fetched) => setItems(fetched.filter((i) => i.isActive !== false)))
+        .catch(() => setItems([]))
+        .finally(() => setIsLoading(false));
+    }
+    if (passedTestimonials !== undefined) {
+      setTestimonials(passedTestimonials.filter((t) => t.isActive !== false));
+    } else if (business?.id) {
+      getTestimonials(business.id)
+        .then((fetched) => setTestimonials(fetched.filter((t) => t.isActive !== false)))
+        .catch(() => {});
+    }
+  }, [passedItems, passedTestimonials, business?.id]);
 
   // Open Item Detail / Lightbox
   const handleOpenItem = (item: PortfolioItem) => {
@@ -265,6 +280,11 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
     );
   }
 
+  // Auto-hide entire showcase section on public pages when no portfolio items exist
+  if (!isLoading && items.length === 0) {
+    return null;
+  }
+
   return (
     <section className="py-12 sm:py-16 border-t border-slate-200/80 bg-slate-50/50">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
@@ -378,12 +398,12 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
                 className={`group border overflow-hidden shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col justify-between cursor-pointer ${getCardRadiusClass()} ${getCardClass()}`}
               >
                 {/* Media Thumbnail */}
-                <div className="relative w-full aspect-[16/10] bg-slate-50 overflow-hidden flex items-center justify-center">
+                <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden flex items-center justify-center">
                   <SafeImage
                     src={item.coverImage}
                     alt={item.title}
                     fallbackType="product"
-                    className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-slate-950/10 group-hover:bg-slate-950/5 transition-colors" />
 

@@ -305,8 +305,8 @@ export const PlatformMatrixAndStandeeSection: React.FC<
       {/* ====================================================================
           PART A: STEP 03 — 9:16 VERTICAL SLIDER (MATCHING STEP 01 & STEP 02)
          ==================================================================== */}
-      <div className="mb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-10">
+      <div className="w-full mb-20">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mb-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">
@@ -432,7 +432,7 @@ export const PlatformMatrixAndStandeeSection: React.FC<
         </div>
 
         {/* Clean Index Strip under Step 03 Slider */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 mt-8">
           <div className="pt-6 border-t border-[#E2ECE5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <p className="text-xs text-[#475569] leading-relaxed max-w-4xl">
               <span className="font-bold text-[#0F172A]">All 6 retention tools included:</span>{' '}
@@ -453,8 +453,8 @@ export const PlatformMatrixAndStandeeSection: React.FC<
       {/* ====================================================================
           PART B & PART C: COMPLETE MATRIX + PRINTABLE A4 COUNTER QR STANDEE
          ==================================================================== */}
-      <div className="bg-[#F6FAF7] py-20 border-t border-[#E2ECE5]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-20">
+      <div className="w-full bg-[#F6FAF7] py-20 border-t border-[#E2ECE5]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 space-y-20">
           {/* Part B: Complete 2-Column Platform Matrix (Creators vs Vendors) */}
           <div>
             <div className="max-w-3xl mb-10 space-y-2">

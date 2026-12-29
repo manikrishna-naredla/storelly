@@ -187,7 +187,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
       onChange(secureUrl);
       setUrlInput(secureUrl);
     } catch (err: any) {
-      setError('Failed to upload to Cloudinary: ' + (err.message || 'Unknown error'));
+      setError('Failed to upload image: ' + (err.message || 'Unknown error'));
     } finally {
       setIsUploading(false);
       setUploadProgress(0);
@@ -358,7 +358,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
             </button>
           </div>
           <p className="text-[11px] text-slate-500">
-            Paste any direct image link (Amazon, Unsplash, Imgur, Cloudinary, or your website).
+            Paste any direct image link or website image URL.
           </p>
         </div>
       )}
@@ -449,7 +449,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
               className="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              <span>{isUploading ? `Uploading to Cloudinary... ${uploadProgress}%` : 'Upload to Cloudinary CDN for Rich WhatsApp Previews'}</span>
+              <span>{isUploading ? `Uploading image... ${uploadProgress}%` : 'Optimize Image for Rich Link Previews'}</span>
             </button>
           )}
         </div>

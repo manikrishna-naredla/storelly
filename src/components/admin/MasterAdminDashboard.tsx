@@ -406,7 +406,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
       setLandingVisuals(visualsData);
     } catch (err: any) {
       console.error('Error loading Master Admin data:', err);
-      setError(err?.message || 'Failed to connect to Firestore server. Stale cached data is not displayed.');
+      setError(err?.message || 'Failed to connect to server. Stale cached data is not displayed.');
     } finally {
       setIsLoading(false);
     }
@@ -424,7 +424,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
           personas: prev.personas.map((p) => (p.id === targetKey ? { ...p, imageUrl: url } : p)),
         }));
       }
-      showToast('Visual uploaded to Cloudinary. Click "Save Visuals to Firestore" to publish.');
+      showToast('Visual uploaded. Click "Save Visuals" to publish.');
     } catch (err: any) {
       showToast('Image upload failed: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
@@ -443,7 +443,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
         target: 'system_settings/landing_visuals',
         details: `Updated landing visuals (${saved.personas.length} personas)`,
       });
-      showToast('Landing Page Visuals & 2D Showcase saved to Firestore!');
+      showToast('Landing Page Visuals & 2D Showcase saved!');
     } catch (err: any) {
       showToast('Error saving landing visuals: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
@@ -453,7 +453,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
   const handleResetLandingVisuals = () => {
     setLandingVisuals({ ...DEFAULT_LANDING_VISUALS, updatedAt: Date.now() });
-    showToast('Defaults loaded into editor. Click "Save Visuals to Firestore" to publish.');
+    showToast('Defaults loaded into editor. Click "Save Visuals" to publish.');
   };
 
   // Pricing Plan CRUD Handlers
@@ -898,7 +898,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
               type="button"
               onClick={async () => {
                 await loadPlatformData();
-                showToast('Platform data successfully synchronized with Firestore!');
+                showToast('Platform data refreshed successfully!');
               }}
               disabled={isLoading}
               className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
@@ -1114,7 +1114,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                       <div className="flex items-center gap-2.5">
                         <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
                         <div>
-                          <p className="font-bold">Firestore Server Error</p>
+                          <p className="font-bold">Server Connection Error</p>
                           <p className="text-[11px] text-red-600">{error}</p>
                         </div>
                       </div>
@@ -1203,7 +1203,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                             setConfirmModal({
                               isOpen: true,
                               title: `Permanently Delete ${selectedVendorIds.length} Accounts?`,
-                              message: `Are you sure you want to permanently delete ${selectedVendorIds.length} businesses from Firestore? All associated storefronts, catalog items, and records will be deleted forever. This cannot be undone.`,
+                              message: `Are you sure you want to permanently delete ${selectedVendorIds.length} businesses? All associated storefronts, catalog items, and records will be deleted forever. This cannot be undone.`,
                               onConfirm: async () => {
                                 for (const id of selectedVendorIds) {
                                   await adminDeleteBusiness(id);
@@ -1259,7 +1259,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                             <tr>
                               <td colSpan={6} className="p-8 text-center text-slate-500">
                                 <Store className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                                <p className="font-bold text-slate-700">No businesses found on Firestore</p>
+                                <p className="font-bold text-slate-700">No businesses found</p>
                                 <p className="text-[11px] text-slate-400 mt-0.5">Authoritative server database has no active or registered vendor documents.</p>
                               </td>
                             </tr>
@@ -1370,7 +1370,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                                           setConfirmModal({
                                             isOpen: true,
                                             title: `Delete "${biz.name}"?`,
-                                            message: `Permanently delete "${biz.name}" (${biz.id}) from Firestore? Its public storefront will permanently resolve to Store Not Found, and it will be removed from all admin and dashboard views. This cannot be undone.`,
+                                            message: `Permanently delete "${biz.name}" (${biz.id})? Its public page will permanently resolve to Page Not Found, and it will be removed from all admin and dashboard views. This cannot be undone.`,
                                             onConfirm: async () => {
                                               await adminDeleteBusiness(biz.id);
                                               await adminRecordAuditLog({
@@ -1616,7 +1616,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           setIsSavingHero(true);
                           try {
                             await adminSaveLandingHero(landingHero);
-                            showToast('Landing hero settings saved and synchronized to Firestore successfully!');
+                            showToast('Landing hero settings saved successfully!');
                           } catch (err: any) {
                             showToast('Error saving landing hero: ' + (err?.message || 'Unknown error'), 'error');
                           } finally {
@@ -1625,7 +1625,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         }}
                         className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer"
                       >
-                        {isSavingHero ? 'Saving to Firestore...' : 'Save Hero Section Settings'}
+                        {isSavingHero ? 'Saving changes...' : 'Save Hero Section Settings'}
                       </button>
                     </div>
                   </div>
@@ -1649,7 +1649,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           setNewBrandName('');
                           try {
                             await adminSaveBrands(updated);
-                            showToast('New brand added and saved to Firestore successfully!');
+                            showToast('New brand added successfully!');
                           } catch (err: any) {
                             showToast('Error saving brand: ' + (err?.message || 'Unknown error'), 'error');
                           }
@@ -1715,7 +1715,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         onClick={handleSaveLandingVisuals}
                         className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        {isSavingLandingVisuals ? 'Saving to Firestore...' : 'Save Visuals to Firestore'}
+                        {isSavingLandingVisuals ? 'Saving changes...' : 'Save Visuals'}
                       </button>
                     </div>
                   </div>
@@ -2005,7 +2005,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         setIsSavingBranding(true);
                         try {
                           await adminSaveBranding(brandingConfig);
-                          showToast('Branding settings saved and synchronized to Firestore successfully!');
+                          showToast('Branding settings saved successfully!');
                         } catch (err: any) {
                           showToast('Error saving branding: ' + (err?.message || 'Unknown error'), 'error');
                         } finally {
@@ -2014,7 +2014,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                       }}
                       className="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
                     >
-                      {isSavingBranding ? 'Saving to Firestore...' : 'Save Branding Settings'}
+                      {isSavingBranding ? 'Saving changes...' : 'Save Branding Settings'}
                     </button>
                   </div>
                 </div>
@@ -2232,7 +2232,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                                     try {
                                       const uploadedUrl = await uploadToCloudinary(file, undefined, 'platform/seo');
                                       setSeoConfig((prev) => ({ ...prev, defaultOgImage: uploadedUrl }));
-                                      showToast('OG Banner uploaded to Cloudinary! Click Save to publish.');
+                                      showToast('OG Banner uploaded! Click Save to publish.');
                                     } catch (err: any) {
                                       showToast('Upload failed: ' + (err?.message || 'Unknown error'), 'error');
                                     } finally {
@@ -2242,7 +2242,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                                   }}
                                 />
                                 <RefreshCw className={`w-3.5 h-3.5 ${isUploadingOgImage ? 'animate-spin' : ''}`} />
-                                {isUploadingOgImage ? 'Uploading...' : 'Upload Cloudinary'}
+                                {isUploadingOgImage ? 'Uploading...' : 'Upload Image'}
                               </label>
                             </div>
                           </div>
@@ -2456,7 +2456,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                               try {
                                 const saved = await adminSaveSeoConfig(seoConfig);
                                 setSeoConfig(saved);
-                                showToast('SEO, AEO, GEO & Webmaster settings saved to Firestore!');
+                                showToast('SEO, AEO, GEO & Webmaster settings saved!');
                               } catch (err: any) {
                                 showToast('Error saving SEO settings: ' + (err?.message || 'Unknown error'), 'error');
                               } finally {
@@ -2465,7 +2465,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                             }}
                             className="w-full sm:w-auto px-6 py-3.5 bg-[#14532D] hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-md transition cursor-pointer"
                           >
-                            {isSavingSeo ? 'Saving to Firestore...' : 'Save SEO, AEO, GEO & Webmaster Settings'}
+                            {isSavingSeo ? 'Saving changes...' : 'Save SEO, AEO, GEO & Webmaster Settings'}
                           </button>
                         </div>
                       </div>
@@ -2506,7 +2506,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                             <div>
                               <h4 className="text-sm font-black text-slate-900">Dynamic Sitemap &amp; Robots.txt</h4>
                               <p className="text-[11px] text-slate-500 mt-0.5">
-                                Lists /, legal pages, all 7 /tools/* SEO pages, and every active /@slug storefront from Firestore.
+                                Lists /, legal pages, all 7 /tools/* SEO pages, and every active published page.
                               </p>
                             </div>
                           </div>
@@ -2722,7 +2722,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           setIsSavingDomains(true);
                           try {
                             await adminSaveCustomDomains(updated);
-                            showToast('Custom domain mapping saved to Firestore successfully!');
+                            showToast('Custom domain mapping saved successfully!');
                           } catch (err: any) {
                             showToast('Error saving custom domain: ' + (err?.message || 'Unknown error'), 'error');
                           } finally {
@@ -2743,7 +2743,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                           <tr>
                             <th className="p-4">Custom Domain</th>
                             <th className="p-4">Mapped Storefront Slug</th>
-                            <th className="p-4">DNS Status</th>
+                            <th className="p-4">Domain Status</th>
                             <th className="p-4 text-right">Actions</th>
                           </tr>
                         </thead>
@@ -3469,7 +3469,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
                         DB
                       </div>
                       <div>
-                        <p className="text-[11px] font-bold text-emerald-800 uppercase">Firestore Database</p>
+                        <p className="text-[11px] font-bold text-emerald-800 uppercase">Cloud Database</p>
                         <p className="text-xs font-extrabold text-emerald-900 mt-0.5">Connected &amp; Synced</p>
                       </div>
                     </div>
@@ -4036,7 +4036,7 @@ export const MasterAdminDashboard: React.FC<MasterAdminDashboardProps> = ({
 
                 <div className="mt-4 pt-3 border-t border-slate-200 text-center">
                   <p className="text-[11px] text-slate-400">
-                    Saves instantly to Firestore database and syncs across all live vendor storefronts.
+                    Saves instantly and syncs across all live pages.
                   </p>
                 </div>
               </div>

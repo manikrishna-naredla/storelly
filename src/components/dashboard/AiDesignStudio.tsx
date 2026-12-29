@@ -348,9 +348,9 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
           ? { heroBannerImage: url, heroBannerComposition: comp }
           : { backgroundMode: 'image', backgroundImage: url, backgroundGradient: '' }),
       }));
-      setSaveNotice(`Uploaded "${comp.name}" to Cloudinary and applied to preview.`);
+      setSaveNotice(`Uploaded "${comp.name}" and applied to preview.`);
     } catch (err: any) {
-      setBannerError(err?.message || 'Could not upload generated PNG to Cloudinary.');
+      setBannerError(err?.message || 'Could not upload generated image.');
     } finally {
       setUploadingBannerId(null);
     }
@@ -882,8 +882,8 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
                     <Upload className="w-3.5 h-3.5 text-[#14532D]" />
                     <span>
                       {bannerPurpose === 'banner'
-                        ? 'Upload Custom Hero Banner (Cloudinary)'
-                        : 'Upload Custom Background Image (Cloudinary)'}
+                        ? 'Upload Custom Hero Banner'
+                        : 'Upload Custom Background Image'}
                     </span>
                   </div>
                   <ImageUploadInput
@@ -959,7 +959,7 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
                       </span>
                     </h4>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Generates editable gradient &amp; geometric backdrop layers tailored to your brand. Optionally render and save as a crisp PNG to Cloudinary.
+                      Generates editable gradient &amp; geometric backdrop layers tailored to your brand. Optionally render and save as a crisp PNG image.
                     </p>
                   </div>
 

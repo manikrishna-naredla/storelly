@@ -1,85 +1,174 @@
 import { BusinessProfile, PortfolioThemeConfig, PortfolioCardStyle, PortfolioFontStyle, PortfolioThemeColor, PortfolioTemplateId, PortfolioBlock } from '../types';
 
+export type PortfolioSignatureTemplateId = 'creator' | 'designer' | 'developer' | 'agency';
+
 export interface PortfolioTemplateDefinition {
   id: PortfolioTemplateId;
   name: string;
   tagline: string;
   description: string;
   recommendedTheme: PortfolioThemeColor;
+  recommendedPrimaryColor: string;
+  recommendedBgColor: string;
   recommendedCardStyle: PortfolioCardStyle;
   recommendedFont: PortfolioFontStyle;
+  recommendedColorMode: 'light' | 'dark';
   badge: string;
   iconName: string;
 }
 
-export const PORTFOLIO_LAYOUT_TEMPLATES: PortfolioTemplateDefinition[] = [
+export const PORTFOLIO_SIGNATURE_TEMPLATES: PortfolioTemplateDefinition[] = [
   {
-    id: 'modern_showcase',
-    name: 'Modern Showcase',
-    tagline: 'High-Impact Creative Agency',
-    description: 'Hero presentation banner, floating quick stats, filterable gallery, and streamlined WhatsApp booking triggers.',
-    recommendedTheme: 'default',
-    recommendedCardStyle: 'bordered',
+    id: 'creator',
+    name: 'Creator',
+    tagline: 'Create. Inspire. Grow.',
+    description:
+      'Soft warm gradient hero, centered circular portrait with radial glow, hero social bar, and 2-column visual showcase grid.',
+    recommendedTheme: 'amber',
+    recommendedPrimaryColor: '#D97706',
+    recommendedBgColor: '#FFFDF8',
+    recommendedCardStyle: 'elevated',
     recommendedFont: 'sans',
-    badge: 'Popular',
+    recommendedColorMode: 'light',
+    badge: 'Creator Favorite',
     iconName: 'Sparkles',
   },
   {
-    id: 'minimalist_studio',
-    name: 'Minimalist Studio',
-    tagline: 'Art & Design Focused',
-    description: 'Editorial whitespace, refined typography hierarchy, edge-to-edge photography showcase, and quiet luxury aesthetic.',
-    recommendedTheme: 'minimal',
-    recommendedCardStyle: 'minimal',
-    recommendedFont: 'serif',
-    badge: 'Aesthetic',
-    iconName: 'Camera',
-  },
-  {
-    id: 'dark_luxury',
-    name: 'Dark Luxury / Cinematic',
-    tagline: 'Obsidian & Neon Glow',
-    description: 'Deep obsidian dark canvas, spotlight glow project cards, cinematic showreels, and verified brand partnerships.',
+    id: 'designer',
+    name: 'Designer',
+    tagline: 'Design Beyond Limits',
+    description:
+      'Dark-mode editorial hero (#0F172A), high-contrast architectural typography, and oversized visual case-study cards.',
     recommendedTheme: 'dark',
+    recommendedPrimaryColor: '#0F172A',
+    recommendedBgColor: '#0F172A',
     recommendedCardStyle: 'glassmorphism',
-    recommendedFont: 'sans',
-    badge: 'Cinematic',
-    iconName: 'Film',
-  },
-  {
-    id: 'bento_grid',
-    name: 'Bento Grid',
-    tagline: 'Apple / Linear Inspired',
-    description: 'Dynamic asymmetric modular grid combining bio cards, live follower metrics, featured project widgets, and tech stack chips.',
-    recommendedTheme: 'indigo',
-    recommendedCardStyle: 'elevated',
     recommendedFont: 'display',
-    badge: 'Trending',
-    iconName: 'LayoutGrid',
+    recommendedColorMode: 'dark',
+    badge: 'Editorial Dark',
+    iconName: 'PenTool',
   },
   {
-    id: 'creative_masonry',
-    name: 'Visual Masonry Feed',
-    tagline: 'Behance & Pinterest Flow',
-    description: 'Staggered visual card flow, interactive tag pills, detailed case study expandable overlays, and client testimonials.',
-    recommendedTheme: 'rose',
+    id: 'developer',
+    name: 'Developer',
+    tagline: 'Build. Deploy. Innovate.',
+    description:
+      'Tech split hero with interactive Tech Stack & Skills pills, GitHub & Live Demo links on every project card.',
+    recommendedTheme: 'indigo',
+    recommendedPrimaryColor: '#4338CA',
+    recommendedBgColor: '#F5F3FF',
     recommendedCardStyle: 'bordered',
-    recommendedFont: 'sans',
-    badge: 'Visual',
-    iconName: 'Brush',
+    recommendedFont: 'mono',
+    recommendedColorMode: 'light',
+    badge: 'Tech Stack',
+    iconName: 'Code2',
   },
   {
-    id: 'executive_agency',
-    name: 'Executive & Agency',
-    tagline: 'High-Converting Consultant',
-    description: 'Enterprise client trust logos, verified milestone numbers, structured service deliverables matrix, and custom quote builder.',
+    id: 'agency',
+    name: 'Agency',
+    tagline: 'Your Growth Our Mission',
+    description:
+      'Crisp corporate layout featuring service package comparison cards, client reviews carousel, and quick WhatsApp inquiry.',
     recommendedTheme: 'emerald',
+    recommendedPrimaryColor: '#14532D',
+    recommendedBgColor: '#F4F9F6',
     recommendedCardStyle: 'bordered',
     recommendedFont: 'sans',
-    badge: 'Conversion',
+    recommendedColorMode: 'light',
+    badge: 'High Converting',
     iconName: 'Briefcase',
   },
 ];
+
+export const PORTFOLIO_LAYOUT_TEMPLATES: PortfolioTemplateDefinition[] = PORTFOLIO_SIGNATURE_TEMPLATES;
+
+export const PORTFOLIO_ACCENT_SWATCHES: Array<{
+  id: string;
+  name: string;
+  hex: string;
+  bgHex: string;
+  themeColor: PortfolioThemeColor;
+  colorMode: 'light' | 'dark';
+}> = [
+  {
+    id: 'forest_green',
+    name: 'Forest Green',
+    hex: '#14532D',
+    bgHex: '#F3F8F5',
+    themeColor: 'emerald',
+    colorMode: 'light',
+  },
+  {
+    id: 'midnight_dark',
+    name: 'Midnight Dark',
+    hex: '#0F172A',
+    bgHex: '#0F172A',
+    themeColor: 'dark',
+    colorMode: 'dark',
+  },
+  {
+    id: 'royal_indigo',
+    name: 'Royal Indigo',
+    hex: '#4338CA',
+    bgHex: '#F5F3FF',
+    themeColor: 'indigo',
+    colorMode: 'light',
+  },
+  {
+    id: 'warm_amber',
+    name: 'Warm Amber',
+    hex: '#D97706',
+    bgHex: '#FFFBEB',
+    themeColor: 'amber',
+    colorMode: 'light',
+  },
+];
+
+/**
+ * Maps both new and legacy template IDs to one of the 4 distinct signature layouts.
+ */
+export function normalizePortfolioTemplateId(templateId?: PortfolioTemplateId | string): PortfolioSignatureTemplateId {
+  switch (templateId) {
+    case 'designer':
+    case 'dark_luxury':
+    case 'minimalist_studio':
+      return 'designer';
+    case 'developer':
+    case 'bento_grid':
+      return 'developer';
+    case 'agency':
+    case 'executive_agency':
+      return 'agency';
+    case 'creator':
+    case 'modern_showcase':
+    case 'creative_masonry':
+    default:
+      return 'creator';
+  }
+}
+
+export function isHexDark(hex?: string): boolean {
+  if (!hex || !hex.startsWith('#')) return false;
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (full.length !== 6) return false;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return false;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.45;
+}
+
+/**
+ * Ensures buttons/links retain crisp contrast even when accent color is #0F172A on dark canvas.
+ */
+export function getReadableAccentColor(primaryColor: string, isDark: boolean): string {
+  if (isDark && isHexDark(primaryColor)) {
+    return '#6366F1';
+  }
+  return primaryColor || '#14532D';
+}
 
 export function getDefaultPortfolioBlocks(business?: BusinessProfile): PortfolioBlock[] {
   return [
@@ -151,9 +240,9 @@ export function getDefaultPortfolioBlocks(business?: BusinessProfile): Portfolio
 }
 
 export const DEFAULT_PORTFOLIO_THEME: PortfolioThemeConfig = {
-  primaryColor: '#2d8a45', // PageBee.in Signature Emerald
-  accentColor: '#059669',
-  backgroundColor: '#f2f7f3',
+  primaryColor: '#14532D',
+  accentColor: '#15803D',
+  backgroundColor: '#F3F8F5',
   fontFamily: 'sans',
   cardStyle: 'bordered',
   borderRadius: 'xl',
@@ -161,14 +250,14 @@ export const DEFAULT_PORTFOLIO_THEME: PortfolioThemeConfig = {
 };
 
 export const PRESET_PRIMARY_COLORS = [
-  { name: 'Emerald (Default)', value: '#2d8a45' },
-  { name: 'Indigo', value: '#4f46e5' },
+  { name: 'Forest Green', value: '#14532D' },
+  { name: 'Midnight Dark', value: '#0F172A' },
+  { name: 'Royal Indigo', value: '#4338CA' },
+  { name: 'Warm Amber', value: '#D97706' },
+  { name: 'Emerald', value: '#059669' },
   { name: 'Violet', value: '#7c3aed' },
-  { name: 'Cyan', value: '#0891b2' },
   { name: 'Rose', value: '#e11d48' },
-  { name: 'Amber', value: '#d97706' },
-  { name: 'Slate', value: '#334155' },
-  { name: 'Obsidian', value: '#0f172a' },
+  { name: 'Cyan', value: '#0891b2' },
 ];
 
 export const PORTFOLIO_THEME_PALETTES: Array<{
@@ -177,14 +266,14 @@ export const PORTFOLIO_THEME_PALETTES: Array<{
   primary: string;
   bg: string;
 }> = [
+  { id: 'emerald', name: 'Forest Green', primary: '#14532D', bg: '#F3F8F5' },
+  { id: 'dark', name: 'Midnight Dark', primary: '#0F172A', bg: '#0F172A' },
+  { id: 'indigo', name: 'Royal Indigo', primary: '#4338CA', bg: '#F5F3FF' },
+  { id: 'amber', name: 'Warm Amber', primary: '#D97706', bg: '#FFFBEB' },
   { id: 'default', name: 'PageBee Emerald', primary: '#2d8a45', bg: '#f2f7f3' },
-  { id: 'emerald', name: 'Growth Green', primary: '#059669', bg: '#F0FDF4' },
   { id: 'minimal', name: 'Warm Ivory', primary: '#18181b', bg: '#F9F9F8' },
-  { id: 'dark', name: 'Modern Dark', primary: '#38bdf8', bg: '#0b0f17' },
   { id: 'photo', name: 'Studio Pure', primary: '#0f172a', bg: '#ffffff' },
   { id: 'rose', name: 'Chic Rose', primary: '#e11d48', bg: '#FFF7F7' },
-  { id: 'amber', name: 'Editorial Amber', primary: '#d97706', bg: '#FFFBEB' },
-  { id: 'indigo', name: 'Vibrant Violet', primary: '#7c3aed', bg: '#F5F3FF' },
 ];
 
 export const CARD_STYLE_OPTIONS: Array<{
@@ -227,10 +316,10 @@ export const FONT_STYLE_OPTIONS: Array<{
   sample: string;
   fontClass: string;
 }> = [
-  { id: 'sans', label: 'Modern Sans', sample: 'Clean, contemporary, & geometric', fontClass: 'font-sans' },
-  { id: 'serif', label: 'Editorial Serif', sample: 'Timeless, literary, & refined', fontClass: 'font-serif' },
+  { id: 'sans', label: 'Modern Sans', sample: 'Clean, contemporary & geometric', fontClass: 'font-sans' },
+  { id: 'serif', label: 'Editorial Serif', sample: 'Timeless, literary & refined', fontClass: 'font-serif' },
   { id: 'mono', label: 'Tech Monospace', sample: 'build.deploy.innovate()', fontClass: 'font-mono' },
-  { id: 'display', label: 'Bold Display', sample: 'IMPACT & CHARACTER', fontClass: 'font-heading font-black' },
+  { id: 'display', label: 'Bold Display', sample: 'DESIGN BEYOND LIMITS', fontClass: 'font-heading font-black' },
 ];
 
 export const PORTFOLIO_FONT_OPTIONS = FONT_STYLE_OPTIONS;
@@ -246,19 +335,19 @@ export const BORDER_RADIUS_OPTIONS = [
 ];
 
 export const COLOR_NAME_TO_HEX: Record<string, string> = {
-  indigo: '#4f46e5',
+  indigo: '#4338CA',
   violet: '#7c3aed',
   purple: '#9333ea',
   cyan: '#0891b2',
-  emerald: '#059669',
-  green: '#059669',
+  emerald: '#14532D',
+  green: '#14532D',
   rose: '#e11d48',
   pink: '#db2777',
-  amber: '#d97706',
+  amber: '#D97706',
   orange: '#ea580c',
   blue: '#2563eb',
   slate: '#334155',
-  dark: '#0f172a',
+  dark: '#0F172A',
   photo: '#0f172a',
   minimal: '#18181b',
 };
@@ -268,7 +357,7 @@ export const COLOR_NAME_TO_HEX: Record<string, string> = {
  * supporting hex codes (#...), rgb/hsl, named colors (purple, emerald, etc.),
  * and settings overrides across Portfolio, Storefront, and Bio Link.
  */
-export function resolveThemePrimaryColor(business?: BusinessProfile | null, fallback = '#2d8a45'): string {
+export function resolveThemePrimaryColor(business?: BusinessProfile | null, fallback = '#14532D'): string {
   if (!business) return fallback;
   const settings = business.portfolioSettings;
   const tc = settings?.themeConfig;
@@ -301,16 +390,16 @@ export function resolveThemePrimaryColor(business?: BusinessProfile | null, fall
 export function getEffectivePortfolioTheme(business: BusinessProfile): PortfolioThemeConfig {
   const settings = business.portfolioSettings;
   const tc = settings?.themeConfig;
+  const normalizedTmpl = settings?.templateId ? normalizePortfolioTemplateId(settings.templateId) : undefined;
 
-  // Derive palette default background and primary color
-  let paletteBg = '#f2f7f3';
-  let palettePrimary = '#2d8a45';
-  const themeColor = settings?.themeColor || 'default';
+  let paletteBg = '#F3F8F5';
+  let palettePrimary = '#14532D';
+  const themeColor = settings?.themeColor || (normalizedTmpl === 'designer' ? 'dark' : 'default');
 
   switch (themeColor) {
     case 'dark':
-      paletteBg = '#0b0f17';
-      palettePrimary = '#38bdf8';
+      paletteBg = '#0F172A';
+      palettePrimary = '#0F172A';
       break;
     case 'minimal':
       paletteBg = '#F9F9F8';
@@ -322,15 +411,15 @@ export function getEffectivePortfolioTheme(business: BusinessProfile): Portfolio
       break;
     case 'indigo':
       paletteBg = '#F5F3FF';
-      palettePrimary = '#7c3aed';
+      palettePrimary = '#4338CA';
       break;
     case 'emerald':
-      paletteBg = '#F0FDF4';
-      palettePrimary = '#059669';
+      paletteBg = '#F3F8F5';
+      palettePrimary = '#14532D';
       break;
     case 'amber':
       paletteBg = '#FFFBEB';
-      palettePrimary = '#d97706';
+      palettePrimary = '#D97706';
       break;
     case 'photo':
       paletteBg = '#ffffff';
@@ -339,7 +428,7 @@ export function getEffectivePortfolioTheme(business: BusinessProfile): Portfolio
     case 'default':
     default:
       paletteBg = '#f2f7f3';
-      palettePrimary = '#2d8a45';
+      palettePrimary = '#14532D';
       break;
   }
 
@@ -347,8 +436,9 @@ export function getEffectivePortfolioTheme(business: BusinessProfile): Portfolio
   const fontFamily = tc?.fontFamily || settings?.fontStyle || DEFAULT_PORTFOLIO_THEME.fontFamily;
   const cardStyle = tc?.cardStyle || DEFAULT_PORTFOLIO_THEME.cardStyle;
   const borderRadius = tc?.borderRadius || DEFAULT_PORTFOLIO_THEME.borderRadius;
-  const colorMode = tc?.colorMode || (themeColor === 'dark' ? 'dark' : 'light');
   const backgroundColor = tc?.backgroundColor || paletteBg;
+  const colorMode =
+    tc?.colorMode || (themeColor === 'dark' || isHexDark(backgroundColor) ? 'dark' : 'light');
 
   return {
     primaryColor,

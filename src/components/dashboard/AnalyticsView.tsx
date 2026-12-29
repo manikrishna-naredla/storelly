@@ -70,7 +70,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ business }) => {
         <p className="text-xs sm:text-sm text-[var(--t2)] mt-0.5">
           {isCreator 
             ? 'Track your profile visibility, link engagement, and digital product performance.'
-            : 'Real-time metrics computed directly from your Firestore orders, bookings, and customer records.'}
+            : 'Real-time metrics computed directly from your live orders, bookings, and customer records.'}
         </p>
       </div>
 

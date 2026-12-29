@@ -292,15 +292,11 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
   onSelectModule,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const totalDesktopRows = Math.ceil(PAGE_MODULE_CARDS.length / 4);
   const [headerVisible, setHeaderVisible] = useState<boolean>(false);
-  const [revealedRows, setRevealedRows] = useState<boolean[]>([
-    false,
-    false,
-    false,
-    false,
-    false,
-    false,
-  ]);
+  const [revealedRows, setRevealedRows] = useState<boolean[]>(() =>
+    Array.from({ length: totalDesktopRows }, () => false)
+  );
   const [closingVisible, setClosingVisible] = useState<boolean>(false);
   const [activeRowIndex, setActiveRowIndex] = useState<number>(0);
   const [beePhraseTick, setBeePhraseTick] = useState<number>(0);
@@ -310,11 +306,11 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
   const rowAnchorRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const closingRef = useRef<HTMLDivElement | null>(null);
 
-  // Step-by-step progressive reveal: Header -> Rows 1..6 -> Closing Card
+  // Step-by-step progressive reveal: Header -> 4-col rows -> Closing Card
   useEffect(() => {
     if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') {
       setHeaderVisible(true);
-      setRevealedRows([true, true, true, true, true, true]);
+      setRevealedRows(Array.from({ length: totalDesktopRows }, () => true));
       setClosingVisible(true);
       return;
     }
@@ -401,7 +397,7 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
     <section
       id="perfect-for-everyone"
       aria-label="Perfect for Everyone on PageBee"
-      className="py-16 sm:py-20 bg-[#FFFFFF] border-b border-[#E2ECE5] relative overflow-x-clip"
+      className="w-full py-16 sm:py-20 bg-[#FFFFFF] border-b border-[#E2ECE5] relative overflow-x-clip"
     >
       <style>{`
         @keyframes pfeBeeFloat {
@@ -466,8 +462,8 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
         }
       `}</style>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
-        {/* SECTION HEADER + COOL SUNGLASSES MASCOT (MOBILE / TABLET) */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 space-y-8 sm:space-y-10">
+        {/* SECTION HEADER + SINGLE DOCKED COOL SUNGLASSES MASCOT */}
         <div
           ref={headerRef}
           className="flex flex-col md:flex-row md:items-end justify-between gap-6"
@@ -497,14 +493,14 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
           </motion.div>
 
           <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, x: 42 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
             animate={
               headerVisible || prefersReducedMotion
-                ? { opacity: 1, x: 0 }
-                : { opacity: 0, x: 42 }
+                ? { opacity: 1, y: 0 }
+                : { opacity: 0, y: 16 }
             }
-            transition={{ duration: 0.7, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-            className="self-end md:self-auto shrink-0 lg:hidden"
+            transition={{ duration: 0.65, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            className="self-end md:self-auto shrink-0"
           >
             <CoolSectionBeeMascot
               bubble={headerBubble}
@@ -515,113 +511,81 @@ export const PerfectForEveryoneSection: React.FC<PerfectForEveryoneSectionProps>
           </motion.div>
         </div>
 
-        {/* 3 COLUMNS × 6 ROWS (DESKTOP) / 2 COLUMNS (TABLET) / 1 COLUMN (MOBILE) + STICKY ROW GUIDE */}
-        <div className="flex items-start gap-6">
-          <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {PAGE_MODULE_CARDS.map((card, idx) => {
-              const rowIdx = Math.floor(idx / 3);
-              const colIdx = idx % 3;
-              const isRowAnchor = colIdx === 0;
-              const isRevealed =
-                revealedRows[rowIdx] || Boolean(prefersReducedMotion);
+        {/* BALANCED 4-COLUMN DESKTOP GRID / 2-COLUMN TABLET / 1-COLUMN MOBILE */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {PAGE_MODULE_CARDS.map((card, idx) => {
+            const rowIdx = Math.floor(idx / 4);
+            const colIdx = idx % 4;
+            const isRowAnchor = colIdx === 0;
+            const isRevealed =
+              revealedRows[rowIdx] || Boolean(prefersReducedMotion);
 
-              return (
-                <motion.button
-                  key={card.id}
-                  ref={
-                    isRowAnchor
-                      ? (el) => {
-                          rowAnchorRefs.current[rowIdx] = el;
-                        }
-                      : undefined
-                  }
-                  data-row-anchor={isRowAnchor ? rowIdx : undefined}
-                  type="button"
-                  onClick={() => handleSelectRoleCard(card)}
-                  aria-label={`Create ${card.title} page at ${card.previewPath}`}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
-                  animate={
-                    isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }
-                  }
-                  transition={{
-                    duration: 0.45,
-                    delay: prefersReducedMotion ? 0 : colIdx * 0.075,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="group h-full text-left bg-white rounded-2xl border border-[#DCE8DF] hover:border-[#14532D]/45 p-4 flex flex-col justify-between transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-md shadow-xs cursor-pointer focus-visible:outline-none"
-                >
-                  <div>
-                    {/* Large Full-Bleed Multi-Module Scene Illustration with Tailored Business Background */}
-                    <div
-                      className="w-full aspect-[7/8] rounded-xl border flex items-center justify-center mb-4 overflow-hidden"
-                      style={{
-                        backgroundColor: card.pastelBg,
-                        borderColor: card.pastelBorder,
-                      }}
-                    >
-                      <PageModuleCartoonVisual
-                        card={card}
-                        imgFailed={Boolean(failedImages[card.id])}
-                        onImageError={() =>
-                          setFailedImages((prev) =>
-                            prev[card.id] ? prev : { ...prev, [card.id]: true }
-                          )
-                        }
-                      />
-                    </div>
-
-                    {/* Exact Audience Title & Short Description */}
-                    <h3 className="text-base sm:text-[17px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.02em] leading-snug">
-                      {card.title}
-                    </h3>
-                    <p className="mt-1 text-xs sm:text-[13px] text-[#475569] leading-relaxed line-clamp-2">
-                      {card.subtitle}
-                    </p>
+            return (
+              <motion.button
+                key={card.id}
+                ref={
+                  isRowAnchor
+                    ? (el) => {
+                        rowAnchorRefs.current[rowIdx] = el;
+                      }
+                    : undefined
+                }
+                data-row-anchor={isRowAnchor ? rowIdx : undefined}
+                type="button"
+                onClick={() => handleSelectRoleCard(card)}
+                aria-label={`Create ${card.title} page at ${card.previewPath}`}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
+                animate={
+                  isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }
+                }
+                transition={{
+                  duration: 0.45,
+                  delay: prefersReducedMotion ? 0 : colIdx * 0.065,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="group h-full text-left bg-white rounded-2xl border border-[#DCE8DF] hover:border-[#14532D]/45 p-4 flex flex-col justify-between transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-md shadow-xs cursor-pointer focus-visible:outline-none"
+              >
+                <div>
+                  {/* Large Full-Bleed Multi-Module Scene Illustration with Tailored Business Background */}
+                  <div
+                    className="w-full aspect-[7/8] rounded-xl border flex items-center justify-center mb-4 overflow-hidden"
+                    style={{
+                      backgroundColor: card.pastelBg,
+                      borderColor: card.pastelBorder,
+                    }}
+                  >
+                    <PageModuleCartoonVisual
+                      card={card}
+                      imgFailed={Boolean(failedImages[card.id])}
+                      onImageError={() =>
+                        setFailedImages((prev) =>
+                          prev[card.id] ? prev : { ...prev, [card.id]: true }
+                        )
+                      }
+                    />
                   </div>
 
-                  {/* URL Label + Subtle Circular Arrow Action */}
-                  <div className="mt-3.5 pt-3 border-t border-[#E2ECE5]/80 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F6FAF7] group-hover:bg-[#14532D] border border-[#DCE8DF] group-hover:border-[#14532D] text-[#14532D] group-hover:text-white font-mono text-[11px] font-bold transition-colors truncate">
-                      {card.previewPath}
-                    </span>
-                    <span className="w-7 h-7 rounded-full bg-[#FEF3C7] group-hover:bg-[#F59E0B] text-[#0F172A] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </motion.button>
-              );
-            })}
-          </div>
+                  {/* Exact Audience Title & Short Description */}
+                  <h3 className="text-base sm:text-[17px] font-['Outfit',sans-serif] font-extrabold text-[#0F172A] tracking-[-0.02em] leading-snug">
+                    {card.title}
+                  </h3>
+                  <p className="mt-1 text-xs sm:text-[13px] text-[#475569] leading-relaxed line-clamp-2">
+                    {card.subtitle}
+                  </p>
+                </div>
 
-          {/* Desktop Cool Sunglasses Mascot Guide Rail — Tracks visible row without covering cards */}
-          <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, x: 32 }}
-            animate={
-              headerVisible || prefersReducedMotion
-                ? { opacity: 1, x: 0 }
-                : { opacity: 0, x: 32 }
-            }
-            transition={{ duration: 0.7, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-            className="hidden lg:flex w-44 shrink-0 sticky top-32 self-start flex-col items-end pt-2 pointer-events-none"
-          >
-            <motion.div
-              animate={
-                prefersReducedMotion
-                  ? undefined
-                  : {
-                      y: Math.min(activeRowIndex, 6) * 10,
-                    }
-              }
-              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <CoolSectionBeeMascot
-                bubble={headerBubble}
-                expression={headerExpression}
-                pointDirection="left"
-                reducedMotion={Boolean(prefersReducedMotion)}
-              />
-            </motion.div>
-          </motion.div>
+                {/* URL Label + Subtle Circular Arrow Action */}
+                <div className="mt-3.5 pt-3 border-t border-[#E2ECE5]/80 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F6FAF7] group-hover:bg-[#14532D] border border-[#DCE8DF] group-hover:border-[#14532D] text-[#14532D] group-hover:text-white font-mono text-[11px] font-bold transition-colors truncate">
+                    {card.previewPath}
+                  </span>
+                  <span className="w-7 h-7 rounded-full bg-[#FEF3C7] group-hover:bg-[#F59E0B] text-[#0F172A] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </motion.button>
+            );
+          })}
         </div>
 
         {/* COMPACT "WHY PAGEBEE?" SPLIT CARD WITH COOL SUNGLASSES CLOSING MASCOT */}

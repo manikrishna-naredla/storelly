@@ -2234,7 +2234,7 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
               Curated Themes & Backgrounds ({SPECIALIZED_BG_PRESETS.length} Options)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select a curated gradient theme or upload a custom wallpaper via Cloudinary with adjustable overlay & blur.
+              Select a curated gradient theme or upload a custom wallpaper with adjustable overlay & blur.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
               {SPECIALIZED_BG_PRESETS.map((preset) => {
@@ -2275,7 +2275,7 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
           {data.theme.bgPreset === 'custom_image' && (
             <div className="pt-4 border-t border-slate-100 space-y-4">
               <ImageUploadInput
-                label="Custom Background Wallpaper (Upload via Cloudinary or URL)"
+                label="Custom Background Wallpaper (Upload Image or URL)"
                 value={data.theme.customCoverImage || ''}
                 onChange={(url) =>
                   mutate((prev) => ({

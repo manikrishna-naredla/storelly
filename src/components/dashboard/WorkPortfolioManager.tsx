@@ -58,6 +58,7 @@ import {
   Smile,
   Search,
   RefreshCw,
+  Github,
 } from 'lucide-react';
 import {
   BusinessProfile,
@@ -78,6 +79,7 @@ import {
   PortfolioThemeConfig,
   PortfolioBlock,
   PortfolioTemplateId,
+  PortfolioSocialLinks,
 } from '../../types';
 import {
   getPortfolioItems,
@@ -91,6 +93,7 @@ import {
   deleteTestimonial,
   reorderTestimonials,
   updatePortfolioSettings,
+  updateBusinessProfile,
   getCatalogItems,
 } from '../../services/firebaseService';
 import {
@@ -100,6 +103,7 @@ import {
 } from '../../services/cloudinary';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
 import { SafeImage } from '../common/SafeImage';
+import { ImageUploadInput } from '../common/ImageUploadInput';
 import { PortfolioUrlBanner } from '../portfolio/PortfolioUrlBanner';
 import { PortfolioItemEditor } from '../portfolio/PortfolioItemEditor';
 import { PortfolioDetailModal } from '../portfolio/PortfolioDetailModal';
@@ -113,9 +117,14 @@ import {
   PORTFOLIO_CARD_STYLES,
   BORDER_RADIUS_OPTIONS,
   PORTFOLIO_LAYOUT_TEMPLATES,
+  PORTFOLIO_ACCENT_SWATCHES,
+  PortfolioTemplateDefinition,
+  normalizePortfolioTemplateId,
+  isHexDark,
   getDefaultPortfolioBlocks,
   getEffectivePortfolioTheme,
 } from '../../utils/portfolioTheme';
+import { normalizeSocialLinksToObject } from '../../utils/profileHelper';
 import { DashboardEmptyState } from '../common/DashboardEmptyState';
 import { DashboardSkeleton } from '../common/DashboardSkeleton';
 
@@ -242,6 +251,23 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   const [toolInput, setToolInput] = useState('');
 
   // Theme & Appearance
+  const [avatarUrl, setAvatarUrl] = useState<string>(
+    initialSettings.avatarUrl || business.logo || business.profileImage || ''
+  );
+  const [bannerImage, setBannerImage] = useState<string>(
+    initialSettings.bannerImage || business.banner || business.coverImage || ''
+  );
+  const [socialLinks, setSocialLinks] = useState<PortfolioSocialLinks>(() => {
+    const base = normalizeSocialLinksToObject(business.socialLinks, business.socials);
+    return {
+      instagram: initialSettings.socialLinks?.instagram ?? base.instagram ?? '',
+      youtube: initialSettings.socialLinks?.youtube ?? base.youtube ?? '',
+      linkedin: initialSettings.socialLinks?.linkedin ?? base.linkedin ?? '',
+      github: initialSettings.socialLinks?.github ?? base.github ?? '',
+      twitter: initialSettings.socialLinks?.twitter ?? base.twitter ?? '',
+      website: initialSettings.socialLinks?.website ?? base.website ?? '',
+    };
+  });
   const [themeColor, setThemeColor] = useState<PortfolioThemeColor>(
     initialSettings.themeColor || 'default'
   );
@@ -255,10 +281,10 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
     initialThemeConfig.borderRadius || 'xl'
   );
   const [customPrimaryColor, setCustomPrimaryColor] = useState<string>(
-    initialThemeConfig.primaryColor || '#4f46e5'
+    initialThemeConfig.primaryColor || '#14532D'
   );
   const [customBgColor, setCustomBgColor] = useState<string>(
-    initialThemeConfig.backgroundColor || '#f8fafc'
+    initialThemeConfig.backgroundColor || '#F3F8F5'
   );
   const [layoutMode, setLayoutMode] = useState<PortfolioLayoutMode>(
     initialSettings.layoutMode || 'grid'
@@ -376,7 +402,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   useEffect(() => {
     loadPortfolioData();
     const curSettings = business.portfolioSettings || { ctaMode: 'whatsapp' };
-    setSelectedTemplateId(curSettings.templateId || 'modern_showcase');
+    setSelectedTemplateId(curSettings.templateId || 'creator');
     setBlocks(
       curSettings.blocks && curSettings.blocks.length > 0
         ? curSettings.blocks
@@ -388,6 +414,17 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
         PORTFOLIO_PRESETS[curSettings.profession || 'custom']?.professionTitle ||
         ''
     );
+    setAvatarUrl(curSettings.avatarUrl || business.logo || business.profileImage || '');
+    setBannerImage(curSettings.bannerImage || business.banner || business.coverImage || '');
+    const baseSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
+    setSocialLinks({
+      instagram: curSettings.socialLinks?.instagram ?? baseSocials.instagram ?? '',
+      youtube: curSettings.socialLinks?.youtube ?? baseSocials.youtube ?? '',
+      linkedin: curSettings.socialLinks?.linkedin ?? baseSocials.linkedin ?? '',
+      github: curSettings.socialLinks?.github ?? baseSocials.github ?? '',
+      twitter: curSettings.socialLinks?.twitter ?? baseSocials.twitter ?? '',
+      website: curSettings.socialLinks?.website ?? baseSocials.website ?? '',
+    });
     setHasUnsavedChanges(false);
   }, [business.id]);
 
@@ -419,13 +456,46 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
     markDirty();
   };
 
+  // Handle 1-Click Designer Template Selection
+  const handleSelectDesignerTemplate = (tmplOrId: PortfolioTemplateDefinition | PortfolioTemplateId) => {
+    if (typeof tmplOrId === 'string') {
+      setSelectedTemplateId(tmplOrId);
+      const found = PORTFOLIO_LAYOUT_TEMPLATES.find(
+        (t) => t.id === normalizePortfolioTemplateId(tmplOrId)
+      );
+      if (found) {
+        setThemeColor(found.recommendedTheme);
+        setCustomPrimaryColor(found.recommendedPrimaryColor);
+        setCustomBgColor(found.recommendedBgColor);
+        setFontFamily(found.recommendedFont);
+        setCardStyle(found.recommendedCardStyle);
+      }
+    } else {
+      setSelectedTemplateId(tmplOrId.id);
+      setThemeColor(tmplOrId.recommendedTheme);
+      setCustomPrimaryColor(tmplOrId.recommendedPrimaryColor);
+      setCustomBgColor(tmplOrId.recommendedBgColor);
+      setFontFamily(tmplOrId.recommendedFont);
+      setCardStyle(tmplOrId.recommendedCardStyle);
+    }
+    markDirty();
+  };
+
+  // Handle Accent Swatch Switch
+  const handleSelectAccentSwatch = (swatch: (typeof PORTFOLIO_ACCENT_SWATCHES)[number]) => {
+    setThemeColor(swatch.themeColor);
+    setCustomPrimaryColor(swatch.hex);
+    setCustomBgColor(swatch.bgHex);
+    markDirty();
+  };
+
   // Handle Palette Switch
   const handleSelectPalette = (paletteKey: PortfolioThemeColor) => {
     setThemeColor(paletteKey);
-    const pal = PORTFOLIO_THEME_PALETTES[paletteKey];
+    const pal = PORTFOLIO_THEME_PALETTES.find((p) => p.id === paletteKey);
     if (pal) {
       setCustomPrimaryColor(pal.primary);
-      setCustomBgColor(pal.background);
+      setCustomBgColor(pal.bg);
     }
     markDirty();
   };
@@ -436,19 +506,34 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   const handleSaveAllPortfolioChanges = async () => {
     setIsSavingAll(true);
     try {
+      const resolvedColorMode =
+        themeColor === 'dark' || isHexDark(customBgColor) ? 'dark' : 'light';
+
       const updatedThemeConfig: PortfolioThemeConfig = {
         primaryColor: customPrimaryColor,
         backgroundColor: customBgColor,
         fontFamily,
         cardStyle,
         borderRadius,
-        colorMode: themeColor === 'dark' ? 'dark' : 'light',
+        colorMode: resolvedColorMode,
+      };
+
+      const cleanSocialLinks: PortfolioSocialLinks = {
+        ...(socialLinks.instagram?.trim() ? { instagram: socialLinks.instagram.trim() } : {}),
+        ...(socialLinks.youtube?.trim() ? { youtube: socialLinks.youtube.trim() } : {}),
+        ...(socialLinks.linkedin?.trim() ? { linkedin: socialLinks.linkedin.trim() } : {}),
+        ...(socialLinks.github?.trim() ? { github: socialLinks.github.trim() } : {}),
+        ...(socialLinks.twitter?.trim() ? { twitter: socialLinks.twitter.trim() } : {}),
+        ...(socialLinks.website?.trim() ? { website: socialLinks.website.trim() } : {}),
       };
 
       const updatedSettings: PortfolioSettings = {
         ...business.portfolioSettings,
         templateId: selectedTemplateId,
         blocks,
+        avatarUrl: avatarUrl.trim() || undefined,
+        bannerImage: bannerImage.trim() || undefined,
+        socialLinks: cleanSocialLinks,
         profession: selectedProfession,
         professionTitle: professionTitle.trim(),
         specializations,
@@ -468,6 +553,8 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
         secondaryCtaText: secondaryCtaText.trim(),
         tertiaryCtaText: tertiaryCtaText.trim(),
         whatsappMessage: whatsappMessage.trim(),
+        platformStats,
+        brandCollabs,
         mediaKit: {
           enabled: mediaKitEnabled,
           platformStats,
@@ -477,9 +564,17 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
 
       await updatePortfolioSettings(business.id, updatedSettings);
 
+      const businessPatch: Partial<BusinessProfile> = {
+        ...(avatarUrl.trim() ? { logo: avatarUrl.trim() } : {}),
+        ...(bannerImage.trim() ? { banner: bannerImage.trim(), coverImage: bannerImage.trim() } : {}),
+        template: selectedTemplateId,
+      };
+      await updateBusinessProfile(business.id, businessPatch);
+
       if (onBusinessUpdated) {
         onBusinessUpdated({
           ...business,
+          ...businessPatch,
           portfolioSettings: updatedSettings,
         });
       }
@@ -838,13 +933,16 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
     fontFamily,
     cardStyle,
     borderRadius,
-    colorMode: themeColor === 'dark' ? 'dark' : 'light',
+    colorMode: themeColor === 'dark' || isHexDark(customBgColor) ? 'dark' : 'light',
   };
 
   const currentWorkingSettings: PortfolioSettings = {
     ...business.portfolioSettings,
     templateId: selectedTemplateId,
     blocks,
+    avatarUrl: avatarUrl.trim() || undefined,
+    bannerImage: bannerImage.trim() || undefined,
+    socialLinks,
     profession: selectedProfession,
     professionTitle,
     specializations,
@@ -864,6 +962,8 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
     secondaryCtaText,
     tertiaryCtaText,
     whatsappMessage,
+    platformStats,
+    brandCollabs,
     mediaKit: {
       enabled: mediaKitEnabled,
       platformStats,
@@ -1276,9 +1376,12 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
               selectedTemplateId={selectedTemplateId}
               business={business}
               onBusinessUpdated={onBusinessUpdated}
-              onSelectTemplate={(tmplOrId) => {
-                const tmplId = typeof tmplOrId === 'string' ? tmplOrId : tmplOrId.id;
-                setSelectedTemplateId(tmplId);
+              onSelectTemplate={handleSelectDesignerTemplate}
+              selectedAccentHex={customPrimaryColor}
+              onSelectAccentSwatch={handleSelectAccentSwatch}
+              selectedFont={fontFamily}
+              onSelectFont={(font) => {
+                setFontFamily(font);
                 markDirty();
               }}
             />
@@ -1304,10 +1407,240 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
           )}
 
           {/* ===================================================== */}
-          {/* TAB 2: TEMPLATES & APPEARANCE CUSTOMIZATION */}
+          {/* TAB 2: PORTFOLIO STYLE, THEME & BLENDED PROFILE UPLOADS */}
           {/* ===================================================== */}
           {activeTab === 'appearance' && (
             <div className="space-y-6">
+              {/* 0. Portfolio Style & Theme (4 Templates + 4 Swatches + Font Switcher) */}
+              <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-white text-base font-heading flex items-center gap-2">
+                      <LayoutGrid className="w-4 h-4 text-indigo-600" />
+                      <span>Portfolio Style &amp; Theme</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Switch between 4 signature designer templates, live accent swatches, and fonts.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 4 Designer Templates */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {PORTFOLIO_LAYOUT_TEMPLATES.map((tmpl) => {
+                    const isSelected = normalizePortfolioTemplateId(selectedTemplateId) === tmpl.id;
+                    return (
+                      <button
+                        key={tmpl.id}
+                        type="button"
+                        onClick={() => handleSelectDesignerTemplate(tmpl)}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20 shadow-xs'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-black text-slate-900 dark:text-white">
+                            {tmpl.name}
+                          </span>
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: tmpl.recommendedPrimaryColor }}
+                          />
+                        </div>
+                        <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-1 truncate">
+                          {tmpl.tagline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 4 Signature Accent Color Swatches */}
+                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    Accent Color Swatches
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {PORTFOLIO_ACCENT_SWATCHES.map((swatch) => {
+                      const isActive =
+                        customPrimaryColor.toLowerCase() === swatch.hex.toLowerCase();
+                      return (
+                        <button
+                          key={swatch.id}
+                          type="button"
+                          onClick={() => handleSelectAccentSwatch(swatch)}
+                          className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2.5 cursor-pointer ${
+                            isActive
+                              ? 'border-indigo-600 ring-2 ring-indigo-500/20 bg-indigo-50/40 dark:bg-indigo-950/30'
+                              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                          }`}
+                        >
+                          <span
+                            className="w-6 h-6 rounded-lg shrink-0 border border-black/10"
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {swatch.name}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-400">{swatch.hex}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Seamless Blended Hero Portrait, Banner & Social Links */}
+              <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-white text-base font-heading flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4 text-indigo-600" />
+                      <span>Hero Portrait, Cover Banner &amp; Social Bar</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Uploaded portraits blend seamlessly into your hero card with soft radial glow.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                  <div className="space-y-3">
+                    <ImageUploadInput
+                      label="Profile Portrait"
+                      value={avatarUrl}
+                      onChange={(val) => {
+                        setAvatarUrl(val);
+                        markDirty();
+                      }}
+                      aspectRatio="square"
+                      suggestedPresetType="logo"
+                      placeholder="Upload portrait photo or paste URL..."
+                    />
+                    {avatarUrl && (
+                      <div className="flex items-center gap-3 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                        <div className="relative p-1.5 rounded-3xl shrink-0" style={{ background: `radial-gradient(circle, ${customPrimaryColor}30 0%, transparent 72%)` }}>
+                          <img
+                            src={avatarUrl}
+                            alt="Blended portrait preview"
+                            className="w-14 h-14 aspect-square rounded-2xl object-cover shadow-md"
+                          />
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 block">
+                            Blended Glow Preview
+                          </span>
+                          Rendered edge-to-edge without white framing boxes.
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <ImageUploadInput
+                    label="Hero Cover Banner (Optional)"
+                    value={bannerImage}
+                    onChange={(val) => {
+                      setBannerImage(val);
+                      markDirty();
+                    }}
+                    aspectRatio="banner"
+                    suggestedPresetType="banner"
+                    placeholder="Upload wide banner or paste URL..."
+                  />
+                </div>
+
+                {/* Social Media Icons Row Configuration */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                    Social Links (Displayed Directly in Hero Card &amp; Contact)
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    <div className="relative">
+                      <Instagram className="w-3.5 h-3.5 text-pink-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={socialLinks.instagram || ''}
+                        onChange={(e) => {
+                          setSocialLinks({ ...socialLinks, instagram: e.target.value });
+                          markDirty();
+                        }}
+                        placeholder="Instagram @handle or URL"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Youtube className="w-3.5 h-3.5 text-red-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={socialLinks.youtube || ''}
+                        onChange={(e) => {
+                          setSocialLinks({ ...socialLinks, youtube: e.target.value });
+                          markDirty();
+                        }}
+                        placeholder="YouTube URL"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Linkedin className="w-3.5 h-3.5 text-blue-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={socialLinks.linkedin || ''}
+                        onChange={(e) => {
+                          setSocialLinks({ ...socialLinks, linkedin: e.target.value });
+                          markDirty();
+                        }}
+                        placeholder="LinkedIn URL"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Github className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={socialLinks.github || ''}
+                        onChange={(e) => {
+                          setSocialLinks({ ...socialLinks, github: e.target.value });
+                          markDirty();
+                        }}
+                        placeholder="GitHub URL"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Twitter className="w-3.5 h-3.5 text-sky-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={socialLinks.twitter || ''}
+                        onChange={(e) => {
+                          setSocialLinks({ ...socialLinks, twitter: e.target.value });
+                          markDirty();
+                        }}
+                        placeholder="X / Twitter @handle"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Globe className="w-3.5 h-3.5 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={socialLinks.website || ''}
+                        onChange={(e) => {
+                          setSocialLinks({ ...socialLinks, website: e.target.value });
+                          markDirty();
+                        }}
+                        placeholder="Website URL"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               {/* 1. Profession Archetype Presets */}
               <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
                 <div className="flex items-center justify-between">
@@ -1362,23 +1695,22 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                   <div>
                     <h3 className="font-black text-slate-900 dark:text-white text-base font-heading flex items-center gap-2">
                       <Palette className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                      <span>Visual Color Themes & Palettes</span>
+                      <span>Visual Color Themes &amp; Palettes</span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Choose an aesthetic or fine-tune exact hex codes.
+                      Choose a full aesthetic palette or fine-tune exact hex codes.
                     </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {(Object.keys(PORTFOLIO_THEME_PALETTES) as PortfolioThemeColor[]).map((key) => {
-                    const pal = PORTFOLIO_THEME_PALETTES[key];
-                    const isSelected = themeColor === key;
+                  {PORTFOLIO_THEME_PALETTES.map((pal) => {
+                    const isSelected = themeColor === pal.id;
                     return (
                       <button
-                        key={key}
+                        key={pal.id}
                         type="button"
-                        onClick={() => handleSelectPalette(key)}
+                        onClick={() => handleSelectPalette(pal.id)}
                         className={`p-3 rounded-2xl border text-left transition-all space-y-2 cursor-pointer ${
                           isSelected
                             ? 'border-indigo-600 ring-2 ring-indigo-500/20 bg-indigo-50/40 dark:bg-indigo-950/40 shadow-xs'
@@ -1388,19 +1720,15 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                         <div className="flex items-center gap-1.5">
                           <span
                             className="w-4 h-4 rounded-full border border-black/10"
-                            style={{ backgroundColor: pal.background }}
+                            style={{ backgroundColor: pal.bg }}
                           />
                           <span
                             className="w-4 h-4 rounded-full border border-black/10"
                             style={{ backgroundColor: pal.primary }}
                           />
-                          <span
-                            className="w-4 h-4 rounded-full border border-black/10"
-                            style={{ backgroundColor: pal.text }}
-                          />
                         </div>
-                        <div className="text-xs font-black text-slate-900 dark:text-white capitalize">
-                          {key} Palette
+                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                          {pal.name}
                         </div>
                       </button>
                     );
@@ -1903,6 +2231,24 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                         />
                       </span>
                     ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">Quick Add:</span>
+                    {['React', 'Next.js', 'Python', 'UI/UX', 'TypeScript', 'Figma']
+                      .filter((presetTool) => !toolsList.includes(presetTool))
+                      .map((presetTool) => (
+                        <button
+                          key={presetTool}
+                          type="button"
+                          onClick={() => {
+                            setToolsList([...toolsList, presetTool]);
+                            markDirty();
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800 text-[10px] font-bold hover:bg-indigo-100 cursor-pointer"
+                        >
+                          + {presetTool}
+                        </button>
+                      ))}
                   </div>
                 </div>
               </div>

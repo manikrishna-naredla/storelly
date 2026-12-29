@@ -2576,7 +2576,7 @@ export const BioProfileManager: React.FC<Props> = ({ business, onBusinessUpdated
                       </span>
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Live Firestore telemetry tracking profile impressions, link taps, social bar clicks & CTR.
+                      Live analytics tracking profile impressions, link taps, social bar clicks &amp; CTR.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 self-start sm:self-auto">

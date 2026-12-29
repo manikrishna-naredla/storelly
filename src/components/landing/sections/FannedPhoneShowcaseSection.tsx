@@ -1347,9 +1347,9 @@ export const FannedPhoneShowcaseSection: React.FC<FannedPhoneShowcaseSectionProp
   return (
     <section
       id="interactive-modules"
-      className="scroll-mt-24 py-20 sm:py-28 bg-[#FFFFFF] border-b border-[#E2ECE5] overflow-hidden"
+      className="w-full scroll-mt-24 py-20 sm:py-28 bg-[#FFFFFF] border-b border-[#E2ECE5] overflow-hidden"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14">
         {/* Clean Module Switcher Strip */}
         <div className="flex items-center justify-between gap-4 flex-wrap mb-10">
           <p className="text-sm font-['Outfit',sans-serif] font-bold text-[#14532D]">

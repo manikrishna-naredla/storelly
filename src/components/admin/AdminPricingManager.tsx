@@ -327,12 +327,12 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
     setIsSavingPlan(true);
     try {
       await adminSavePricingPlan(planForm);
-      notify(`Plan "${planForm.name}" published and synced to Firestore global system_settings!`);
+      notify(`Plan "${planForm.name}" published and synced!`);
       setIsPlanModalOpen(false);
       loadData();
     } catch (err) {
       console.error('Failed to save plan:', err);
-      notify('Error saving plan to Firestore.', 'error');
+      notify('Error saving plan. Please try again.', 'error');
     } finally {
       setIsSavingPlan(false);
     }
@@ -471,7 +471,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
       <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-xs">
         <RefreshCw className="w-8 h-8 text-emerald-600 animate-spin mx-auto mb-3" />
         <p className="text-sm font-bold text-slate-700">Loading SaaS Pricing & System Settings...</p>
-        <p className="text-xs text-slate-400 mt-1">Connecting to Firestore `system_settings` collection</p>
+        <p className="text-xs text-slate-400 mt-1">Loading pricing &amp; plan configuration...</p>
       </div>
     );
   }
@@ -493,7 +493,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
           </div>
           <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
             Update subscription tiers (Free vs Pro), set price points, customize limits, configure Razorpay payments,
-            and edit landing page copy. All changes persist to Firestore and sync in real-time across all merchant stores.
+            and edit landing page copy. All changes save automatically and sync in real-time across all pages.
           </p>
         </div>
 
@@ -588,7 +588,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
               </p>
             </div>
             <span className="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full font-bold border border-emerald-200">
-              Firestore Synced
+              Live Synced
             </span>
           </div>
 
@@ -1119,7 +1119,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
                     Auto-Upgrade Store Tier on Success
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Promotes store profile in Firestore instantly to 'pro' plan upon verified transaction.
+                    Upgrades the account plan instantly to 'pro' upon verified payment.
                   </span>
                 </div>
               </label>
@@ -1698,7 +1698,7 @@ export const AdminPricingManager: React.FC<AdminPricingManagerProps> = ({ onNoti
 
                 <div className="mt-4 pt-3 border-t border-slate-200 text-center">
                   <p className="text-[11px] text-slate-400">
-                    Saves instantly to Firestore <code className="font-mono text-slate-600">system_settings</code> and syncs across all live vendor storefronts.
+                    Saves instantly and syncs across all live pages.
                   </p>
                 </div>
               </div>
