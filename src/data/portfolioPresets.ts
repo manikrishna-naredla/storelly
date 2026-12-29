@@ -696,9 +696,79 @@ export const PORTFOLIO_PRESETS: Record<PortfolioProfession, PortfolioPreset> = {
   },
 };
 
+function buildShowcaseSvgDataUri(
+  title: string,
+  subtitle: string,
+  bgFrom: string,
+  bgTo: string,
+  accent: string
+): string {
+  const safeTitle = title.replace(/[<>&"']/g, '').slice(0, 34);
+  const safeSub = subtitle.replace(/[<>&"']/g, '').slice(0, 40);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bgFrom}"/>
+        <stop offset="100%" stop-color="${bgTo}"/>
+      </linearGradient>
+    </defs>
+    <rect width="800" height="500" fill="url(#g)"/>
+    <circle cx="660" cy="110" r="140" fill="${accent}" fill-opacity="0.18"/>
+    <circle cx="140" cy="420" r="120" fill="${accent}" fill-opacity="0.12"/>
+    <rect x="64" y="64" width="672" height="372" rx="28" fill="#ffffff" fill-opacity="0.06" stroke="${accent}" stroke-opacity="0.35" stroke-width="2"/>
+    <rect x="96" y="102" width="140" height="14" rx="7" fill="${accent}"/>
+    <rect x="96" y="138" width="280" height="18" rx="6" fill="#ffffff" fill-opacity="0.88"/>
+    <rect x="96" y="172" width="210" height="12" rx="6" fill="#ffffff" fill-opacity="0.45"/>
+    <rect x="96" y="218" width="280" height="170" rx="18" fill="${accent}" fill-opacity="0.16" stroke="${accent}" stroke-opacity="0.45"/>
+    <rect x="404" y="138" width="296" height="110" rx="18" fill="#ffffff" fill-opacity="0.09"/>
+    <rect x="404" y="268" width="140" height="120" rx="18" fill="#ffffff" fill-opacity="0.07"/>
+    <rect x="560" y="268" width="140" height="120" rx="18" fill="${accent}" fill-opacity="0.22"/>
+    <text x="116" y="266" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="800" fill="#ffffff">${safeTitle}</text>
+    <text x="116" y="296" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#ffffff" fill-opacity="0.72">${safeSub}</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function getStarterJourneyAndTools(professionKey: string) {
+  if (professionKey === 'developer') {
+    return {
+      educationList: [
+        { id: 'edu_1', period: '2018 – 2022', title: 'B.Tech Computer Science', subtitle: 'IIIT / Engineering University' },
+        { id: 'edu_2', period: '2022 – 2023', title: 'Cloud Architecture Cert', subtitle: 'Distributed Systems Specialization' },
+      ],
+      experienceList: [
+        { id: 'exp_1', period: '2024 – Present', title: 'Senior Full-Stack Engineer', subtitle: 'SaaS & Cloud Infrastructure' },
+        { id: 'exp_2', period: '2022 – 2024', title: 'Frontend Systems Lead', subtitle: 'High-Growth Product Studio' },
+      ],
+      toolsProficiency: [
+        { id: 't_1', name: 'React / Next.js', percentage: 98, category: 'Frontend' },
+        { id: 't_2', name: 'TypeScript', percentage: 95, category: 'Language' },
+        { id: 't_3', name: 'Node.js & APIs', percentage: 92, category: 'Backend' },
+        { id: 't_4', name: 'Cloud & Firestore', percentage: 90, category: 'Infrastructure' },
+      ],
+    };
+  }
+  return {
+    educationList: [
+      { id: 'edu_1', period: '2017 – 2021', title: 'Bachelor of Design & Media', subtitle: 'National Design Institute' },
+      { id: 'edu_2', period: '2021 – 2022', title: 'UX Product Strategy', subtitle: 'Interaction Design Foundation' },
+    ],
+    experienceList: [
+      { id: 'exp_1', period: '2023 – Present', title: 'Lead Product & Brand Designer', subtitle: 'Independent Studio & Consulting' },
+      { id: 'exp_2', period: '2021 – 2023', title: 'Senior UI/UX Designer', subtitle: 'Creative Digital Agency' },
+    ],
+    toolsProficiency: [
+      { id: 't_1', name: 'Figma', percentage: 98, category: 'UI & Prototyping' },
+      { id: 't_2', name: 'Adobe Photoshop', percentage: 94, category: 'Visual Editing' },
+      { id: 't_3', name: 'Illustrator & Motion', percentage: 90, category: 'Brand & Vectors' },
+      { id: 't_4', name: 'Framer / Webflow', percentage: 88, category: 'Interactive Web' },
+    ],
+  };
+}
+
 /**
  * Returns rich starter showcase projects tailored to the profession/industry or business name
- * so the creator's portfolio website is never empty and renders with high quality content immediately.
+ * so the creator's portfolio preview is never empty.
  */
 export function getStarterPortfolioItems(
   professionKey: string,
@@ -717,9 +787,9 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Enterprise Cloud Infrastructure & Platform',
         category: 'Projects',
-        coverImage: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Cloud SaaS Platform', 'React · TypeScript · Cloud Run', '#090D16', '#111827', '#22C55E'),
         mediaType: 'image',
-        description: 'Engineered a resilient high-concurrency cloud platform with automated CI/CD pipelines, real-time telemetry, and secure multi-tenant role access.',
+        description: 'Engineered a resilient high-concurrency cloud platform with automated CI/CD pipelines, real-time analytics, and secure multi-tenant role access.',
         tags: ['React', 'TypeScript', 'Node.js', 'Cloud Architecture', 'PostgreSQL'],
         clientName: 'ScaleTech Global',
         projectYear: '2025',
@@ -735,7 +805,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'AI Workflow Automation & Analytics Suite',
         category: 'Case Studies',
-        coverImage: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Operations Analytics Suite', 'Next.js · REST APIs · BI', '#0F172A', '#1E1B4B', '#6366F1'),
         mediaType: 'image',
         description: 'Designed and deployed an intelligent operations dashboard processing over 100k+ daily events with sub-second response times.',
         tags: ['Next.js', 'Tailwind CSS', 'REST APIs', 'Automation', 'BI Dashboards'],
@@ -753,7 +823,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Omnichannel Payment Gateway & Client Portal',
         category: 'Highlights',
-        coverImage: 'https://images.unsplash.com/photo-1556742049-0a67e5572293?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Payment Portal Gateway', 'Stripe · UPI · Webhooks', '#0A191E', '#0F172A', '#06B6D4'),
         mediaType: 'image',
         description: 'End-to-end payment processing, automated invoicing, customer notification workflows, and webhook reconciliation system.',
         tags: ['Stripe / UPI', 'Webhooks', 'Security', 'Microservices', 'GraphQL'],
@@ -776,7 +846,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'The Royal Udaipur Palace Wedding Celebration',
         category: 'Wedding',
-        coverImage: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Udaipur Palace Wedding', 'Destination · Candid · 4K Film', '#1C1917', '#292524', '#F59E0B'),
         mediaType: 'image',
         description: 'Two-day grand destination wedding capturing intimate rituals, royal decor, candid smiles, and cinematic couple portraits.',
         tags: ['Destination Wedding', 'Candid', 'Drone Cinematography', 'Night Portraits'],
@@ -794,7 +864,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Sunset Love Story at Jaisalmer Dunes',
         category: 'Pre-Wedding',
-        coverImage: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Jaisalmer Sunset Story', 'Golden Hour · Fine Art Reel', '#271710', '#18181B', '#FB923C'),
         mediaType: 'image',
         description: 'Romantic conceptual outdoor session with golden hour lighting, traditional styling, and cinematic video reels.',
         tags: ['Pre-Wedding', 'Golden Hour', 'Cinematic Reel', 'Fine Art'],
@@ -812,7 +882,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Heritage Editorial & Fine Art Portraits',
         category: 'Portraits',
-        coverImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Editorial Portrait Series', 'Studio Light · Magazine Spread', '#0F172A', '#1E293B', '#38BDF8'),
         mediaType: 'image',
         description: 'Studio and on-location editorial fashion portraits with creative studio lighting and high-end magazine retouching.',
         tags: ['Editorial', 'Studio Lighting', 'High-End Retouching', 'Magazine'],
@@ -835,7 +905,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Aurora Fintech Brand Identity & Design System',
         category: 'Branding',
-        coverImage: 'https://images.unsplash.com/photo-1600132806370-bf17e65e942f?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Aurora Fintech System', 'Brand Identity · Figma Kit', '#111827', '#1F2937', '#F59E0B'),
         mediaType: 'image',
         description: 'Complete brand overhaul from logo mark to comprehensive typography, color guidelines, and multi-channel asset kits.',
         tags: ['Brand Identity', 'Logo System', 'Typography', 'Figma', 'Stationery'],
@@ -853,7 +923,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Lumina Mobile Health App UI/UX Experience',
         category: 'Web',
-        coverImage: 'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Lumina Health App UI', 'Mobile UX · Prototype · System', '#052E16', '#0A0D0B', '#22C55E'),
         mediaType: 'image',
         description: 'End-to-end user research, clickable high-fidelity wireframes, interactive component library, and developer specs.',
         tags: ['UI/UX', 'Mobile App', 'Design Systems', 'Micro-interactions'],
@@ -871,7 +941,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Nordic Living Sustainable Packaging & Social Kit',
         category: 'Social Media',
-        coverImage: 'https://images.unsplash.com/photo-1586717791821-3f44a563fa4c?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Nordic Living Brand Kit', 'Packaging · Social Campaign', '#1E1B4B', '#0F172A', '#FF6B35'),
         mediaType: 'image',
         description: 'Eco-luxury product packaging, retail box textures, Instagram carousel templates, and launch campaign assets.',
         tags: ['Packaging', 'Print Ready', 'Social Templates', '3D Mockups'],
@@ -894,7 +964,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Chasing Clouds: 10 Days Across Ladakh in 4K',
         category: 'Travel Vlogs',
-        coverImage: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Ladakh 4K Documentary', '4K Travel Film · Sound Design', '#18181B', '#27272A', '#EF4444'),
         mediaType: 'image',
         description: 'Cinematic travel documentary capturing high altitude passes, local culture, drone vistas, and road-trip adventures.',
         tags: ['4K Video', 'Drone Footage', 'Travel Film', 'Sound Design'],
@@ -912,7 +982,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Ultimate Minimal Desk & Tech Setup 2025',
         category: 'Tech & Gear',
-        coverImage: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Minimal Creator Studio', 'Sony FX3 · Gear Breakdown', '#0F172A', '#1E1B4B', '#F59E0B'),
         mediaType: 'image',
         description: 'Comprehensive walkthrough of camera gear, studio audio, dual monitor workflow, and creator productivity tools.',
         tags: ['Tech Review', 'Studio Setup', 'Audio Gear', 'Sony FX3'],
@@ -930,7 +1000,7 @@ export function getStarterPortfolioItems(
         businessId,
         title: 'Behind the Scenes: Editing Workflow Secrets',
         category: 'Behind the Scenes',
-        coverImage: 'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=1200&q=80',
+        coverImage: buildShowcaseSvgDataUri('Color Grading Workflow', 'DaVinci Resolve · Pacing', '#064E3B', '#0F172A', '#22C55E'),
         mediaType: 'image',
         description: 'Step-by-step masterclass on pacing, color grading in DaVinci Resolve, sound design layering, and viral storytelling.',
         tags: ['Tutorial', 'Color Grading', 'DaVinci Resolve', 'Storytelling'],
@@ -953,7 +1023,7 @@ export function getStarterPortfolioItems(
       businessId,
       title: `${name} — Strategy & Digital Execution`,
       category: 'Projects',
-      coverImage: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80',
+      coverImage: buildShowcaseSvgDataUri(`${name} Case Study`, 'Strategy · Execution · Growth', '#0F172A', '#1E293B', '#F59E0B'),
       mediaType: 'image',
       description: 'Comprehensive strategic roadmap, technology implementation, and custom execution tailored to achieve client objectives.',
       tags: ['Strategy', 'Execution', 'Digital Solutions', 'Project Delivery'],
@@ -971,7 +1041,7 @@ export function getStarterPortfolioItems(
       businessId,
       title: 'Operations Automation & Modern Workflows',
       category: 'Case Studies',
-      coverImage: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80',
+      coverImage: buildShowcaseSvgDataUri('Workflow Automation', 'Systems · Product Design', '#052E16', '#0A0D0B', '#22C55E'),
       mediaType: 'image',
       description: 'Streamlined multi-channel workflows, integrated cloud services, and automated data synchronization systems.',
       tags: ['Automation', 'Workflow', 'System Architecture', 'Security'],
@@ -989,7 +1059,7 @@ export function getStarterPortfolioItems(
       businessId,
       title: 'Client Experience & Engagement Gateway',
       category: 'Highlights',
-      coverImage: 'https://images.unsplash.com/photo-1556742049-0a67e5572293?auto=format&fit=crop&w=1200&q=80',
+      coverImage: buildShowcaseSvgDataUri('Client Experience Hub', 'UI/UX · Brand Impact', '#1E1B4B', '#0F172A', '#6366F1'),
       mediaType: 'image',
       description: 'Designed and deployed responsive engagement touchpoints, instant customer communications, and real-time analytics.',
       tags: ['Client Success', 'Analytics', 'Communications', 'Portals'],

@@ -59,6 +59,9 @@ import {
   Search,
   RefreshCw,
   Github,
+  GraduationCap,
+  Download,
+  BadgeCheck,
 } from 'lucide-react';
 import {
   BusinessProfile,
@@ -80,6 +83,9 @@ import {
   PortfolioBlock,
   PortfolioTemplateId,
   PortfolioSocialLinks,
+  PortfolioPortraitStyle,
+  PortfolioTimelineEntry,
+  PortfolioToolItem,
 } from '../../types';
 import {
   getPortfolioItems,
@@ -110,7 +116,7 @@ import { PortfolioDetailModal } from '../portfolio/PortfolioDetailModal';
 import { PortfolioLiveMockup } from '../portfolio/PortfolioLiveMockup';
 import { PortfolioBlocksManager } from '../portfolio/PortfolioBlocksManager';
 import { PortfolioTemplateSelector } from '../portfolio/PortfolioTemplateSelector';
-import { PORTFOLIO_PRESETS, PortfolioPreset } from '../../data/portfolioPresets';
+import { PORTFOLIO_PRESETS, PortfolioPreset, getStarterJourneyAndTools } from '../../data/portfolioPresets';
 import {
   PORTFOLIO_THEME_PALETTES,
   PORTFOLIO_FONT_OPTIONS,
@@ -169,7 +175,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   onBusinessUpdated,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'works' | 'templates' | 'blocks' | 'appearance' | 'services' | 'skills' | 'testimonials' | 'mediakit' | 'cta'
+    'works' | 'templates' | 'about' | 'blocks' | 'appearance' | 'services' | 'skills' | 'testimonials' | 'mediakit' | 'cta'
   >('works');
 
   const [items, setItems] = useState<PortfolioItem[]>([]);
@@ -201,10 +207,15 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   // ==========================================
   const initialSettings = business.portfolioSettings || { ctaMode: 'whatsapp' };
   const initialThemeConfig = getEffectivePortfolioTheme(business);
+  const initialProfKey = initialSettings.profession || 'custom';
+  const starterJourneyTools = getStarterJourneyAndTools(initialProfKey);
 
   // Template & Dynamic Blocks
   const [selectedTemplateId, setSelectedTemplateId] = useState<PortfolioTemplateId>(
-    initialSettings.templateId || 'modern_showcase'
+    initialSettings.templateId || 'editorial_amber'
+  );
+  const [portraitStyle, setPortraitStyle] = useState<PortfolioPortraitStyle>(
+    initialSettings.portraitStyle || 'circle_glow'
   );
   const [blocks, setBlocks] = useState<PortfolioBlock[]>(
     initialSettings.blocks && initialSettings.blocks.length > 0
@@ -212,43 +223,69 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
       : getDefaultPortfolioBlocks(business)
   );
 
-  const [selectedProfession, setSelectedProfession] = useState<PortfolioProfession>(
-    initialSettings.profession || 'custom'
-  );
+  const [selectedProfession, setSelectedProfession] = useState<PortfolioProfession>(initialProfKey);
   const [professionTitle, setProfessionTitle] = useState(
-    initialSettings.professionTitle || PORTFOLIO_PRESETS[selectedProfession]?.professionTitle || ''
+    initialSettings.professionTitle || PORTFOLIO_PRESETS[initialProfKey]?.professionTitle || ''
   );
+  const [heroBadgeText, setHeroBadgeText] = useState(
+    initialSettings.heroBadgeText || PORTFOLIO_PRESETS[initialProfKey]?.badge || ''
+  );
+  const [ratingText, setRatingText] = useState(initialSettings.ratingText || '');
+  const [resumeUrl, setResumeUrl] = useState(initialSettings.resumeUrl || '');
+  const [cvButtonText, setCvButtonText] = useState(initialSettings.cvButtonText || 'Download CV');
+  const [marqueeEnabled, setMarqueeEnabled] = useState(initialSettings.marqueeEnabled ?? true);
+  const [marqueeItems, setMarqueeItems] = useState<string[]>(
+    initialSettings.marqueeItems || PORTFOLIO_PRESETS[initialProfKey]?.specializations || []
+  );
+  const [marqueeInput, setMarqueeInput] = useState('');
+
   const [specializations, setSpecializations] = useState<string[]>(
-    initialSettings.specializations || PORTFOLIO_PRESETS[selectedProfession]?.specializations || []
+    initialSettings.specializations || PORTFOLIO_PRESETS[initialProfKey]?.specializations || []
   );
   const [specInput, setSpecInput] = useState('');
   const [slogan, setSlogan] = useState(
-    initialSettings.slogan || PORTFOLIO_PRESETS[selectedProfession]?.slogan || ''
+    initialSettings.slogan || PORTFOLIO_PRESETS[initialProfKey]?.slogan || ''
   );
   const [location, setLocation] = useState(
-    initialSettings.location || PORTFOLIO_PRESETS[selectedProfession]?.location || 'India'
+    initialSettings.location || PORTFOLIO_PRESETS[initialProfKey]?.location || ''
   );
   const [aboutStory, setAboutStory] = useState(
     initialSettings.aboutStory ||
-      PORTFOLIO_PRESETS[selectedProfession]?.aboutStory ||
+      PORTFOLIO_PRESETS[initialProfKey]?.aboutStory ||
       business.description ||
       ''
   );
+  const [aboutAvatarUrl, setAboutAvatarUrl] = useState(initialSettings.aboutAvatarUrl || '');
   const [experienceYears, setExperienceYears] = useState(
     initialSettings.experienceYears ||
-      PORTFOLIO_PRESETS[selectedProfession]?.experienceYears ||
+      PORTFOLIO_PRESETS[initialProfKey]?.experienceYears ||
       '5+ Years'
+  );
+  const [completedProjectsCount, setCompletedProjectsCount] = useState(
+    initialSettings.completedProjectsCount || ''
+  );
+  const [clientsCount, setClientsCount] = useState(initialSettings.clientsCount || '');
+
+  // Academic & Work Experience Journey
+  const [educationList, setEducationList] = useState<PortfolioTimelineEntry[]>(
+    initialSettings.educationList || []
+  );
+  const [experienceList, setExperienceList] = useState<PortfolioTimelineEntry[]>(
+    initialSettings.experienceList || []
   );
 
   // Skills & Tools
   const [skillsList, setSkillsList] = useState<string[]>(
-    initialSettings.skillsList || PORTFOLIO_PRESETS[selectedProfession]?.skillsList || []
+    initialSettings.skillsList || PORTFOLIO_PRESETS[initialProfKey]?.skillsList || []
   );
   const [skillInput, setSkillInput] = useState('');
   const [toolsList, setToolsList] = useState<string[]>(
-    initialSettings.toolsList || PORTFOLIO_PRESETS[selectedProfession]?.toolsList || []
+    initialSettings.toolsList || PORTFOLIO_PRESETS[initialProfKey]?.toolsList || []
   );
   const [toolInput, setToolInput] = useState('');
+  const [toolsProficiency, setToolsProficiency] = useState<PortfolioToolItem[]>(
+    initialSettings.toolsProficiency || starterJourneyTools.toolsProficiency || []
+  );
 
   // Theme & Appearance
   const [avatarUrl, setAvatarUrl] = useState<string>(
@@ -402,18 +439,63 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   useEffect(() => {
     loadPortfolioData();
     const curSettings = business.portfolioSettings || { ctaMode: 'whatsapp' };
-    setSelectedTemplateId(curSettings.templateId || 'creator');
+    const prof = curSettings.profession || 'custom';
+    const presetForProf = PORTFOLIO_PRESETS[prof] || PORTFOLIO_PRESETS.custom;
+    const resolvedTheme = getEffectivePortfolioTheme(business);
+    const starterExtras = getStarterJourneyAndTools(prof);
+
+    setSelectedTemplateId(curSettings.templateId || 'editorial_amber');
+    setPortraitStyle(curSettings.portraitStyle || 'circle_glow');
     setBlocks(
       curSettings.blocks && curSettings.blocks.length > 0
         ? curSettings.blocks
         : getDefaultPortfolioBlocks(business)
     );
-    setSelectedProfession(curSettings.profession || 'custom');
-    setProfessionTitle(
-      curSettings.professionTitle ||
-        PORTFOLIO_PRESETS[curSettings.profession || 'custom']?.professionTitle ||
-        ''
+    setSelectedProfession(prof);
+    setProfessionTitle(curSettings.professionTitle || presetForProf.professionTitle || '');
+    setHeroBadgeText(curSettings.heroBadgeText || presetForProf.badge || '');
+    setRatingText(curSettings.ratingText || '');
+    setResumeUrl(curSettings.resumeUrl || '');
+    setCvButtonText(curSettings.cvButtonText || 'Download CV');
+    setMarqueeEnabled(curSettings.marqueeEnabled ?? true);
+    setMarqueeItems(curSettings.marqueeItems || presetForProf.specializations || []);
+    setSpecializations(curSettings.specializations || presetForProf.specializations || []);
+    setSlogan(curSettings.slogan || presetForProf.slogan || '');
+    setLocation(curSettings.location ?? presetForProf.location ?? '');
+    setAboutStory(curSettings.aboutStory || presetForProf.aboutStory || business.description || '');
+    setAboutAvatarUrl(curSettings.aboutAvatarUrl || '');
+    setExperienceYears(curSettings.experienceYears || presetForProf.experienceYears || '5+ Years');
+    setCompletedProjectsCount(curSettings.completedProjectsCount || '');
+    setClientsCount(curSettings.clientsCount || '');
+    setEducationList(curSettings.educationList || []);
+    setExperienceList(curSettings.experienceList || []);
+    setSkillsList(curSettings.skillsList || presetForProf.skillsList || []);
+    setToolsList(curSettings.toolsList || presetForProf.toolsList || []);
+    setToolsProficiency(curSettings.toolsProficiency || starterExtras.toolsProficiency || []);
+    setServices(
+      curSettings.services && curSettings.services.length > 0
+        ? curSettings.services
+        : presetForProf.suggestedServices || []
     );
+    setThemeColor(curSettings.themeColor || 'default');
+    setFontFamily(resolvedTheme.fontFamily || 'sans');
+    setCardStyle(resolvedTheme.cardStyle || 'bordered');
+    setBorderRadius(resolvedTheme.borderRadius || 'xl');
+    setCustomPrimaryColor(resolvedTheme.primaryColor || '#14532D');
+    setCustomBgColor(resolvedTheme.backgroundColor || '#F3F8F5');
+    setLayoutMode(curSettings.layoutMode || 'grid');
+    setPrimaryCtaText(curSettings.primaryCtaText || presetForProf.primaryCtaText || 'WhatsApp');
+    setSecondaryCtaText(curSettings.secondaryCtaText || presetForProf.secondaryCtaText || 'Hire Me');
+    setTertiaryCtaText(curSettings.tertiaryCtaText || presetForProf.tertiaryCtaText || 'View Packages');
+    setWhatsappMessage(
+      curSettings.whatsappMessage ||
+        presetForProf.whatsappMessage ||
+        `Hi ${business.name}, I checked your portfolio on PageBee.in and would love to enquire about working together!`
+    );
+    setCtaMode(curSettings.ctaMode || 'whatsapp');
+    setMediaKitEnabled(curSettings.mediaKit?.enabled ?? true);
+    setPlatformStats(curSettings.mediaKit?.platformStats || curSettings.platformStats || []);
+    setBrandCollabs(curSettings.mediaKit?.brandCollabs || curSettings.brandCollabs || []);
     setAvatarUrl(curSettings.avatarUrl || business.logo || business.profileImage || '');
     setBannerImage(curSettings.bannerImage || business.banner || business.coverImage || '');
     const baseSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
@@ -432,15 +514,21 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   const handleSelectProfession = (prof: PortfolioProfession) => {
     setSelectedProfession(prof);
     const p = PORTFOLIO_PRESETS[prof];
+    const starterExtras = getStarterJourneyAndTools(prof);
     if (p) {
       setProfessionTitle(p.professionTitle);
+      setHeroBadgeText(p.badge || '');
       setSpecializations(p.specializations);
+      setMarqueeItems(p.specializations);
       setSlogan(p.slogan);
       setLocation(p.location || 'India');
       setAboutStory(p.aboutStory);
       setExperienceYears(p.experienceYears || '5+ Years');
       setSkillsList(p.skillsList);
       setToolsList(p.toolsList);
+      setToolsProficiency(starterExtras.toolsProficiency);
+      if (educationList.length === 0) setEducationList(starterExtras.educationList);
+      if (experienceList.length === 0) setExperienceList(starterExtras.experienceList);
       setThemeColor(p.themeColor || 'default');
       setFontFamily(p.fontStyle || 'sans');
       setCardStyle('bordered');
@@ -456,6 +544,22 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
     markDirty();
   };
 
+  // Populate Starter About Story, Timeline & Tools
+  const handlePopulateStarterAboutAndJourney = () => {
+    const p = PORTFOLIO_PRESETS[selectedProfession] || PORTFOLIO_PRESETS.custom;
+    const starterExtras = getStarterJourneyAndTools(selectedProfession);
+    if (!aboutStory.trim()) setAboutStory(p.aboutStory);
+    if (!experienceYears.trim()) setExperienceYears(p.experienceYears || '5+ Years');
+    if (!completedProjectsCount.trim()) setCompletedProjectsCount(`${Math.max(items.length, 24)}+`);
+    if (!clientsCount.trim()) setClientsCount('18+');
+    if (educationList.length === 0) setEducationList(starterExtras.educationList);
+    if (experienceList.length === 0) setExperienceList(starterExtras.experienceList);
+    if (toolsProficiency.length === 0) setToolsProficiency(starterExtras.toolsProficiency);
+    if (marqueeItems.length === 0) setMarqueeItems(p.specializations || []);
+    markDirty();
+    showToast('Starter bio, journey timeline & tools filled! Click Save & Publish when ready.');
+  };
+
   // Handle 1-Click Designer Template Selection
   const handleSelectDesignerTemplate = (tmplOrId: PortfolioTemplateDefinition | PortfolioTemplateId) => {
     if (typeof tmplOrId === 'string') {
@@ -464,6 +568,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
         (t) => t.id === normalizePortfolioTemplateId(tmplOrId)
       );
       if (found) {
+        setPortraitStyle(found.recommendedPortraitStyle);
         setThemeColor(found.recommendedTheme);
         setCustomPrimaryColor(found.recommendedPrimaryColor);
         setCustomBgColor(found.recommendedBgColor);
@@ -472,6 +577,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
       }
     } else {
       setSelectedTemplateId(tmplOrId.id);
+      setPortraitStyle(tmplOrId.recommendedPortraitStyle);
       setThemeColor(tmplOrId.recommendedTheme);
       setCustomPrimaryColor(tmplOrId.recommendedPrimaryColor);
       setCustomBgColor(tmplOrId.recommendedBgColor);
@@ -530,19 +636,32 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
       const updatedSettings: PortfolioSettings = {
         ...business.portfolioSettings,
         templateId: selectedTemplateId,
+        portraitStyle,
         blocks,
         avatarUrl: avatarUrl.trim() || undefined,
+        aboutAvatarUrl: aboutAvatarUrl.trim() || undefined,
         bannerImage: bannerImage.trim() || undefined,
         socialLinks: cleanSocialLinks,
         profession: selectedProfession,
         professionTitle: professionTitle.trim(),
+        heroBadgeText: heroBadgeText.trim() || undefined,
+        ratingText: ratingText.trim() || undefined,
+        resumeUrl: resumeUrl.trim() || undefined,
+        cvButtonText: cvButtonText.trim() || undefined,
+        marqueeEnabled,
+        marqueeItems,
         specializations,
         slogan: slogan.trim(),
         location: location.trim(),
         aboutStory: aboutStory.trim(),
         experienceYears: experienceYears.trim(),
+        completedProjectsCount: completedProjectsCount.trim() || undefined,
+        clientsCount: clientsCount.trim() || undefined,
+        educationList,
+        experienceList,
         skillsList,
         toolsList,
+        toolsProficiency,
         themeColor,
         fontStyle: fontFamily,
         layoutMode,
@@ -939,19 +1058,32 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
   const currentWorkingSettings: PortfolioSettings = {
     ...business.portfolioSettings,
     templateId: selectedTemplateId,
+    portraitStyle,
     blocks,
     avatarUrl: avatarUrl.trim() || undefined,
+    aboutAvatarUrl: aboutAvatarUrl.trim() || undefined,
     bannerImage: bannerImage.trim() || undefined,
     socialLinks,
     profession: selectedProfession,
     professionTitle,
+    heroBadgeText: heroBadgeText.trim() || undefined,
+    ratingText: ratingText.trim() || undefined,
+    resumeUrl: resumeUrl.trim() || undefined,
+    cvButtonText: cvButtonText.trim() || undefined,
+    marqueeEnabled,
+    marqueeItems,
     specializations,
     slogan,
     location,
     aboutStory,
     experienceYears,
+    completedProjectsCount: completedProjectsCount.trim() || undefined,
+    clientsCount: clientsCount.trim() || undefined,
+    educationList,
+    experienceList,
     skillsList,
     toolsList,
+    toolsProficiency,
     themeColor,
     fontStyle: fontFamily,
     layoutMode,
@@ -1062,7 +1194,20 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Templates</span>
+              <span>Templates ({PORTFOLIO_LAYOUT_TEMPLATES.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('about')}
+              className={`px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                activeTab === 'about'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-black'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>About &amp; Journey</span>
             </button>
 
             <button
@@ -1088,7 +1233,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
-              <span>Colors & Style</span>
+              <span>Portrait &amp; Style</span>
             </button>
 
             <button
@@ -1114,7 +1259,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Skills & Bio</span>
+              <span>Tools &amp; Skills</span>
             </button>
 
             <button
@@ -1153,7 +1298,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
               }`}
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              <span>WhatsApp & CTA</span>
+              <span>WhatsApp &amp; CTA</span>
             </button>
           </div>
 
@@ -1388,6 +1533,463 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
           )}
 
           {/* ===================================================== */}
+          {/* TAB: ABOUT STORY, METRICS, MARQUEE & EXPERIENCE JOURNEY */}
+          {/* ===================================================== */}
+          {activeTab === 'about' && (
+            <div className="space-y-6">
+              <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-white text-base font-heading flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-amber-500" />
+                      <span>About Story, KPI Milestones &amp; Resume</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Powers the dedicated &ldquo;Who Is {business.name}?&rdquo; About band, rating badge, KPI counters, and CV button.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePopulateStarterAboutAndJourney}
+                    className="px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer hover:bg-amber-100 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Auto-Fill Starter Content</span>
+                  </button>
+                </div>
+
+                {/* Narrative & Secondary Portrait */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                  <div className="md:col-span-2 space-y-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        About Story &amp; Bio Narrative
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={aboutStory}
+                        onChange={(e) => {
+                          setAboutStory(e.target.value);
+                          markDirty();
+                        }}
+                        placeholder="Share your background, specialties, and why clients love working with you..."
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium resize-none leading-relaxed"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <ImageUploadInput
+                      label="About Section Photo (Optional)"
+                      value={aboutAvatarUrl}
+                      onChange={(val) => {
+                        setAboutAvatarUrl(val);
+                        markDirty();
+                      }}
+                      aspectRatio="square"
+                      suggestedPresetType="logo"
+                      placeholder="Uses Hero Portrait if blank"
+                    />
+                  </div>
+                </div>
+
+                {/* KPI Counters */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Years Experience
+                    </label>
+                    <input
+                      type="text"
+                      value={experienceYears}
+                      onChange={(e) => {
+                        setExperienceYears(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="5+ Years"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Projects Completed
+                    </label>
+                    <input
+                      type="text"
+                      value={completedProjectsCount}
+                      onChange={(e) => {
+                        setCompletedProjectsCount(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="120+"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Happy Clients
+                    </label>
+                    <input
+                      type="text"
+                      value={clientsCount}
+                      onChange={(e) => {
+                        setClientsCount(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="50+"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Hero Rating Text
+                    </label>
+                    <input
+                      type="text"
+                      value={ratingText}
+                      onChange={(e) => {
+                        setRatingText(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="4.9/5 Client Reviews"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                {/* Resume / CV + Hero Greeting Badge */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Hero Greeting Badge
+                    </label>
+                    <input
+                      type="text"
+                      value={heroBadgeText}
+                      onChange={(e) => {
+                        setHeroBadgeText(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="Award-Winning Designer"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Resume / CV URL (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={resumeUrl}
+                      onChange={(e) => {
+                        setResumeUrl(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="https://drive.google.com/..."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      CV Button Text
+                    </label>
+                    <input
+                      type="text"
+                      value={cvButtonText}
+                      onChange={(e) => {
+                        setCvButtonText(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="Download CV"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                {/* Marquee Ribbon Strip */}
+                <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 block">
+                        Hero Ticker Ribbon (Marquee Strip)
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        Bold specialization strip rendered directly below the Hero card.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMarqueeEnabled(!marqueeEnabled);
+                        markDirty();
+                      }}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        marqueeEnabled
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-600'
+                      }`}
+                    >
+                      {marqueeEnabled ? 'Shown' : 'Hidden'}
+                    </button>
+                  </div>
+                  {marqueeEnabled && (
+                    <>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={marqueeInput}
+                          onChange={(e) => setMarqueeInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && marqueeInput.trim()) {
+                              e.preventDefault();
+                              if (!marqueeItems.includes(marqueeInput.trim())) {
+                                setMarqueeItems([...marqueeItems, marqueeInput.trim()]);
+                                markDirty();
+                              }
+                              setMarqueeInput('');
+                            }
+                          }}
+                          placeholder="Add ticker item (e.g. Web Design, Mobile Apps, Dashboards)..."
+                          className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!marqueeInput.trim()) return;
+                            if (!marqueeItems.includes(marqueeInput.trim())) {
+                              setMarqueeItems([...marqueeItems, marqueeInput.trim()]);
+                              markDirty();
+                            }
+                            setMarqueeInput('');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Add
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {marqueeItems.map((tag, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5"
+                          >
+                            <span>{tag}</span>
+                            <X
+                              className="w-3 h-3 cursor-pointer text-slate-400 hover:text-red-500"
+                              onClick={() => {
+                                setMarqueeItems(marqueeItems.filter((_, i) => i !== idx));
+                                markDirty();
+                              }}
+                            />
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* 2-Column Education & Work Experience Journey CRUD */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Education History */}
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                      <GraduationCap className="w-4 h-4 text-emerald-600" />
+                      <span>Education</span>
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEducationList([
+                          ...educationList,
+                          {
+                            id: `edu_${Date.now()}`,
+                            period: '2020 – 2024',
+                            title: 'Degree or Certification',
+                            subtitle: 'University / Institute',
+                          },
+                        ]);
+                        markDirty();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Add
+                    </button>
+                  </div>
+
+                  {educationList.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                      No education entries yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {educationList.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-1.5 relative text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEducationList(educationList.filter((e) => e.id !== entry.id));
+                              markDirty();
+                            }}
+                            className="absolute top-2.5 right-2.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            type="text"
+                            value={entry.title}
+                            onChange={(e) => {
+                              setEducationList(
+                                educationList.map((x) =>
+                                  x.id === entry.id ? { ...x, title: e.target.value } : x
+                                )
+                              );
+                              markDirty();
+                            }}
+                            placeholder="Degree / Program"
+                            className="w-[88%] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+                          />
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <input
+                              type="text"
+                              value={entry.subtitle}
+                              onChange={(e) => {
+                                setEducationList(
+                                  educationList.map((x) =>
+                                    x.id === entry.id ? { ...x, subtitle: e.target.value } : x
+                                  )
+                                );
+                                markDirty();
+                              }}
+                              placeholder="University / Institute"
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                            />
+                            <input
+                              type="text"
+                              value={entry.period}
+                              onChange={(e) => {
+                                setEducationList(
+                                  educationList.map((x) =>
+                                    x.id === entry.id ? { ...x, period: e.target.value } : x
+                                  )
+                                );
+                                markDirty();
+                              }}
+                              placeholder="2019 – 2023"
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[11px]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Work Experience History */}
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                      <Briefcase className="w-4 h-4 text-indigo-600" />
+                      <span>Work Experience</span>
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExperienceList([
+                          ...experienceList,
+                          {
+                            id: `exp_${Date.now()}`,
+                            period: '2024 – Present',
+                            title: 'Senior Role Title',
+                            subtitle: 'Company or Studio Name',
+                          },
+                        ]);
+                        markDirty();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Add
+                    </button>
+                  </div>
+
+                  {experienceList.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                      No experience entries yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {experienceList.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-1.5 relative text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExperienceList(experienceList.filter((e) => e.id !== entry.id));
+                              markDirty();
+                            }}
+                            className="absolute top-2.5 right-2.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            type="text"
+                            value={entry.title}
+                            onChange={(e) => {
+                              setExperienceList(
+                                experienceList.map((x) =>
+                                  x.id === entry.id ? { ...x, title: e.target.value } : x
+                                )
+                              );
+                              markDirty();
+                            }}
+                            placeholder="Job Title / Position"
+                            className="w-[88%] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+                          />
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <input
+                              type="text"
+                              value={entry.subtitle}
+                              onChange={(e) => {
+                                setExperienceList(
+                                  experienceList.map((x) =>
+                                    x.id === entry.id ? { ...x, subtitle: e.target.value } : x
+                                  )
+                                );
+                                markDirty();
+                              }}
+                              placeholder="Company / Client"
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                            />
+                            <input
+                              type="text"
+                              value={entry.period}
+                              onChange={(e) => {
+                                setExperienceList(
+                                  experienceList.map((x) =>
+                                    x.id === entry.id ? { ...x, period: e.target.value } : x
+                                  )
+                                );
+                                markDirty();
+                              }}
+                              placeholder="2023 – Present"
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[11px]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===================================================== */}
           {/* TAB: DYNAMIC PAGE BLOCKS (FULL CRUD & REORDER) */}
           {/* ===================================================== */}
           {activeTab === 'blocks' && (
@@ -1411,22 +2013,60 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
           {/* ===================================================== */}
           {activeTab === 'appearance' && (
             <div className="space-y-6">
-              {/* 0. Portfolio Style & Theme (4 Templates + 4 Swatches + Font Switcher) */}
               <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="font-black text-slate-900 dark:text-white text-base font-heading flex items-center gap-2">
                       <LayoutGrid className="w-4 h-4 text-indigo-600" />
-                      <span>Portfolio Style &amp; Theme</span>
+                      <span>Quick Template &amp; Portrait Framing</span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Switch between 4 signature designer templates, live accent swatches, and fonts.
+                      Choose how your uploaded profile photo blends into the hero section, or switch between all {PORTFOLIO_LAYOUT_TEMPLATES.length} templates.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('templates')}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    Filter All {PORTFOLIO_LAYOUT_TEMPLATES.length}
+                  </button>
                 </div>
 
-                {/* 4 Designer Templates */}
+                {/* Portrait Framing Picker */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {(
+                    [
+                      { id: 'circle_glow', label: 'Circle Glow Halo', desc: 'Vibrant round backdrop' },
+                      { id: 'editorial_arch', label: 'Editorial Arch', desc: 'Warm rounded pedestal' },
+                      { id: 'blob_cutout', label: 'Organic Splash', desc: 'Layered studio shape' },
+                      { id: 'rounded_frame', label: 'Crisp Glass Card', desc: 'Clean square framing' },
+                    ] as const
+                  ).map((frame) => {
+                    const isActive = portraitStyle === frame.id;
+                    return (
+                      <button
+                        key={frame.id}
+                        type="button"
+                        onClick={() => {
+                          setPortraitStyle(frame.id);
+                          markDirty();
+                        }}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                          isActive
+                            ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20 shadow-xs'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-black text-slate-900 dark:text-white">{frame.label}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{frame.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* All Templates Compact Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {PORTFOLIO_LAYOUT_TEMPLATES.map((tmpl) => {
                     const isSelected = normalizePortfolioTemplateId(selectedTemplateId) === tmpl.id;
                     return (
@@ -1434,30 +2074,30 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                         key={tmpl.id}
                         type="button"
                         onClick={() => handleSelectDesignerTemplate(tmpl)}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20 shadow-xs'
                             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-black text-slate-900 dark:text-white">
+                          <span className="text-[11px] font-black text-slate-900 dark:text-white truncate">
                             {tmpl.name}
                           </span>
                           <span
-                            className="w-3 h-3 rounded-full shrink-0"
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: tmpl.recommendedPrimaryColor }}
                           />
                         </div>
-                        <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-1 truncate">
-                          {tmpl.tagline}
+                        <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {tmpl.badge}
                         </div>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* 4 Signature Accent Color Swatches */}
+                {/* Signature Accent Color Swatches */}
                 <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     Accent Color Swatches
@@ -1503,7 +2143,7 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                       <span>Hero Portrait, Cover Banner &amp; Social Bar</span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Uploaded portraits blend seamlessly into your hero card with soft radial glow.
+                      Uploaded portraits blend seamlessly into your hero card using your selected framing style ({portraitStyle.replace('_', ' ')}).
                     </p>
                   </div>
                 </div>
@@ -1523,18 +2163,26 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                     />
                     {avatarUrl && (
                       <div className="flex items-center gap-3 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                        <div className="relative p-1.5 rounded-3xl shrink-0" style={{ background: `radial-gradient(circle, ${customPrimaryColor}30 0%, transparent 72%)` }}>
+                        <div className="relative p-1.5 rounded-3xl shrink-0" style={{ background: `radial-gradient(circle, ${customPrimaryColor}35 0%, transparent 72%)` }}>
                           <img
                             src={avatarUrl}
                             alt="Blended portrait preview"
-                            className="w-14 h-14 aspect-square rounded-2xl object-cover shadow-md"
+                            className={`w-14 h-14 aspect-square object-cover shadow-md ${
+                              portraitStyle === 'circle_glow'
+                                ? 'rounded-full ring-2 ring-white'
+                                : portraitStyle === 'editorial_arch'
+                                ? 'rounded-t-full rounded-b-lg'
+                                : portraitStyle === 'blob_cutout'
+                                ? 'rounded-[42%_58%_60%_40%/48%_40%_60%_52%]'
+                                : 'rounded-2xl'
+                            }`}
                           />
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           <span className="font-bold text-slate-800 dark:text-slate-200 block">
-                            Blended Glow Preview
+                            Blended Portrait Preview
                           </span>
-                          Rendered edge-to-edge without white framing boxes.
+                          Rendered seamlessly with `{portraitStyle.replace('_', ' ')}` cutout.
                         </div>
                       </div>
                     )}
@@ -2251,6 +2899,101 @@ export const WorkPortfolioManager: React.FC<WorkPortfolioManagerProps> = ({
                       ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Tools Behind My Designs with Proficiency % */}
+              <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                      Tools &amp; Proficiency Meters (Shown as Cards with %)
+                    </label>
+                    <p className="text-[10px] text-slate-400">
+                      Showcase your signature software stack with percentage skill bars.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsProficiency([
+                        ...toolsProficiency,
+                        { id: `tool_${Date.now()}`, name: 'Figma', percentage: 95, category: 'UI Design' },
+                      ]);
+                      markDirty();
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Tool Meter
+                  </button>
+                </div>
+
+                {toolsProficiency.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {toolsProficiency.map((t) => (
+                      <div
+                        key={t.id}
+                        className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2 relative text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setToolsProficiency(toolsProficiency.filter((x) => x.id !== t.id));
+                            markDirty();
+                          }}
+                          className="absolute top-2.5 right-2.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                        <div className="grid grid-cols-3 gap-2 pr-5">
+                          <input
+                            type="text"
+                            value={t.name}
+                            onChange={(e) => {
+                              setToolsProficiency(
+                                toolsProficiency.map((x) =>
+                                  x.id === t.id ? { ...x, name: e.target.value } : x
+                                )
+                              );
+                              markDirty();
+                            }}
+                            placeholder="Tool name"
+                            className="col-span-2 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+                          />
+                          <input
+                            type="number"
+                            min={10}
+                            max={100}
+                            value={t.percentage ?? 90}
+                            onChange={(e) => {
+                              const pct = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                              setToolsProficiency(
+                                toolsProficiency.map((x) =>
+                                  x.id === t.id ? { ...x, percentage: pct } : x
+                                )
+                              );
+                              markDirty();
+                            }}
+                            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-black text-center"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={t.category || ''}
+                          onChange={(e) => {
+                            setToolsProficiency(
+                              toolsProficiency.map((x) =>
+                                x.id === t.id ? { ...x, category: e.target.value } : x
+                              )
+                            );
+                            markDirty();
+                          }}
+                          placeholder="Category (e.g. Product Design, Frontend)"
+                          className="w-full px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

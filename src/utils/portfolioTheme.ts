@@ -1,82 +1,248 @@
-import { BusinessProfile, PortfolioThemeConfig, PortfolioCardStyle, PortfolioFontStyle, PortfolioThemeColor, PortfolioTemplateId, PortfolioBlock } from '../types';
+import {
+  BusinessProfile,
+  PortfolioThemeConfig,
+  PortfolioCardStyle,
+  PortfolioFontStyle,
+  PortfolioThemeColor,
+  PortfolioTemplateId,
+  PortfolioBlock,
+  PortfolioPortraitStyle,
+} from '../types';
 
-export type PortfolioSignatureTemplateId = 'creator' | 'designer' | 'developer' | 'agency';
+export type PortfolioSignatureTemplateId =
+  | 'editorial_amber'
+  | 'noir_lime'
+  | 'playful_studio'
+  | 'creator'
+  | 'designer'
+  | 'developer'
+  | 'agency'
+  | 'swiss_minimal'
+  | 'photo_editorial'
+  | 'coach_authority';
+
+export type PortfolioTemplateCategory =
+  | 'all'
+  | 'design'
+  | 'development'
+  | 'agency'
+  | 'creator'
+  | 'photography'
+  | 'coaching'
+  | 'writing';
 
 export interface PortfolioTemplateDefinition {
-  id: PortfolioTemplateId;
+  id: PortfolioSignatureTemplateId;
   name: string;
   tagline: string;
   description: string;
+  category: Exclude<PortfolioTemplateCategory, 'all'>;
+  categories: Exclude<PortfolioTemplateCategory, 'all'>[];
   recommendedTheme: PortfolioThemeColor;
   recommendedPrimaryColor: string;
   recommendedBgColor: string;
   recommendedCardStyle: PortfolioCardStyle;
   recommendedFont: PortfolioFontStyle;
   recommendedColorMode: 'light' | 'dark';
+  recommendedPortraitStyle: PortfolioPortraitStyle;
   badge: string;
   iconName: string;
 }
 
+export const PORTFOLIO_TEMPLATE_CATEGORY_TABS: Array<{
+  id: PortfolioTemplateCategory;
+  label: string;
+}> = [
+  { id: 'all', label: 'All Styles' },
+  { id: 'design', label: 'UI/UX & Product' },
+  { id: 'development', label: 'Developer & Tech' },
+  { id: 'agency', label: 'Agency & Studio' },
+  { id: 'creator', label: 'Creator & Video' },
+  { id: 'photography', label: 'Photo & Visual Art' },
+  { id: 'coaching', label: 'Coach & Consultant' },
+  { id: 'writing', label: 'Writer & Editorial' },
+];
+
 export const PORTFOLIO_SIGNATURE_TEMPLATES: PortfolioTemplateDefinition[] = [
   {
+    id: 'editorial_amber',
+    name: 'Editorial Amber Pro',
+    tagline: 'Ideas Brought to Life.',
+    description:
+      'Warm cream canvas, centered arch portrait with client ratings, ticker strip, interactive numbered 01–05 services accordion, and dark charcoal About story band.',
+    category: 'design',
+    categories: ['design', 'agency', 'creator'],
+    recommendedTheme: 'amber',
+    recommendedPrimaryColor: '#F59E0B',
+    recommendedBgColor: '#FAF7F2',
+    recommendedCardStyle: 'bordered',
+    recommendedFont: 'sans',
+    recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'editorial_arch',
+    badge: 'UI/UX Top Pick',
+    iconName: 'PenTool',
+  },
+  {
+    id: 'noir_lime',
+    name: 'Noir Emerald Pro',
+    tagline: 'Crafted With Precision.',
+    description:
+      'Deep obsidian dark mode with electric emerald highlights, circular portrait glow, tools proficiency grid, dual Education & Work Experience timeline, and 3-tier pricing model.',
+    category: 'development',
+    categories: ['development', 'design'],
+    recommendedTheme: 'dark',
+    recommendedPrimaryColor: '#22C55E',
+    recommendedBgColor: '#0A0D0B',
+    recommendedCardStyle: 'bordered',
+    recommendedFont: 'sans',
+    recommendedColorMode: 'dark',
+    recommendedPortraitStyle: 'circle_glow',
+    badge: 'Dark Flagship',
+    iconName: 'Terminal',
+  },
+  {
+    id: 'playful_studio',
+    name: 'Studio Pop Split',
+    tagline: 'Bold Design & Impact.',
+    description:
+      'Crisp white asymmetric hero with coral-orange display headline, specialty card, organic two-tone portrait splash framing, and KPI achievement rings.',
+    category: 'design',
+    categories: ['design', 'creator', 'agency'],
+    recommendedTheme: 'minimal',
+    recommendedPrimaryColor: '#FF6B35',
+    recommendedBgColor: '#FFFFFF',
+    recommendedCardStyle: 'elevated',
+    recommendedFont: 'display',
+    recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'blob_cutout',
+    badge: 'Studio Trending',
+    iconName: 'Layers',
+  },
+  {
     id: 'creator',
-    name: 'Creator',
+    name: 'Creator Aura',
     tagline: 'Create. Inspire. Grow.',
     description:
-      'Soft warm gradient hero, centered circular portrait with radial glow, hero social bar, and 2-column visual showcase grid.',
+      'Soft warm sunlight radial hero, centered glowing circular portrait, social links bar, media kit reach stats, and 2-column visual showcase grid.',
+    category: 'creator',
+    categories: ['creator', 'photography'],
     recommendedTheme: 'amber',
     recommendedPrimaryColor: '#D97706',
     recommendedBgColor: '#FFFDF8',
     recommendedCardStyle: 'elevated',
     recommendedFont: 'sans',
     recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'circle_glow',
     badge: 'Creator Favorite',
     iconName: 'Sparkles',
   },
   {
     id: 'designer',
-    name: 'Designer',
+    name: 'Obsidian Showcase',
     tagline: 'Design Beyond Limits',
     description:
-      'Dark-mode editorial hero (#0F172A), high-contrast architectural typography, and oversized visual case-study cards.',
+      'Dark slate editorial split hero (#0F172A), architectural typography, 16:9 flagship featured case study, and frosted glass project cards.',
+    category: 'design',
+    categories: ['design', 'photography'],
     recommendedTheme: 'dark',
-    recommendedPrimaryColor: '#0F172A',
+    recommendedPrimaryColor: '#6366F1',
     recommendedBgColor: '#0F172A',
     recommendedCardStyle: 'glassmorphism',
     recommendedFont: 'display',
     recommendedColorMode: 'dark',
+    recommendedPortraitStyle: 'rounded_frame',
     badge: 'Editorial Dark',
     iconName: 'PenTool',
   },
   {
     id: 'developer',
-    name: 'Developer',
+    name: 'Dev Terminal & Stack',
     tagline: 'Build. Deploy. Innovate.',
     description:
-      'Tech split hero with interactive Tech Stack & Skills pills, GitHub & Live Demo links on every project card.',
+      'Tech split hero with interactive clickable stack pills to filter builds, tools breakdown, career journey timeline, and GitHub + Live Demo cards.',
+    category: 'development',
+    categories: ['development'],
     recommendedTheme: 'indigo',
     recommendedPrimaryColor: '#4338CA',
     recommendedBgColor: '#F5F3FF',
     recommendedCardStyle: 'bordered',
     recommendedFont: 'mono',
     recommendedColorMode: 'light',
-    badge: 'Tech Stack',
+    recommendedPortraitStyle: 'rounded_frame',
+    badge: 'Full-Stack Dev',
     iconName: 'Code2',
   },
   {
     id: 'agency',
-    name: 'Agency',
+    name: 'Executive Agency',
     tagline: 'Your Growth Our Mission',
     description:
-      'Crisp corporate layout featuring service package comparison cards, client reviews carousel, and quick WhatsApp inquiry.',
+      'Forest emerald conversion layout with comparison pricing tiers, verified client review carousel, brand collabs, and instant WhatsApp booking.',
+    category: 'agency',
+    categories: ['agency', 'coaching'],
     recommendedTheme: 'emerald',
     recommendedPrimaryColor: '#14532D',
     recommendedBgColor: '#F4F9F6',
     recommendedCardStyle: 'bordered',
     recommendedFont: 'sans',
     recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'rounded_frame',
     badge: 'High Converting',
     iconName: 'Briefcase',
+  },
+  {
+    id: 'swiss_minimal',
+    name: 'Swiss Monograph',
+    tagline: 'Clarity. Craft. Substance.',
+    description:
+      'Warm paper editorial typography pairing expressive serif headings with clean grid dividers — built for writers, architects, and strategists.',
+    category: 'writing',
+    categories: ['writing', 'design'],
+    recommendedTheme: 'minimal',
+    recommendedPrimaryColor: '#18181B',
+    recommendedBgColor: '#F9F9F8',
+    recommendedCardStyle: 'bordered',
+    recommendedFont: 'serif',
+    recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'editorial_arch',
+    badge: 'Editorial Serif',
+    iconName: 'Feather',
+  },
+  {
+    id: 'photo_editorial',
+    name: 'Gallery Pure Frame',
+    tagline: 'Moments Preserved Forever.',
+    description:
+      'Minimalist pure-white canvas where photography, film reels, and fine art take center stage with generous negative space and shoot packages.',
+    category: 'photography',
+    categories: ['photography', 'creator'],
+    recommendedTheme: 'photo',
+    recommendedPrimaryColor: '#2563EB',
+    recommendedBgColor: '#FFFFFF',
+    recommendedCardStyle: 'minimal',
+    recommendedFont: 'sans',
+    recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'rounded_frame',
+    badge: 'Media First',
+    iconName: 'Camera',
+  },
+  {
+    id: 'coach_authority',
+    name: 'Coach & Mentor',
+    tagline: 'Clarity. Strategy. Results.',
+    description:
+      'Trust-centered authority profile spotlighting credentials timeline, transformation metrics, 1:1 discovery booking CTA, and coaching programs.',
+    category: 'coaching',
+    categories: ['coaching', 'writing', 'agency'],
+    recommendedTheme: 'emerald',
+    recommendedPrimaryColor: '#059669',
+    recommendedBgColor: '#F0FDF4',
+    recommendedCardStyle: 'elevated',
+    recommendedFont: 'sans',
+    recommendedColorMode: 'light',
+    recommendedPortraitStyle: 'circle_glow',
+    badge: '1:1 Booking',
+    iconName: 'Award',
   },
 ];
 
@@ -91,6 +257,30 @@ export const PORTFOLIO_ACCENT_SWATCHES: Array<{
   colorMode: 'light' | 'dark';
 }> = [
   {
+    id: 'editorial_amber',
+    name: 'Golden Amber',
+    hex: '#F59E0B',
+    bgHex: '#FAF7F2',
+    themeColor: 'amber',
+    colorMode: 'light',
+  },
+  {
+    id: 'noir_lime',
+    name: 'Electric Emerald',
+    hex: '#22C55E',
+    bgHex: '#0A0D0B',
+    themeColor: 'dark',
+    colorMode: 'dark',
+  },
+  {
+    id: 'coral_studio',
+    name: 'Coral Studio',
+    hex: '#FF6B35',
+    bgHex: '#FFFFFF',
+    themeColor: 'minimal',
+    colorMode: 'light',
+  },
+  {
     id: 'forest_green',
     name: 'Forest Green',
     hex: '#14532D',
@@ -100,8 +290,8 @@ export const PORTFOLIO_ACCENT_SWATCHES: Array<{
   },
   {
     id: 'midnight_dark',
-    name: 'Midnight Dark',
-    hex: '#0F172A',
+    name: 'Obsidian Indigo',
+    hex: '#6366F1',
     bgHex: '#0F172A',
     themeColor: 'dark',
     colorMode: 'dark',
@@ -115,23 +305,44 @@ export const PORTFOLIO_ACCENT_SWATCHES: Array<{
     colorMode: 'light',
   },
   {
-    id: 'warm_amber',
-    name: 'Warm Amber',
-    hex: '#D97706',
-    bgHex: '#FFFBEB',
-    themeColor: 'amber',
+    id: 'cobalt_studio',
+    name: 'Cobalt Pure',
+    hex: '#2563EB',
+    bgHex: '#FFFFFF',
+    themeColor: 'photo',
+    colorMode: 'light',
+  },
+  {
+    id: 'warm_ink',
+    name: 'Monograph Ink',
+    hex: '#18181B',
+    bgHex: '#F9F9F8',
+    themeColor: 'minimal',
     colorMode: 'light',
   },
 ];
 
 /**
- * Maps both new and legacy template IDs to one of the 4 distinct signature layouts.
+ * Maps both new and legacy template IDs to one of the 10 distinct signature layouts.
  */
 export function normalizePortfolioTemplateId(templateId?: PortfolioTemplateId | string): PortfolioSignatureTemplateId {
   switch (templateId) {
+    case 'editorial_amber':
+      return 'editorial_amber';
+    case 'noir_lime':
+      return 'noir_lime';
+    case 'playful_studio':
+      return 'playful_studio';
+    case 'swiss_minimal':
+    case 'minimalist_studio':
+      return 'swiss_minimal';
+    case 'photo_editorial':
+    case 'creative_masonry':
+      return 'photo_editorial';
+    case 'coach_authority':
+      return 'coach_authority';
     case 'designer':
     case 'dark_luxury':
-    case 'minimalist_studio':
       return 'designer';
     case 'developer':
     case 'bento_grid':
@@ -141,7 +352,6 @@ export function normalizePortfolioTemplateId(templateId?: PortfolioTemplateId | 
       return 'agency';
     case 'creator':
     case 'modern_showcase':
-    case 'creative_masonry':
     default:
       return 'creator';
   }
@@ -158,6 +368,22 @@ export function isHexDark(hex?: string): boolean {
   if ([r, g, b].some((v) => Number.isNaN(v))) return false;
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return luminance < 0.45;
+}
+
+/**
+ * Returns crisp accessible foreground text color (#0A0D0B or #FFFFFF) on any button background hex.
+ */
+export function getContrastInkColor(bgHex?: string): '#0A0D0B' | '#FFFFFF' {
+  if (!bgHex || !bgHex.startsWith('#')) return '#FFFFFF';
+  const clean = bgHex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (full.length !== 6) return '#FFFFFF';
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return '#FFFFFF';
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.58 ? '#0A0D0B' : '#FFFFFF';
 }
 
 /**
@@ -191,26 +417,34 @@ export function getDefaultPortfolioBlocks(business?: BusinessProfile): Portfolio
     {
       id: 'block_about',
       type: 'about',
-      title: 'About Story & Experience',
-      subtitle: 'Narrative bio, years of industry experience, and milestones',
+      title: 'About Story & Impact',
+      subtitle: 'Personal bio narrative, portrait, years of experience, and impact milestones',
       enabled: true,
       order: 3,
     },
     {
-      id: 'block_skills',
-      type: 'skills',
-      title: 'Specializations & Tech Stack',
-      subtitle: 'Core competencies, software tools, and domain specializations',
+      id: 'block_journey',
+      type: 'journey',
+      title: 'Academic & Work Experience',
+      subtitle: 'Two-column education history and professional career journey',
       enabled: true,
       order: 4,
+    },
+    {
+      id: 'block_skills',
+      type: 'skills',
+      title: 'Tools & Specializations',
+      subtitle: 'Design/tech tools with proficiency meters and domain specializations',
+      enabled: true,
+      order: 5,
     },
     {
       id: 'block_services',
       type: 'services',
       title: 'Services & Pricing Packages',
-      subtitle: 'Structured service tiers, deliverable checklists, and WhatsApp inquiry buttons',
+      subtitle: 'Expandable service scopes, transparent pricing tiers, and WhatsApp booking',
       enabled: true,
-      order: 5,
+      order: 6,
     },
     {
       id: 'block_testimonials',
@@ -218,7 +452,7 @@ export function getDefaultPortfolioBlocks(business?: BusinessProfile): Portfolio
       title: 'Client Reviews & Social Proof',
       subtitle: 'Verified client feedback, star ratings, and company/role badges',
       enabled: true,
-      order: 6,
+      order: 7,
     },
     {
       id: 'block_mediakit',
@@ -226,7 +460,7 @@ export function getDefaultPortfolioBlocks(business?: BusinessProfile): Portfolio
       title: 'Media Kit & Collabs',
       subtitle: 'Social audience reach, platform follower counts, and sponsor logos',
       enabled: true,
-      order: 7,
+      order: 8,
     },
     {
       id: 'block_contact',
@@ -234,7 +468,7 @@ export function getDefaultPortfolioBlocks(business?: BusinessProfile): Portfolio
       title: 'Inquiry & Direct Booking',
       subtitle: 'Direct WhatsApp project inquiry form and contact channels',
       enabled: true,
-      order: 8,
+      order: 9,
     },
   ];
 }
@@ -391,54 +625,64 @@ export function getEffectivePortfolioTheme(business: BusinessProfile): Portfolio
   const settings = business.portfolioSettings;
   const tc = settings?.themeConfig;
   const normalizedTmpl = settings?.templateId ? normalizePortfolioTemplateId(settings.templateId) : undefined;
+  const tmplDef = normalizedTmpl
+    ? PORTFOLIO_SIGNATURE_TEMPLATES.find((t) => t.id === normalizedTmpl)
+    : undefined;
 
-  let paletteBg = '#F3F8F5';
-  let palettePrimary = '#14532D';
-  const themeColor = settings?.themeColor || (normalizedTmpl === 'designer' ? 'dark' : 'default');
+  let paletteBg = tmplDef?.recommendedBgColor || '#F3F8F5';
+  let palettePrimary = tmplDef?.recommendedPrimaryColor || '#14532D';
+  const themeColor =
+    settings?.themeColor ||
+    tmplDef?.recommendedTheme ||
+    (normalizedTmpl === 'designer' || normalizedTmpl === 'noir_lime' ? 'dark' : 'default');
 
-  switch (themeColor) {
-    case 'dark':
-      paletteBg = '#0F172A';
-      palettePrimary = '#0F172A';
-      break;
-    case 'minimal':
-      paletteBg = '#F9F9F8';
-      palettePrimary = '#18181b';
-      break;
-    case 'rose':
-      paletteBg = '#FFF7F7';
-      palettePrimary = '#e11d48';
-      break;
-    case 'indigo':
-      paletteBg = '#F5F3FF';
-      palettePrimary = '#4338CA';
-      break;
-    case 'emerald':
-      paletteBg = '#F3F8F5';
-      palettePrimary = '#14532D';
-      break;
-    case 'amber':
-      paletteBg = '#FFFBEB';
-      palettePrimary = '#D97706';
-      break;
-    case 'photo':
-      paletteBg = '#ffffff';
-      palettePrimary = '#0f172a';
-      break;
-    case 'default':
-    default:
-      paletteBg = '#f2f7f3';
-      palettePrimary = '#14532D';
-      break;
+  if (!tmplDef) {
+    switch (themeColor) {
+      case 'dark':
+        paletteBg = '#0F172A';
+        palettePrimary = '#0F172A';
+        break;
+      case 'minimal':
+        paletteBg = '#F9F9F8';
+        palettePrimary = '#18181b';
+        break;
+      case 'rose':
+        paletteBg = '#FFF7F7';
+        palettePrimary = '#e11d48';
+        break;
+      case 'indigo':
+        paletteBg = '#F5F3FF';
+        palettePrimary = '#4338CA';
+        break;
+      case 'emerald':
+        paletteBg = '#F3F8F5';
+        palettePrimary = '#14532D';
+        break;
+      case 'amber':
+        paletteBg = '#FFFBEB';
+        palettePrimary = '#D97706';
+        break;
+      case 'photo':
+        paletteBg = '#ffffff';
+        palettePrimary = '#0f172a';
+        break;
+      case 'default':
+      default:
+        paletteBg = '#f2f7f3';
+        palettePrimary = '#14532D';
+        break;
+    }
   }
 
   const primaryColor = resolveThemePrimaryColor(business, palettePrimary);
-  const fontFamily = tc?.fontFamily || settings?.fontStyle || DEFAULT_PORTFOLIO_THEME.fontFamily;
-  const cardStyle = tc?.cardStyle || DEFAULT_PORTFOLIO_THEME.cardStyle;
+  const fontFamily = tc?.fontFamily || settings?.fontStyle || tmplDef?.recommendedFont || DEFAULT_PORTFOLIO_THEME.fontFamily;
+  const cardStyle = tc?.cardStyle || tmplDef?.recommendedCardStyle || DEFAULT_PORTFOLIO_THEME.cardStyle;
   const borderRadius = tc?.borderRadius || DEFAULT_PORTFOLIO_THEME.borderRadius;
   const backgroundColor = tc?.backgroundColor || paletteBg;
   const colorMode =
-    tc?.colorMode || (themeColor === 'dark' || isHexDark(backgroundColor) ? 'dark' : 'light');
+    tc?.colorMode ||
+    tmplDef?.recommendedColorMode ||
+    (themeColor === 'dark' || isHexDark(backgroundColor) ? 'dark' : 'light');
 
   return {
     primaryColor,

@@ -21,6 +21,7 @@ import {
   Check,
   HelpCircle,
   FileText,
+  GraduationCap,
 } from 'lucide-react';
 import { PortfolioBlock, PortfolioBlockType, BusinessProfile } from '../../types';
 import { ConfirmActionModal } from '../common/ConfirmActionModal';
@@ -42,7 +43,8 @@ const BLOCK_TYPE_META: Record<
   hero: { label: 'Hero Banner & Avatar', icon: User, color: 'text-indigo-600', bg: 'bg-indigo-50' },
   works: { label: 'Works Showcase & Projects', icon: Briefcase, color: 'text-blue-600', bg: 'bg-blue-50' },
   about: { label: 'About Story & Bio', icon: FileText, color: 'text-amber-600', bg: 'bg-amber-50' },
-  skills: { label: 'Skills & Tech Stack', icon: Sparkles, color: 'text-purple-600', bg: 'bg-purple-50' },
+  journey: { label: 'Academic & Work Experience', icon: GraduationCap, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+  skills: { label: 'Tools & Specializations', icon: Sparkles, color: 'text-purple-600', bg: 'bg-purple-50' },
   services: { label: 'Services & Pricing', icon: ShoppingBag, color: 'text-teal-600', bg: 'bg-teal-50' },
   testimonials: { label: 'Client Reviews & Ratings', icon: Star, color: 'text-amber-500', bg: 'bg-amber-50' },
   mediakit: { label: 'Media Kit & Stats', icon: Award, color: 'text-pink-600', bg: 'bg-pink-50' },
@@ -591,7 +593,7 @@ export const PortfolioBlocksManager: React.FC<PortfolioBlocksManagerProps> = ({
       <ConfirmActionModal
         isOpen={isResetConfirmOpen}
         title="Reset Portfolio Sections Layout?"
-        message="This will restore the standard portfolio sequence (Hero → Works → About → Skills → Services → Reviews → Media Kit → Contact). Are you sure?"
+        message="This will restore the standard portfolio sequence (Hero → Works → About → Journey → Tools & Skills → Services → Reviews → Media Kit → Contact). Are you sure?"
         confirmText="Reset to Standard Layout"
         cancelText="Cancel"
         isDestructive={false}

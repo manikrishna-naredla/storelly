@@ -931,10 +931,16 @@ export type PortfolioFontStyle = 'sans' | 'serif' | 'mono' | 'display';
 export type PortfolioCardStyle = 'minimal' | 'bordered' | 'elevated' | 'glassmorphism' | 'brutalist';
 
 export type PortfolioTemplateId =
+  | 'editorial_amber'
+  | 'noir_lime'
+  | 'playful_studio'
   | 'creator'
   | 'designer'
   | 'developer'
   | 'agency'
+  | 'swiss_minimal'
+  | 'photo_editorial'
+  | 'coach_authority'
   | 'modern_showcase'
   | 'minimalist_studio'
   | 'dark_luxury'
@@ -942,10 +948,31 @@ export type PortfolioTemplateId =
   | 'creative_masonry'
   | 'executive_agency';
 
+export type PortfolioPortraitStyle =
+  | 'circle_glow'
+  | 'blob_cutout'
+  | 'editorial_arch'
+  | 'rounded_frame';
+
+export interface PortfolioTimelineEntry {
+  id: string;
+  period: string;
+  title: string;
+  subtitle: string;
+}
+
+export interface PortfolioToolItem {
+  id: string;
+  name: string;
+  percentage?: number;
+  category?: string;
+}
+
 export type PortfolioBlockType =
   | 'hero'
   | 'works'
   | 'about'
+  | 'journey'
   | 'skills'
   | 'services'
   | 'testimonials'
@@ -1076,6 +1103,7 @@ export interface PortfolioServicePackage {
 export interface PortfolioSettings {
   profession?: PortfolioProfession;
   templateId?: PortfolioTemplateId;
+  portraitStyle?: PortfolioPortraitStyle;
   themeColor?: PortfolioThemeColor;
   fontStyle?: PortfolioFontStyle;
   layoutMode?: PortfolioLayoutMode;
@@ -1096,15 +1124,26 @@ export interface PortfolioSettings {
   headline?: string;
   subheadline?: string;
   professionTitle?: string;
+  heroBadgeText?: string;
+  ratingText?: string;
+  resumeUrl?: string;
+  cvButtonText?: string;
+  marqueeEnabled?: boolean;
+  marqueeItems?: string[];
   specializations?: string[];
   slogan?: string;
   location?: string;
   aboutStory?: string;
+  aboutAvatarUrl?: string;
   experienceYears?: string;
   completedProjectsCount?: string;
+  clientsCount?: string;
   satisfactionRate?: string;
   skillsList?: string[];
   toolsList?: string[];
+  toolsProficiency?: PortfolioToolItem[];
+  educationList?: PortfolioTimelineEntry[];
+  experienceList?: PortfolioTimelineEntry[];
   services?: PortfolioServicePackage[];
   customNavTabs?: string[];
   customCategories?: string[];
