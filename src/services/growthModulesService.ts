@@ -14,6 +14,7 @@ import {
 import { auth, db } from '../config/firebase';
 import {
   cachedFirestoreRead,
+  evictLocalCacheKeys,
   invalidateReadCache,
 } from '../utils/firestoreQuotaGuard';
 import {
@@ -402,6 +403,7 @@ export async function claimOfferPass(params: {
 
   await setDoc(passDocRef, stripUndefined(newPass));
   invalidateReadCache(`issued_passes:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_issued_passes_${businessId}`);
 
   // Persist locally so customer can revisit their Digital Pass anytime
   saveLocalPass(businessId, newPass);
@@ -500,6 +502,7 @@ export async function redeemOfferPass(
   }).catch(() => {});
 
   invalidateReadCache(`issued_passes:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_issued_passes_${businessId}`);
   return { redeemedAt };
 }
 
@@ -507,6 +510,7 @@ export async function deleteIssuedPass(businessId: string, passId: string): Prom
   const passRef = doc(db, 'businesses', businessId, 'issued_passes', passId);
   await deleteDoc(passRef);
   invalidateReadCache(`issued_passes:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_issued_passes_${businessId}`);
 }
 
 // =========================================================================
@@ -553,6 +557,12 @@ export async function submitPublicMediaReview(params: {
   };
 
   await setDoc(reviewRef, stripUndefined(reviewDoc));
+  invalidateReadCache(`reviews:${params.businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${params.businessId}`,
+    `storelly_cache_reviews_${params.businessId}`,
+    `storelly_store_cache_${params.businessId}`
+  );
 
   if (params.ownerId && params.pageSlug && isValid10DigitPhone(cleanPhone)) {
     upsertPageLead({
@@ -583,6 +593,12 @@ export async function updateReviewModeration(
 ): Promise<void> {
   const ref = doc(db, 'businesses', businessId, 'reviews', reviewId);
   await updateDoc(ref, stripUndefined({ ...updates, updatedAt: Date.now() }));
+  invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_cache_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 }
 
 export async function deleteReviewWithMedia(
@@ -598,6 +614,12 @@ export async function deleteReviewWithMedia(
   }
   const ref = doc(db, 'businesses', businessId, 'reviews', review.id);
   await deleteDoc(ref);
+  invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_cache_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 }
 
 // =========================================================================
@@ -736,6 +758,7 @@ export async function joinVipClubLead(params: {
   }
 
   invalidateReadCache(`vip_leads:${params.businessId}`);
+  evictLocalCacheKeys(`storelly_cache_vip_leads_${params.businessId}`);
   return { lead, alreadyJoined };
 }
 
@@ -761,6 +784,7 @@ export async function deleteVipLead(businessId: string, leadId: string): Promise
   const ref = doc(db, 'businesses', businessId, 'leads', leadId);
   await deleteDoc(ref);
   invalidateReadCache(`vip_leads:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_vip_leads_${businessId}`);
 }
 
 // =========================================================================

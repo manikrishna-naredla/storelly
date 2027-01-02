@@ -4,7 +4,6 @@ import {
   ExternalLink,
   Search,
   Filter,
-  Share2,
   Copy,
   Check,
   Sparkles,
@@ -15,7 +14,6 @@ import {
   Compass,
   ArrowLeft,
   Eye,
-  CheckCircle2,
 } from 'lucide-react';
 import { BusinessProfile, AffiliateProductItem } from '../../types';
 import { subscribeToAffiliateProducts, recordAffiliateProductClick, recordAnalyticsEvent } from '../../services/firebaseService';
@@ -23,6 +21,8 @@ import { getCreatorModulePublicUrl } from '../../utils/creatorModuleManager';
 import { resolveThemePrimaryColor } from '../../utils/portfolioTheme';
 import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
 import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface StandaloneAffiliateViewProps {
   business: BusinessProfile;
@@ -40,7 +40,6 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   const themeTokens = resolveModuleThemeTokens(business);
   const primaryThemeColor = themeTokens.presetId
@@ -104,25 +103,6 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
     window.open(rawUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const handleSharePage = async () => {
-    const url = getCreatorModulePublicUrl(business, 'affiliate_products');
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `${business.name} — Recommended Gear & Deals`,
-          text: `Check out curated tools, gear, and exclusive discounts recommended by ${business.name}!`,
-          url,
-        });
-        return;
-      } catch (e) {
-        // Fallback to copy
-      }
-    }
-    navigator.clipboard.writeText(url);
-    setCopiedShareLink(true);
-    setTimeout(() => setCopiedShareLink(false), 2500);
-  };
-
   const creatorAvatar =
     business.profileImage ||
     business.logo ||
@@ -177,7 +157,36 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
           borderColor: themeTokens.borderColor,
         }}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <PublicModuleHeroBanner
+          business={business}
+          primaryColor={primaryThemeColor}
+          heightClass="h-32 sm:h-44"
+        />
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3.5 pb-7 sm:py-9 space-y-5">
+          {/* Top Utility Action Bar (right-aligned Share + Visit Store on all screens) */}
+          <div
+            className="flex items-center justify-between gap-2 pb-3 border-b"
+            style={{ borderColor: themeTokens.borderColor }}
+          >
+            <span
+              className="px-2.5 py-1 rounded-full text-white text-[10px] font-bold tracking-wider uppercase shadow-2xs truncate"
+              style={{ backgroundColor: primaryThemeColor }}
+            >
+              Curated Picks • {items.length}
+            </span>
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — Curated Recommendations`}
+              shareText={`Explore top picks & exclusive deals from ${business.name}`}
+              shareUrl={getCreatorModulePublicUrl(business, 'affiliate_products')}
+              primaryColor={primaryThemeColor}
+              borderColor={themeTokens.borderColor}
+              bgColor={themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor}
+              textColor={themeTokens.textColor}
+              isDark={themeTokens.isDark}
+            />
+          </div>
+
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left">
             <div className="relative shrink-0">
               <img
@@ -194,19 +203,7 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
               </div>
             </div>
 
-            <div className="space-y-2 flex-1">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <span
-                  className="px-3 py-0.5 rounded-full text-white text-xs font-bold tracking-wider uppercase shadow-xs"
-                  style={{ backgroundColor: primaryThemeColor }}
-                >
-                  Curated Recommendations
-                </span>
-                <span className="text-xs text-[var(--t2)]">
-                  {items.length} {items.length === 1 ? 'Recommendation' : 'Recommendations'}
-                </span>
-              </div>
-
+            <div className="space-y-2 flex-1 min-w-0">
               <h1
                 className="text-2xl sm:text-4xl font-black tracking-tight font-heading"
                 style={{ color: themeTokens.textColor }}
@@ -215,7 +212,7 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
               </h1>
 
               <p
-                className="text-sm sm:text-base max-w-2xl leading-relaxed"
+                className="text-sm sm:text-base max-w-2xl leading-relaxed mx-auto sm:mx-0"
                 style={{ color: themeTokens.mutedTextColor }}
               >
                 {business.tagline ||
@@ -223,31 +220,6 @@ export const StandaloneAffiliateView: React.FC<StandaloneAffiliateViewProps> = (
                   business.description ||
                   'Explore my personal tech stack, favorite books, daily tools, and exclusive discount codes.'}
               </p>
-
-              <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-3">
-                <button
-                  type="button"
-                  onClick={handleSharePage}
-                  className="min-h-[44px] px-4 py-2 text-xs font-bold rounded-[var(--r12)] border transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
-                  style={{
-                    backgroundColor: themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor,
-                    borderColor: themeTokens.borderColor,
-                    color: themeTokens.textColor,
-                  }}
-                >
-                  {copiedShareLink ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                      <span>Link Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-4 h-4" />
-                      <span>Share Recommendations</span>
-                    </>
-                  )}
-                </button>
-              </div>
 
               <PublicSocialContactBar
                 business={business}

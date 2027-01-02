@@ -17,6 +17,10 @@ import {
 import { BusinessProfile, CustomQuoteRequest } from '../../types';
 import { submitCustomQuoteRequest, recordAnalyticsEvent } from '../../services/firebaseService';
 import { SafeImage } from '../common/SafeImage';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface StandaloneQuoteViewProps {
   business: BusinessProfile;
@@ -39,6 +43,7 @@ export const StandaloneQuoteView: React.FC<StandaloneQuoteViewProps> = ({
   onBackToDashboard,
   isOwner = false,
 }) => {
+  const themeTokens = resolveModuleThemeTokens(business);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -100,7 +105,18 @@ export const StandaloneQuoteView: React.FC<StandaloneQuoteViewProps> = ({
   const whatsappNumber = (business.whatsapp || business.phone || '').replace(/[^0-9]/g, '');
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-amber-100 selection:text-amber-900">
+    <div
+      className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-amber-100 selection:text-amber-900"
+      style={
+        themeTokens.presetId
+          ? {
+              fontFamily: themeTokens.fontCss,
+              backgroundColor: themeTokens.backgroundColor,
+              backgroundImage: themeTokens.backgroundGradient,
+            }
+          : undefined
+      }
+    >
       {/* Explicit Owner Preview Header */}
       {isOwner && onBackToDashboard && (
         <div className="sticky top-0 z-50 bg-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md">
@@ -121,7 +137,34 @@ export const StandaloneQuoteView: React.FC<StandaloneQuoteViewProps> = ({
 
       {/* Hero Header */}
       <header className="bg-white border-b border-slate-200">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <PublicModuleHeroBanner
+          business={business}
+          primaryColor={themeTokens.primaryColor}
+          heightClass="h-32 sm:h-44"
+        />
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-3.5 pb-7 sm:py-9 space-y-5">
+          {/* Top Utility Action Bar */}
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 whitespace-nowrap truncate">
+                <FileText className="w-3 h-3 text-amber-700 shrink-0" />
+                <span>Custom Quotes</span>
+              </span>
+              {isProfileVerified && (
+                <span className="hidden xs:inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold items-center gap-1 shrink-0">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                  Verified
+                </span>
+              )}
+            </div>
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — Request a Custom Quote`}
+              shareText={`Submit a project enquiry or custom quote request to ${business.name}`}
+              primaryColor={themeTokens.primaryColor}
+            />
+          </div>
+
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amber-50 border-2 border-amber-100 p-1 shrink-0 shadow-sm overflow-hidden flex items-center justify-center">
               <SafeImage
@@ -132,19 +175,7 @@ export const StandaloneQuoteView: React.FC<StandaloneQuoteViewProps> = ({
               />
             </div>
 
-            <div className="space-y-2 flex-1">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
-                  <FileText className="w-3 h-3 text-amber-700" />
-                  Custom Project Quotes
-                </span>
-                {isProfileVerified && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                    Verified Creator
-                  </span>
-                )}
-              </div>
+            <div className="space-y-2 flex-1 min-w-0">
 
               <h1 className="text-2xl sm:text-3xl font-black font-heading tracking-tight text-slate-900">
                 {business.name}
@@ -153,6 +184,15 @@ export const StandaloneQuoteView: React.FC<StandaloneQuoteViewProps> = ({
               <p className="text-sm text-slate-600 max-w-xl leading-relaxed">
                 {business.tagline || business.description || 'Submit your project requirements, scope, and timeline to receive a personalized proposal and quote estimate.'}
               </p>
+
+              <PublicSocialContactBar
+                business={business}
+                isDark={false}
+                primaryColor={themeTokens.primaryColor}
+                align="start"
+                compact
+                className="pt-2 justify-center sm:justify-start"
+              />
             </div>
           </div>
         </div>

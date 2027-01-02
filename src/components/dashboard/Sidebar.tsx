@@ -617,57 +617,77 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </div>
 
-          {/* 5. Payments & Settings */}
-          <div className="space-y-1 pt-1 border-t border-[var(--border)]">
-            <div className="px-3 pb-0.5 text-[10px] font-black uppercase tracking-wider text-[var(--t3)]">
-              Payments &amp; Settings
-            </div>
-            <button
-              type="button"
-              onMouseEnter={() => prefetchTabChunk("payments")}
-              onFocus={() => prefetchTabChunk("payments")}
-              onClick={() => navigateTo("payments")}
-              className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
-                activeTab === "payments"
-                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
-                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
-              }`}
-            >
-              <div
-                className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
-                  activeTab === "payments"
-                    ? "bg-[var(--g600)] text-white"
-                    : "bg-[var(--bg)] text-[var(--t3)]"
-                }`}
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-              </div>
-              <span className="truncate">Payments &amp; Plan</span>
-            </button>
+          {/* 5. Payments / Plan & Settings */}
+          {(() => {
+            const hasStorefrontOrPaid = enabledModuleIds.some((id) =>
+              [
+                "storefront",
+                "digital_products",
+                "bookings",
+                "events",
+                "membership_passes",
+                "quotes",
+                "real_estate",
+                "printing_agency",
+                "restaurant",
+                "coaching",
+              ].includes(id)
+            );
+            return (
+              <div className="space-y-1 pt-1 border-t border-[var(--border)]">
+                <div className="px-3 pb-0.5 text-[10px] font-black uppercase tracking-wider text-[var(--t3)]">
+                  {hasStorefrontOrPaid ? "Payments & Settings" : "Plan & Settings"}
+                </div>
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchTabChunk("payments")}
+                  onFocus={() => prefetchTabChunk("payments")}
+                  onClick={() => navigateTo("payments")}
+                  className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                    activeTab === "payments"
+                      ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                      : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+                  }`}
+                >
+                  <div
+                    className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                      activeTab === "payments"
+                        ? "bg-[var(--g600)] text-white"
+                        : "bg-[var(--bg)] text-[var(--t3)]"
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                  </div>
+                  <span className="truncate">
+                    {hasStorefrontOrPaid ? "Payments & Plan" : "Plan & Billing"}
+                  </span>
+                </button>
 
-            <button
-              type="button"
-              onMouseEnter={() => prefetchTabChunk("settings")}
-              onFocus={() => prefetchTabChunk("settings")}
-              onClick={() => navigateTo("settings")}
-              className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
-                activeTab === "settings"
-                  ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
-                  : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
-              }`}
-            >
-              <div
-                className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
-                  activeTab === "settings"
-                    ? "bg-[var(--g600)] text-white"
-                    : "bg-[var(--bg)] text-[var(--t3)]"
-                }`}
-              >
-                <Settings className="w-3.5 h-3.5" />
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchTabChunk("settings")}
+                  onFocus={() => prefetchTabChunk("settings")}
+                  onClick={() => navigateTo("settings")}
+                  className={`w-full touch-target-accessible min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-[var(--r10)] transition-all cursor-pointer ${
+                    activeTab === "settings"
+                      ? "bg-[var(--g100)] text-[var(--g700)] font-bold border border-[var(--g200)] shadow-[var(--shadow-xs)]"
+                      : "text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--bg)] border border-transparent"
+                  }`}
+                >
+                  <div
+                    className={`w-7 h-7 rounded-[var(--r8)] flex items-center justify-center shrink-0 ${
+                      activeTab === "settings"
+                        ? "bg-[var(--g600)] text-white"
+                        : "bg-[var(--bg)] text-[var(--t3)]"
+                    }`}
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                  </div>
+                  <span className="truncate">Settings</span>
+                </button>
               </div>
-              <span className="truncate">Settings</span>
-            </button>
-          </div>
+            );
+          })()}
         </nav>
 
         {/* 6. Prominent + Add More Tools CTA & Compact Footer Actions */}

@@ -22,7 +22,7 @@ interface ReviewSubmitModalProps {
   business: BusinessProfile;
   isOpen: boolean;
   onClose: () => void;
-  onReviewSubmitted: () => void;
+  onReviewSubmitted: (rating?: number) => void;
 }
 
 const MAX_RECORD_SECONDS = 15;
@@ -63,8 +63,10 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
   const [submittedRating, setSubmittedRating] = useState<number>(5);
 
   const safeGoogleReviewUrl = (() => {
-    const raw = String(business.googleReviewUrl || '').trim();
-    return /^https:\/\//i.test(raw) ? raw : null;
+    const raw = String(
+      business.googleReviewUrl || business.reviewsConfig?.googleReviewUrl || ''
+    ).trim();
+    return /^https?:\/\//i.test(raw) ? raw : null;
   })();
 
   const handleDoneAfterGmbPrompt = () => {
@@ -75,7 +77,7 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
     resetVoiceNote();
     setVideoFile(null);
     setVideoPreviewUrl(null);
-    onReviewSubmitted();
+    onReviewSubmitted(submittedRating);
     onClose();
   };
 
@@ -299,7 +301,7 @@ export const ReviewSubmitModal: React.FC<ReviewSubmitModalProps> = ({
 
       setSubmittedRating(rating);
       setSuccess(true);
-      onReviewSubmitted();
+      onReviewSubmitted(rating);
 
       const shouldPromptGmb = Boolean(safeGoogleReviewUrl && rating >= 4);
       if (!shouldPromptGmb) {

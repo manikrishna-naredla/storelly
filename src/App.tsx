@@ -64,6 +64,7 @@ import {
   getPendingIntent,
   mapIntentToDashboardTab,
   persistPendingIntent,
+  resolveEnabledModuleIds,
   stripIntentFromUrl,
 } from './utils/intentRouting';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -1225,6 +1226,53 @@ function MainContent() {
     viewMode,
   ]);
 
+  // Keep activeTab strictly scoped to the selected business's enabled modules
+  useEffect(() => {
+    if (!selectedBusiness) return;
+    const coreTabs = new Set<DashboardTab>([
+      'overview',
+      'customers',
+      'design',
+      'share',
+      'analytics',
+      'modules',
+      'payments',
+      'notifications',
+      'agency',
+      'settings',
+      'profile',
+    ]);
+    if (coreTabs.has(activeTab)) return;
+
+    const enabledIds = resolveEnabledModuleIds(selectedBusiness);
+    const allowedModuleTabs = new Set<DashboardTab>();
+    const isHotel =
+      selectedBusiness.type === 'hotel' || selectedBusiness.modules?.stay_booking === true;
+    const isRental =
+      selectedBusiness.type === 'rental' || selectedBusiness.modules?.rental_booking === true;
+
+    enabledIds.forEach((modId) => {
+      if (modId === 'storefront') {
+        allowedModuleTabs.add('catalog');
+        allowedModuleTabs.add('categories');
+        allowedModuleTabs.add(isHotel || isRental ? 'bookings' : 'orders');
+      } else if (modId === 'digital_products') {
+        allowedModuleTabs.add('catalog');
+        allowedModuleTabs.add('orders');
+      } else {
+        allowedModuleTabs.add(mapIntentToDashboardTab(modId));
+      }
+    });
+
+    if (!allowedModuleTabs.has(activeTab)) {
+      setActiveTab(
+        enabledIds.length === 1 && !selectedBusiness.specializedTemplate
+          ? mapIntentToDashboardTab(enabledIds[0])
+          : 'overview'
+      );
+    }
+  }, [selectedBusiness, activeTab]);
+
   // Business Selector Handler (strictly resets transient UI state and read caches so zero data mixes across pages)
   const handleSelectBusiness = (biz: BusinessProfile) => {
     invalidateReadCache();
@@ -1318,7 +1366,12 @@ function MainContent() {
     window.history.pushState({}, '', targetPath);
     const nextRoute = resolvePublicRouteFromUrl(parsedPathname, parsedSearch);
     setPublicRouteInfo(nextRoute);
-    if (selectedBusiness && selectedBusiness.slug === slug) {
+    const cleanRequestedSlug = slug.trim().replace(/^@+/, '').toLowerCase();
+    if (
+      selectedBusiness &&
+      (selectedBusiness.slug?.trim().toLowerCase() === cleanRequestedSlug ||
+        selectedBusiness.username?.trim().replace(/^@+/, '').toLowerCase() === cleanRequestedSlug)
+    ) {
       setPublicBusiness(selectedBusiness);
       setIsLoadingPublicStore(false);
       setPublicStoreNotFound(false);
@@ -1927,7 +1980,17 @@ function MainContent() {
 
             {activeTab === 'customers' && <CustomerManager business={biz} />}
 
-            {activeTab === 'reviews' && <ReviewsManager business={biz} />}
+            {activeTab === 'reviews' && (
+              <ReviewsManager
+                business={biz}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
+                }}
+              />
+            )}
 
             {activeTab === 'offers' && (
               <OffersManager
@@ -2077,6 +2140,12 @@ function MainContent() {
                 <DigitalCardPreview
                   business={biz}
                   onOpenStore={() => navigateToStorefront(biz.slug)}
+                  onBusinessUpdated={(updated) => {
+                    setSelectedBusiness(updated);
+                    setBusinesses((prev) =>
+                      prev.map((b) => (b.id === updated.id ? updated : b))
+                    );
+                  }}
                 />
               </div>
             )}
@@ -2172,6 +2241,12 @@ function MainContent() {
                 onOpenStore={() => {
                   setIsShareModalOpen(false);
                   navigateToStorefront(biz.slug);
+                }}
+                onBusinessUpdated={(updated) => {
+                  setSelectedBusiness(updated);
+                  setBusinesses((prev) =>
+                    prev.map((b) => (b.id === updated.id ? updated : b))
+                  );
                 }}
               />
             </Suspense>

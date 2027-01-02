@@ -1,17 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Award,
   ExternalLink,
-  Instagram,
   Link2,
   Loader2,
   MapPin,
-  MessageCircle,
   Mic,
   QrCode,
   Star,
-  Store,
   Users,
 } from 'lucide-react';
 import { BusinessProfile, Offer } from '../../types';
@@ -28,6 +26,11 @@ import { OffersPassGrid } from './OffersPassGrid';
 import { ReviewSubmitModal } from './ReviewSubmitModal';
 import { useGrowthModuleAnalytics } from '../../hooks/useModuleAnalytics';
 import { PublicModuleUnavailableView } from '../common/PublicModuleUnavailableView';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { BrandSocialIcon } from '../common/BrandSocialIcons';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface CounterHubViewProps {
   business: BusinessProfile;
@@ -46,7 +49,10 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [reviewSubmittedNotice, setReviewSubmittedNotice] = useState(false);
-  const { trackAction } = useGrowthModuleAnalytics(business.id, 'counter_hub');
+  const themeTokens = resolveModuleThemeTokens(business);
+  const { trackAction } = useGrowthModuleAnalytics(business.id, 'counter_hub', {
+    disableAutoView: isExplicitPreview,
+  });
 
   useEffect(() => {
     let active = true;
@@ -121,9 +127,12 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
       ? validateHttpUrl(hub.instagram.url).normalized
       : null;
 
+  const savedBusinessGoogleUrl = String(
+    business.googleReviewUrl || business.reviewsConfig?.googleReviewUrl || ''
+  ).trim();
   const safeGoogleReviewUrl =
-    hub.googleReview.enabled && validateHttpUrl(hub.googleReview.url).valid
-      ? validateHttpUrl(hub.googleReview.url).normalized
+    hub.googleReview.enabled && validateHttpUrl(hub.googleReview.url || savedBusinessGoogleUrl).valid
+      ? validateHttpUrl(hub.googleReview.url || savedBusinessGoogleUrl).normalized
       : null;
 
   const safeExtraLinks = (hub.extraLinks || [])
@@ -141,50 +150,128 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
   const hasReviewSection = Boolean(safeGoogleReviewUrl) || hub.voiceReview.enabled;
 
   return (
-    <div className="min-h-screen bg-[#F6FAF7] py-5 px-4 sm:py-8">
-      <div className="max-w-lg mx-auto space-y-5">
-        {/* 1. COMPACT BRAND HEADER */}
-        <header className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs">
-          <div className="flex items-center gap-3.5">
-            {business.logo ? (
-              <img
-                src={business.logo}
-                alt={business.name}
-                className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0 bg-white"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-2xl bg-[#14532D] text-white flex items-center justify-center text-xl font-extrabold shrink-0">
-                {business.name.slice(0, 1).toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-extrabold text-[#0F172A] tracking-tight truncate">
-                {business.name}
-              </h1>
-              {(business.city || business.address) && (
-                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
-                  <MapPin className="w-3.5 h-3.5 text-[#14532D] shrink-0" />
-                  <span className="truncate">{business.city || business.address}</span>
-                </p>
-              )}
-            </div>
-            <a
-              href={`/${business.slug}`}
-              className="px-3 py-2 rounded-xl bg-[#F6FAF7] border border-[#14532D]/20 text-xs font-bold text-[#14532D] hover:bg-emerald-50 shrink-0"
-            >
-              Store
-            </a>
+    <div
+      className="min-h-screen flex flex-col"
+      style={{
+        backgroundColor: themeTokens.backgroundColor,
+        backgroundImage: themeTokens.backgroundGradient,
+        color: themeTokens.textColor,
+        fontFamily: themeTokens.fontCss,
+      }}
+    >
+      {isExplicitPreview && onBackToDashboard && (
+        <div
+          className="sticky top-0 z-50 text-white px-4 py-2 text-xs flex items-center justify-between shadow-sm"
+          style={{ backgroundColor: themeTokens.primaryColor }}
+        >
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-300" aria-hidden="true" />
+            <span className="font-bold">Owner Preview</span>
+            <span className="text-white/80 hidden sm:inline">
+              • 1-Scan Smart Counter Hub (/{business.slug}/hub)
+            </span>
           </div>
-          {hub.headline && (
-            <p className="mt-3.5 pt-3.5 border-t border-slate-100 text-sm font-semibold text-slate-700 leading-relaxed">
-              {hub.headline}
-            </p>
-          )}
-        </header>
+          <button
+            type="button"
+            onClick={onBackToDashboard}
+            className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Dashboard
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1 py-5 px-4 sm:py-8">
+        <div className="max-w-lg mx-auto space-y-5">
+          {/* 1. COMPACT BRAND HEADER */}
+          <header
+            className="rounded-3xl border overflow-hidden shadow-xs"
+            style={{
+              backgroundColor: themeTokens.surfaceColor,
+              borderColor: themeTokens.borderColor,
+            }}
+          >
+            <PublicModuleHeroBanner
+              business={business}
+              primaryColor={themeTokens.primaryColor}
+              heightClass="h-28 sm:h-36"
+            />
+            <div className="p-4 sm:p-5 space-y-3">
+            <div
+              className="flex items-center justify-between gap-2 pb-2.5 border-b"
+              style={{ borderColor: themeTokens.borderColor }}
+            >
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider truncate"
+                style={{ color: themeTokens.primaryColor }}
+              >
+                <QrCode className="w-3 h-3 shrink-0" />
+                <span className="truncate">Counter QR Hub</span>
+              </span>
+              <PublicHeaderActionBar
+                business={business}
+                shareTitle={`${business.name} — Counter Hub`}
+                shareText={`Offers, loyalty card & quick links for ${business.name}`}
+                primaryColor={themeTokens.primaryColor}
+                borderColor={themeTokens.borderColor}
+                bgColor={themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor}
+                textColor={themeTokens.textColor}
+                isDark={themeTokens.isDark}
+              />
+            </div>
+
+            <div className="flex items-center gap-3.5 min-w-0">
+              {business.logo || business.profileImage ? (
+                <img
+                  src={business.logo || business.profileImage}
+                  alt={business.name}
+                  className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0 bg-white"
+                />
+              ) : (
+                <div
+                  className="w-14 h-14 rounded-2xl text-white flex items-center justify-center text-xl font-extrabold shrink-0"
+                  style={{ backgroundColor: themeTokens.primaryColor }}
+                >
+                  {business.name.slice(0, 1).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <h1 className="text-xl font-extrabold tracking-tight truncate" style={{ color: themeTokens.textColor }}>
+                  {business.name}
+                </h1>
+                {(business.city || business.address) && (
+                  <p className="text-xs flex items-center gap-1 mt-0.5 truncate" style={{ color: themeTokens.mutedTextColor }}>
+                    <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: themeTokens.primaryColor }} />
+                    <span className="truncate">{business.city || business.address}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+            <PublicSocialContactBar
+              business={business}
+              isDark={themeTokens.isDark}
+              primaryColor={themeTokens.primaryColor}
+              align="start"
+              compact
+            />
+            {hub.headline && (
+              <p
+                className="pt-3 border-t text-sm font-semibold leading-relaxed"
+                style={{
+                  borderColor: themeTokens.borderColor,
+                  color: themeTokens.textColor,
+                }}
+              >
+                {hub.headline}
+              </p>
+            )}
+            </div>
+          </header>
 
         {/* 2. ACTIVE OFFERS GRID (REUSING EXISTING OffersPassGrid) */}
         {hub.showOffersGrid && offers.length > 0 && (
-          <section className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+          <section className="bg-white text-[#0F172A] rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs">
             <OffersPassGrid business={business} offers={offers} />
           </section>
         )}
@@ -195,7 +282,8 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
             <a
               href={`/${business.slug}/stamp`}
               onClick={() => trackAction('hub_open_stamp_card')}
-              className="block bg-[#14532D] text-white rounded-3xl p-5 shadow-sm hover:bg-[#166534] transition-colors"
+              className="block text-white rounded-3xl p-5 shadow-sm transition-opacity hover:opacity-95"
+              style={{ backgroundColor: themeTokens.primaryColor }}
             >
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
@@ -273,7 +361,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
                   className="flex items-center justify-between gap-2 px-4 py-3.5 rounded-2xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#166534] transition-colors"
                 >
                   <span className="inline-flex items-center gap-2 truncate">
-                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <BrandSocialIcon platform="whatsapp" size={16} onDark />
                     <span className="truncate">
                       {hub.whatsappChat.label || 'Chat on WhatsApp'}
                     </span>
@@ -290,7 +378,7 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
                   className="flex items-center justify-between gap-2 px-4 py-3.5 rounded-2xl bg-[#F6FAF7] border border-[#14532D]/20 text-[#0F172A] text-sm font-bold hover:bg-emerald-50 transition-colors"
                 >
                   <span className="inline-flex items-center gap-2 truncate">
-                    <Instagram className="w-4 h-4 text-[#14532D] shrink-0" />
+                    <BrandSocialIcon platform="instagram" size={16} />
                     <span className="truncate">
                       {hub.instagram.label || 'Follow on Instagram'}
                     </span>
@@ -378,11 +466,13 @@ export const CounterHubView: React.FC<CounterHubViewProps> = ({
         <footer className="text-center pt-2 pb-6">
           <a
             href={`/${business.slug}`}
-            className="text-xs font-bold text-slate-500 hover:text-[#14532D]"
+            className="text-xs font-bold hover:underline"
+            style={{ color: themeTokens.mutedTextColor }}
           >
             View Full Storefront of {business.name} →
           </a>
         </footer>
+        </div>
       </div>
 
       {/* Existing Voice/Text Review Modal */}

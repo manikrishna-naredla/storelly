@@ -10,6 +10,8 @@ import {
   MessageCircle,
   Crown,
   Sparkles,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { BusinessProfile } from '../../types';
 import { PlatformPricingPlan } from '../../types/admin';
@@ -18,6 +20,7 @@ import { initiateRazorpaySubscription } from '../../services/razorpayService';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import { usePaymentValidation } from '../../hooks/usePaymentValidation';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { resolveEnabledModuleIds } from '../../utils/intentRouting';
 
 interface StorePaymentsManagerProps {
   business: BusinessProfile;
@@ -120,6 +123,23 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
   const [upgradeSuccessMsg, setUpgradeSuccessMsg] = useState<string | null>(null);
   const [upgradeErrorMsg, setUpgradeErrorMsg] = useState<string | null>(null);
 
+  const enabledModuleIds = resolveEnabledModuleIds(business);
+  const hasStorefrontOrPaid = enabledModuleIds.some((id) =>
+    [
+      'storefront',
+      'digital_products',
+      'bookings',
+      'events',
+      'membership_passes',
+      'quotes',
+      'real_estate',
+      'printing_agency',
+      'restaurant',
+      'coaching',
+    ].includes(id)
+  );
+  const [showCheckoutConfig, setShowCheckoutConfig] = useState<boolean>(hasStorefrontOrPaid);
+
   useEffect(() => {
     setWhatsapp(business.whatsapp || business.phone || '');
     setUpiId(business.upiId || '');
@@ -131,6 +151,22 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
     setError(null);
     setUpgradeSuccessMsg(null);
     setUpgradeErrorMsg(null);
+    setShowCheckoutConfig(
+      resolveEnabledModuleIds(business).some((id) =>
+        [
+          'storefront',
+          'digital_products',
+          'bookings',
+          'events',
+          'membership_passes',
+          'quotes',
+          'real_estate',
+          'printing_agency',
+          'restaurant',
+          'coaching',
+        ].includes(id)
+      )
+    );
   }, [business.id]);
 
   const formState = {
@@ -252,13 +288,17 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#14532D]">
             <ShieldCheck className="w-4 h-4 text-[#14532D]" />
-            <span>Direct Customer Payments • {business.name}</span>
+            <span>
+              {hasStorefrontOrPaid ? `Direct Customer Payments • ${business.name}` : `Workspace Plan & Billing • ${business.name}`}
+            </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black font-heading text-[var(--t1)]">
-            Payments &amp; Plan
+            {hasStorefrontOrPaid ? 'Payments & Plan' : 'Plan & Billing'}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--t2)] max-w-xl">
-            Receive orders directly on your WhatsApp and optionally display your Direct UPI ID or QR. Zero PageBee commission on your customer payments.
+            {hasStorefrontOrPaid
+              ? 'Receive orders directly on your WhatsApp and optionally display your Direct UPI ID or QR. Zero PageBee commission on your customer payments.'
+              : 'Manage your PageBee Pro workspace plan. Customer checkout setup is optional unless you enable WhatsApp Store, Bookings, Events, or Digital Products.'}
           </p>
         </div>
 
@@ -266,6 +306,23 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
           Plan: {currentPlanLabel}
         </div>
       </div>
+
+      {!hasStorefrontOrPaid && (
+        <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-[var(--t2)]">
+            <strong className="text-[var(--t1)] block sm:inline">Checkout payments are optional for this page.</strong>{' '}
+            Your active tool doesn&apos;t require cart checkout or UPI collection. You can still configure optional direct UPI settings anytime.
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCheckoutConfig((prev) => !prev)}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--g100)] text-xs font-bold text-[var(--t1)] transition cursor-pointer"
+          >
+            <span>{showCheckoutConfig ? 'Hide Payment Setup' : 'Configure Optional UPI / WhatsApp'}</span>
+            {showCheckoutConfig ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      )}
 
       {saveSuccess && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
@@ -281,13 +338,14 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
         </div>
       )}
 
-      {warnings.length > 0 && (
+      {warnings.length > 0 && showCheckoutConfig && (
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-medium flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
           <span>{warnings[0]}</span>
         </div>
       )}
 
+      {showCheckoutConfig && (
       <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Columns: WhatsApp Order Number + Optional Direct UPI & QR */}
         <div className="lg:col-span-2 space-y-6">
@@ -514,6 +572,7 @@ export const StorePaymentsManager: React.FC<StorePaymentsManagerProps> = ({
           </div>
         </div>
       </form>
+      )}
 
       {/* 3. Platform Pro Subscription Upgrade Card */}
       <section className="bg-[var(--card)] rounded-2xl p-5 sm:p-6 shadow-[var(--shadow-xs)] border border-[var(--border)] space-y-5">

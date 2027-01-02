@@ -31,7 +31,9 @@ import {
   CheckCircle2,
   Download,
   Printer,
-  Globe
+  Globe,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -145,6 +147,13 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [copiedUrlKey, setCopiedUrlKey] = useState<string | null>(null);
   const [cardQrUrl, setCardQrUrl] = useState<string>('');
   const [isTrustCardModalOpen, setIsTrustCardModalOpen] = useState(false);
+  const [showPageModeDrawer, setShowPageModeDrawer] = useState<boolean>(
+    () => resolveEnabledModuleIds(business).length > 1
+  );
+
+  useEffect(() => {
+    setShowPageModeDrawer(resolveEnabledModuleIds(business).length > 1);
+  }, [business.id]);
 
   const isCreator = isCreatorProfile(business);
   const enabledModuleIds = resolveEnabledModuleIds(business);
@@ -487,11 +496,48 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
           PUBLIC PAGE & BIO MODULES CHOOSER (Single Clean URL Control)
          ========================================================================= */}
       {onBusinessUpdated && (
-        <PublicPageModuleController
-          business={business}
-          onBusinessUpdated={onBusinessUpdated}
-          onOpenAddTools={onOpenAddTools}
-        />
+        enabledModuleIds.length <= 1 && !business.specializedTemplate && !showPageModeDrawer ? (
+          <div className="px-4 py-3 rounded-2xl bg-white border border-[var(--border)] shadow-[var(--shadow-xs)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EDF7F0] border border-[#CFE3D5] text-[#14532D] text-[11px] font-bold shrink-0">
+                <Globe className="w-3.5 h-3.5" />
+                Focused Mode
+              </span>
+              <span className="text-xs font-semibold text-[var(--t2)] truncate">
+                <strong className="text-[var(--t1)]">{displayUrl}</strong> is showing strictly{' '}
+                <strong className="text-[var(--g700)]">{primaryModuleMeta?.label || 'this module'}</strong>.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPageModeDrawer(true)}
+              className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg)] hover:bg-[var(--g100)] border border-[var(--border)] text-[11px] font-bold text-[var(--t1)] transition cursor-pointer"
+            >
+              <span>Page Display Mode</span>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {enabledModuleIds.length <= 1 && !business.specializedTemplate && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowPageModeDrawer(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--t2)] hover:text-[var(--t1)] bg-[var(--card)] border border-[var(--border)] cursor-pointer"
+                >
+                  <span>Collapse Display Mode</span>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <PublicPageModuleController
+              business={business}
+              onBusinessUpdated={onBusinessUpdated}
+              onOpenAddTools={onOpenAddTools}
+            />
+          </div>
+        )
       )}
 
       {/* =========================================================================
@@ -1396,7 +1442,11 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
             {/* Platform Feature Tips */}
             <div className="space-y-2 pt-2 border-t border-[var(--border)] text-xs text-[var(--t2)]">
               <p className="font-bold text-[var(--t1)]">
-                {isCreator ? 'Creator Advantage:' : 'The PageBee.in Advantage:'}
+                {isCreator
+                  ? 'Creator Advantage:'
+                  : hasStorefront
+                  ? 'The PageBee.in Advantage:'
+                  : `${primaryModuleMeta?.shortTag || 'PageBee.in'} Advantage:`}
               </p>
               <ul className="space-y-1.5 text-[11px] text-[var(--t2)]">
                 <li className="flex items-start gap-1.5">
@@ -1404,7 +1454,7 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <span>
                     {isCreator
                       ? 'Put your portfolio or bio link in your Instagram & WhatsApp bio.'
-                      : 'Customer receives card link via WhatsApp or scans QR.'}
+                      : 'Customer receives your direct link via WhatsApp or scans QR.'}
                   </span>
                 </li>
                 <li className="flex items-start gap-1.5">
@@ -1412,7 +1462,9 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <span>
                     {isCreator
                       ? 'Clients explore your case studies & services with zero login required.'
-                      : 'Instant store opens without app installation or login.'}
+                      : hasStorefront
+                      ? 'Instant store opens without app installation or login.'
+                      : `Visitors open your ${primaryModuleMeta?.label || 'page'} cleanly without app install or login.`}
                   </span>
                 </li>
                 <li className="flex items-start gap-1.5">
@@ -1420,7 +1472,9 @@ const StandardDashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <span>
                     {isCreator
                       ? 'Direct WhatsApp inquiries, consultations, and digital sales come straight to you.'
-                      : 'Customer orders & you receive notification directly.'}
+                      : hasStorefront
+                      ? 'Customer orders & you receive notification directly.'
+                      : 'Every visitor interaction syncs straight into your dashboard & Leads CRM.'}
                   </span>
                 </li>
               </ul>

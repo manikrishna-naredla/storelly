@@ -1648,7 +1648,7 @@ app.options("/api/widget/:slug", (req, res) => {
 
 app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
 
   try {
     const rawSlug = String(req.params.slug || "").trim().toLowerCase().replace(/^@/, "");
@@ -1677,7 +1677,12 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
     }
 
     const approvedReviews = reviewDocs
-      .filter((r: any) => r.status === "published" || r.isApproved === true)
+      .filter(
+        (r: any) =>
+          r.status !== "hidden" &&
+          r.status !== "pending" &&
+          (r.status === "published" || r.isApproved === true || !r.status)
+      )
       .sort((a: any, b: any) => {
         const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
         if (featDiff !== 0) return featDiff;
@@ -1717,11 +1722,12 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
       ? String(bizData.reviewSettings.layout).toLowerCase()
       : "grid";
 
-    const safeGmbUrl =
-      typeof bizData.googleReviewUrl === "string" &&
-      /^https:\/\//i.test(bizData.googleReviewUrl.trim())
-        ? bizData.googleReviewUrl.trim()
-        : undefined;
+    const configuredTemplate = String(bizData?.reviewSettings?.template || "classic_wall").toLowerCase();
+
+    const rawGmb = String(
+      bizData.googleReviewUrl || bizData?.reviewsConfig?.googleReviewUrl || ""
+    ).trim();
+    const safeGmbUrl = /^https?:\/\//i.test(rawGmb) ? rawGmb : undefined;
 
     return res.json({
       brand: {
@@ -1734,6 +1740,7 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
         googleReviewUrl: safeGmbUrl,
       },
       layout: configuredLayout,
+      template: configuredTemplate,
       averageRating,
       totalCount,
       reviews: approvedReviews,
@@ -1748,17 +1755,29 @@ app.get("/api/widget/:slug", widgetLimiter, async (req, res) => {
 app.get("/widget.js", (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "application/javascript; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "public, max-age=60");
 
   const widgetScript = `(function () {
   var currentScript = document.currentScript;
   if (!currentScript) return;
   var slug = (currentScript.getAttribute("data-brand") || "").trim();
   var theme = (currentScript.getAttribute("data-theme") || "").trim().toLowerCase();
+  var tplAttr = (currentScript.getAttribute("data-template") || "").trim().toLowerCase();
   if (!slug) return;
   var scriptUrl;
   try { scriptUrl = new URL(currentScript.src); } catch (e) { return; }
   var origin = scriptUrl.origin;
+
+  var PALETTES = {
+    classic_wall: { bg: "#f8fafc", card: "#ffffff", text: "#0f172a", muted: "#475569", border: "#e2e8f0", feat: "#16a34a", star: "#f59e0b", accent: "#14532D", replyBg: "#f6faf7", radius: "16px" },
+    dark_luxury: { bg: "#090d16", card: "#131a29", text: "#f8fafc", muted: "#94a3b8", border: "rgba(255,255,255,0.14)", feat: "#10b981", star: "#fbbf24", accent: "#10b981", replyBg: "rgba(255,255,255,0.06)", radius: "16px" },
+    editorial_spotlight: { bg: "#faf7f2", card: "#fffdf9", text: "#1c1917", muted: "#78716c", border: "#e7e0d6", feat: "#b45309", star: "#d97706", accent: "#92400e", replyBg: "#f5efe6", radius: "12px" },
+    warm_story: { bg: "#fffbf2", card: "#ffffff", text: "#1f2937", muted: "#6b7280", border: "#fde68a", feat: "#ea580c", star: "#f97316", accent: "#ea580c", replyBg: "#fff7ed", radius: "20px" },
+    verified_strip: { bg: "#f1f5f9", card: "#ffffff", text: "#0f172a", muted: "#475569", border: "#cbd5e1", feat: "#059669", star: "#059669", accent: "#059669", replyBg: "#f8fafc", radius: "12px" },
+    bento_mosaic: { bg: "#f4f6ff", card: "#ffffff", text: "#1e1b4b", muted: "#4338ca", border: "#e0e7ff", feat: "#4f46e5", star: "#f59e0b", accent: "#4f46e5", replyBg: "#f5f7ff", radius: "20px" },
+    minimal_journal: { bg: "#ffffff", card: "#fafafa", text: "#111827", muted: "#6b7280", border: "#e5e7eb", feat: "#111827", star: "#111827", accent: "#111827", replyBg: "#f3f4f6", radius: "8px" },
+    media_stage: { bg: "#110f24", card: "#1b1738", text: "#ffffff", muted: "#c4b5fd", border: "rgba(196,181,253,0.24)", feat: "#a855f7", star: "#facc15", accent: "#9333ea", replyBg: "rgba(255,255,255,0.06)", radius: "20px" }
+  };
 
   function el(tag, styles, text) {
     var node = document.createElement(tag);
@@ -1767,18 +1786,18 @@ app.get("/widget.js", (req, res) => {
     return node;
   }
 
-  function renderStars(count) {
-    var wrap = el("span", { color: "#f59e0b", fontSize: "14px", letterSpacing: "1px" });
+  function renderStars(count, starColor) {
+    var wrap = el("span", { color: starColor || "#f59e0b", fontSize: "14px", letterSpacing: "1px" });
     var n = Math.min(5, Math.max(1, Number(count) || 5));
     wrap.textContent = "\\u2605".repeat(n) + "\\u2606".repeat(5 - n);
     return wrap;
   }
 
-  function buildCard(rev, activeTheme) {
+  function buildCard(rev, activeTheme, pal) {
     var card = el("div", {
-      background: "#ffffff",
-      border: rev.isFeatured ? "1.5px solid #14532D" : "1px solid #e2e8f0",
-      borderRadius: "16px",
+      background: pal.card,
+      border: rev.isFeatured ? ("1.5px solid " + pal.feat) : ("1px solid " + pal.border),
+      borderRadius: pal.radius,
       padding: "16px",
       boxShadow: "0 4px 16px rgba(15,23,42,0.06)",
       display: activeTheme === "masonry" ? "inline-flex" : "flex",
@@ -1795,12 +1814,12 @@ app.get("/widget.js", (req, res) => {
 
     var top = el("div", { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" });
     var author = el("div", { display: "flex", flexDirection: "column" });
-    author.appendChild(el("strong", { fontSize: "13px", color: "#0f172a" }, rev.customerName || "Verified Buyer"));
+    author.appendChild(el("strong", { fontSize: "13px", color: pal.text }, rev.customerName || "Verified Buyer"));
     if (rev.cityOrTag) {
-      author.appendChild(el("span", { fontSize: "11px", color: "#64748b" }, rev.cityOrTag));
+      author.appendChild(el("span", { fontSize: "11px", color: pal.muted }, rev.cityOrTag));
     }
     top.appendChild(author);
-    top.appendChild(renderStars(rev.rating));
+    top.appendChild(renderStars(rev.rating, pal.star));
     card.appendChild(top);
 
     if (rev.mediaType === "audio" && rev.mediaUrl && rev.mediaUrl.indexOf("https://") === 0) {
@@ -1829,7 +1848,7 @@ app.get("/widget.js", (req, res) => {
         margin: "0",
         fontSize: "13px",
         lineHeight: "1.55",
-        color: "#334155"
+        color: pal.text
       }, rev.comment));
     }
 
@@ -1837,11 +1856,11 @@ app.get("/widget.js", (req, res) => {
       var rep = el("div", {
         marginTop: "4px",
         padding: "8px 10px",
-        borderLeft: "2px solid #14532D",
-        background: "#f6faf7",
-        borderRadius: "0 8px 8px 0",
+        border: "1px solid " + pal.border,
+        background: pal.replyBg,
+        borderRadius: "10px",
         fontSize: "11px",
-        color: "#475569"
+        color: pal.muted
       }, rev.reply);
       card.appendChild(rep);
     }
@@ -1853,6 +1872,8 @@ app.get("/widget.js", (req, res) => {
     .then(function (data) {
       if (!data || !Array.isArray(data.reviews)) return;
       var activeTheme = theme || (data.layout ? String(data.layout).toLowerCase() : "grid");
+      var tplKey = tplAttr || (data.template ? String(data.template).toLowerCase() : "classic_wall");
+      var pal = PALETTES[tplKey] || PALETTES.classic_wall;
 
       if (activeTheme === "badge" || activeTheme === "floating") {
         var open = false;
@@ -1861,7 +1882,7 @@ app.get("/widget.js", (req, res) => {
           bottom: "20px",
           right: "20px",
           zIndex: "99999",
-          background: "#14532D",
+          background: pal.accent,
           color: "#ffffff",
           border: "1px solid rgba(255,255,255,0.18)",
           borderRadius: "999px",
@@ -1887,8 +1908,8 @@ app.get("/widget.js", (req, res) => {
           maxWidth: "calc(100vw - 32px)",
           maxHeight: "440px",
           overflowY: "auto",
-          background: "#f8fafc",
-          border: "1px solid #e2e8f0",
+          background: pal.bg,
+          border: "1px solid " + pal.border,
           borderRadius: "20px",
           padding: "14px",
           boxShadow: "0 20px 50px rgba(15,23,42,0.22)",
@@ -1899,17 +1920,37 @@ app.get("/widget.js", (req, res) => {
           fontFamily: "system-ui, -apple-system, sans-serif"
         });
         var hdr = el("div", { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 2px" });
-        hdr.appendChild(el("strong", { fontSize: "14px", color: "#0f172a" }, (data.brand && data.brand.name ? data.brand.name : slug) + " Reviews"));
-        var closeBtn = el("button", { border: "none", background: "transparent", cursor: "pointer", fontSize: "16px", color: "#64748b" }, "\\u00D7");
+        hdr.appendChild(el("strong", { fontSize: "14px", color: pal.text }, (data.brand && data.brand.name ? data.brand.name : slug) + " Reviews"));
+        var closeBtn = el("button", { border: "none", background: "transparent", cursor: "pointer", fontSize: "16px", color: pal.muted }, "\\u00D7");
         closeBtn.type = "button";
         closeBtn.onclick = function () { open = false; drawer.style.display = "none"; };
         hdr.appendChild(closeBtn);
         drawer.appendChild(hdr);
 
         if (data.reviews.length === 0) {
-          drawer.appendChild(el("p", { fontSize: "12px", color: "#64748b", margin: "8px 0" }, "No verified reviews yet."));
+          drawer.appendChild(el("p", { fontSize: "12px", color: pal.muted, margin: "8px 0" }, "No verified reviews yet."));
         } else {
-          data.reviews.slice(0, 8).forEach(function (rev) { drawer.appendChild(buildCard(rev, "grid")); });
+          data.reviews.slice(0, 8).forEach(function (rev) { drawer.appendChild(buildCard(rev, "grid", pal)); });
+        }
+
+        if (data.brand && data.brand.googleReviewUrl) {
+          var gmbBanner = el("a", {
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: pal.card,
+            color: pal.text,
+            border: "1px solid " + pal.border,
+            borderRadius: "10px",
+            padding: "8px 12px",
+            fontSize: "12px",
+            fontWeight: "700",
+            textDecoration: "none"
+          }, "Review Us on Google \\u2197");
+          gmbBanner.href = data.brand.googleReviewUrl;
+          gmbBanner.target = "_blank";
+          gmbBanner.rel = "noopener noreferrer";
+          drawer.appendChild(gmbBanner);
         }
 
         badge.onclick = function () {
@@ -1923,8 +1964,8 @@ app.get("/widget.js", (req, res) => {
 
       var container = el("div", {
         fontFamily: "system-ui, -apple-system, sans-serif",
-        background: "#f8fafc",
-        border: "1px solid #e2e8f0",
+        background: pal.bg,
+        border: "1px solid " + pal.border,
         borderRadius: "20px",
         padding: "20px",
         margin: "16px 0",
@@ -1940,12 +1981,30 @@ app.get("/widget.js", (req, res) => {
         marginBottom: "16px"
       });
       var left = el("div", {});
-      left.appendChild(el("div", { fontSize: "16px", fontWeight: "800", color: "#0f172a" }, (data.brand && data.brand.name ? data.brand.name : slug) + " \\u2022 Customer Love"));
-      left.appendChild(el("div", { fontSize: "12px", color: "#475569", marginTop: "2px" }, "\\u2605 " + (data.averageRating || "0.0") + " average from " + (data.totalCount || 0) + " verified reviews"));
+      left.appendChild(el("div", { fontSize: "16px", fontWeight: "800", color: pal.text }, (data.brand && data.brand.name ? data.brand.name : slug) + " \\u2022 Customer Love"));
+      left.appendChild(el("div", { fontSize: "12px", color: pal.muted, marginTop: "2px" }, "\\u2605 " + (data.averageRating || "0.0") + " average from " + (data.totalCount || 0) + " verified reviews"));
       header.appendChild(left);
 
+      var actionsWrap = el("div", { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" });
+      if (data.brand && data.brand.googleReviewUrl) {
+        var gmbCta = el("a", {
+          background: pal.card,
+          color: pal.text,
+          border: "1px solid " + pal.border,
+          textDecoration: "none",
+          fontSize: "12px",
+          fontWeight: "700",
+          padding: "8px 12px",
+          borderRadius: "10px"
+        }, "Review Us on Google \\u2197");
+        gmbCta.href = data.brand.googleReviewUrl;
+        gmbCta.target = "_blank";
+        gmbCta.rel = "noopener noreferrer";
+        actionsWrap.appendChild(gmbCta);
+      }
+
       var cta = el("a", {
-        background: "#14532D",
+        background: pal.accent,
         color: "#ffffff",
         textDecoration: "none",
         fontSize: "12px",
@@ -1956,11 +2015,12 @@ app.get("/widget.js", (req, res) => {
       cta.href = origin + "/" + encodeURIComponent(slug) + "/reviews";
       cta.target = "_blank";
       cta.rel = "noopener noreferrer";
-      header.appendChild(cta);
+      actionsWrap.appendChild(cta);
+      header.appendChild(actionsWrap);
       container.appendChild(header);
 
       if (data.reviews.length === 0) {
-        container.appendChild(el("p", { fontSize: "13px", color: "#64748b", margin: "0" }, "Be the first to share a verified review."));
+        container.appendChild(el("p", { fontSize: "13px", color: pal.muted, margin: "0" }, "Be the first to share a verified review."));
       } else {
         var listStyle = activeTheme === "carousel"
           ? { display: "flex", gap: "12px", overflowX: "auto", paddingBottom: "8px" }
@@ -1968,7 +2028,7 @@ app.get("/widget.js", (req, res) => {
           ? { columnCount: window.innerWidth < 640 ? "1" : "2", columnGap: "12px" }
           : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "12px" };
         var list = el("div", listStyle);
-        data.reviews.slice(0, 12).forEach(function (rev) { list.appendChild(buildCard(rev, activeTheme)); });
+        data.reviews.slice(0, 12).forEach(function (rev) { list.appendChild(buildCard(rev, activeTheme, pal)); });
         container.appendChild(list);
       }
 
@@ -1996,7 +2056,7 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
   res.removeHeader("X-Frame-Options");
   res.setHeader("Content-Security-Policy", "frame-ancestors *");
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=180");
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
 
   try {
     const rawSlug = String(req.params.slug || "").trim().toLowerCase().replace(/^@/, "");
@@ -2020,8 +2080,46 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
       ? defaultLayout
       : "grid";
 
-    const themeParam = String(req.query.theme || "light").trim().toLowerCase();
-    const isDark = themeParam === "dark";
+    const queryTemplate = String(req.query.template || "").trim().toLowerCase();
+    const defaultTemplate = String(bizData?.reviewSettings?.template || "classic_wall").toLowerCase();
+    const themeParam = String(req.query.theme || "").trim().toLowerCase();
+
+    const EMBED_TEMPLATES: Record<string, {
+      isDark: boolean;
+      bg: string;
+      card: string;
+      text: string;
+      muted: string;
+      border: string;
+      feat: string;
+      star: string;
+      accent: string;
+      pillBg: string;
+      pillText: string;
+      replyBg: string;
+      radius: string;
+      serif?: boolean;
+    }> = {
+      classic_wall: { isDark: false, bg: "#F8FAFC", card: "#FFFFFF", text: "#0F172A", muted: "#475569", border: "#E2E8F0", feat: "#16A34A", star: "#F59E0B", accent: "#14532D", pillBg: "#DCFCE7", pillText: "#14532D", replyBg: "#F6FAF7", radius: "16px" },
+      dark_luxury: { isDark: true, bg: "#090D16", card: "#131A29", text: "#F8FAFC", muted: "#94A3B8", border: "rgba(255,255,255,0.14)", feat: "#10B981", star: "#FBBF24", accent: "#10B981", pillBg: "rgba(16,185,129,0.2)", pillText: "#6EE7B7", replyBg: "rgba(255,255,255,0.05)", radius: "16px" },
+      editorial_spotlight: { isDark: false, bg: "#FAF7F2", card: "#FFFDF9", text: "#1C1917", muted: "#78716C", border: "#E7E0D6", feat: "#B45309", star: "#D97706", accent: "#92400E", pillBg: "#FEF3C7", pillText: "#92400E", replyBg: "#F5EFE6", radius: "12px", serif: true },
+      warm_story: { isDark: false, bg: "#FFFBF2", card: "#FFFFFF", text: "#1F2937", muted: "#6B7280", border: "#FDE68A", feat: "#EA580C", star: "#F97316", accent: "#EA580C", pillBg: "#FFEDD5", pillText: "#9A3412", replyBg: "#FFF7ED", radius: "22px" },
+      verified_strip: { isDark: false, bg: "#F1F5F9", card: "#FFFFFF", text: "#0F172A", muted: "#475569", border: "#CBD5E1", feat: "#059669", star: "#059669", accent: "#059669", pillBg: "#D1FAE5", pillText: "#065F46", replyBg: "#F8FAFC", radius: "12px" },
+      bento_mosaic: { isDark: false, bg: "#F4F6FF", card: "#FFFFFF", text: "#1E1B4B", muted: "#4338CA", border: "#E0E7FF", feat: "#4F46E5", star: "#F59E0B", accent: "#4F46E5", pillBg: "#EEF2FF", pillText: "#3730A3", replyBg: "#F5F7FF", radius: "22px" },
+      minimal_journal: { isDark: false, bg: "#FFFFFF", card: "#FAFAFA", text: "#111827", muted: "#6B7280", border: "#E5E7EB", feat: "#111827", star: "#111827", accent: "#111827", pillBg: "#F3F4F6", pillText: "#111827", replyBg: "#F3F4F6", radius: "8px" },
+      media_stage: { isDark: true, bg: "#110F24", card: "#1B1738", text: "#FFFFFF", muted: "#C4B5FD", border: "rgba(196,181,253,0.22)", feat: "#A855F7", star: "#FACC15", accent: "#9333EA", pillBg: "rgba(168,85,247,0.25)", pillText: "#E9D5FF", replyBg: "rgba(255,255,255,0.06)", radius: "22px" },
+    };
+
+    const resolvedTemplateKey =
+      themeParam === "dark" && !queryTemplate
+        ? "dark_luxury"
+        : EMBED_TEMPLATES[queryTemplate]
+        ? queryTemplate
+        : EMBED_TEMPLATES[defaultTemplate]
+        ? defaultTemplate
+        : "classic_wall";
+    const pal = EMBED_TEMPLATES[resolvedTemplateKey];
+    const isDark = pal.isDark || themeParam === "dark";
     const parsedLimit = Number(req.query.limit);
     const maxItems = Number.isFinite(parsedLimit)
       ? Math.min(50, Math.max(1, Math.floor(parsedLimit)))
@@ -2039,7 +2137,12 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
     }
 
     const approved = reviewDocs
-      .filter((r: any) => r.status === "published" || r.isApproved === true)
+      .filter(
+        (r: any) =>
+          r.status !== "hidden" &&
+          r.status !== "pending" &&
+          (r.status === "published" || r.isApproved === true || !r.status)
+      )
       .sort((a: any, b: any) => {
         const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
         if (featDiff !== 0) return featDiff;
@@ -2058,15 +2161,14 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
     const displayList = approved.slice(0, maxItems);
     const safeBrandName = escapeEmbedHtml(String(bizData.name || rawSlug).slice(0, 80));
     const canonicalSlug = String(bizData.slug || rawSlug);
-    const safeSlugAttr = escapeEmbedHtml(canonicalSlug);
     const safeLogo =
       typeof bizData.logo === "string" && /^https:\/\//i.test(bizData.logo.trim())
         ? escapeEmbedHtml(bizData.logo.trim())
         : "";
-    const safeGmbUrl =
-      typeof bizData.googleReviewUrl === "string" && /^https:\/\//i.test(bizData.googleReviewUrl.trim())
-        ? escapeEmbedHtml(bizData.googleReviewUrl.trim())
-        : "";
+    const rawGmb = String(
+      bizData.googleReviewUrl || bizData?.reviewsConfig?.googleReviewUrl || ""
+    ).trim();
+    const safeGmbUrl = /^https?:\/\//i.test(rawGmb) ? escapeEmbedHtml(rawGmb) : "";
 
     const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
     const host = String(req.headers["x-forwarded-host"] || req.get("host") || "pagebee.in").split(",")[0].trim();
@@ -2113,11 +2215,11 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
       })
       .join("");
 
-    const bgColor = isDark ? "#0F172A" : "#F8FAFC";
-    const cardBg = isDark ? "#1E293B" : "#FFFFFF";
-    const textColor = isDark ? "#F8FAFC" : "#0F172A";
-    const mutedColor = isDark ? "#94A3B8" : "#475569";
-    const borderColor = isDark ? "rgba(255,255,255,0.12)" : "#E2E8F0";
+    const bgColor = pal.bg;
+    const cardBg = pal.card;
+    const textColor = pal.text;
+    const mutedColor = pal.muted;
+    const borderColor = pal.border;
 
     const html = `<!doctype html>
 <html lang="en">
@@ -2129,14 +2231,14 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: ${bgColor}; color: ${textColor}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   .wrap { padding: 16px; max-width: 1120px; margin: 0 auto; }
-  .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: ${cardBg}; border: 1px solid ${borderColor}; border-radius: 16px; margin-bottom: 14px; }
+  .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: ${cardBg}; border: 1px solid ${borderColor}; border-radius: ${pal.radius}; margin-bottom: 14px; }
   .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .brand img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; border: 1px solid ${borderColor}; }
   .brand-title { font-size: 15px; font-weight: 800; line-height: 1.2; }
   .brand-sub { font-size: 12px; color: ${mutedColor}; margin-top: 2px; }
-  .star-pill { color: #F59E0B; font-weight: 800; }
+  .star-pill { color: ${pal.star}; font-weight: 800; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: none; background: #14532D; color: #FFFFFF; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: none; background: ${pal.accent}; color: #FFFFFF; }
   .btn-secondary { background: ${isDark ? "rgba(255,255,255,0.08)" : "#F1F5F9"}; color: ${textColor}; border: 1px solid ${borderColor}; }
   .layout-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .layout-carousel { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
@@ -2145,23 +2247,23 @@ app.get("/embed/reviews/:slug", widgetLimiter, async (req, res) => {
   @media (min-width: 640px) { .layout-masonry { column-count: 2; } }
   @media (min-width: 960px) { .layout-masonry { column-count: 3; } }
   .layout-masonry .card { display: inline-flex; width: 100%; break-inside: avoid; margin-bottom: 12px; }
-  .layout-badge-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-radius: 14px; background: #14532D; color: #FFFFFF; font-size: 13px; font-weight: 800; margin-bottom: 12px; }
-  .card { background: ${cardBg}; border: 1px solid ${borderColor}; border-radius: 16px; padding: 15px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
-  .card.featured { border-color: #16A34A; }
+  .layout-badge-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-radius: 14px; background: ${pal.accent}; color: #FFFFFF; font-size: 13px; font-weight: 800; margin-bottom: 12px; }
+  .card { background: ${cardBg}; border: 1px solid ${borderColor}; border-radius: ${pal.radius}; padding: 15px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
+  .card.featured { border-color: ${pal.feat}; }
   .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .author { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .avatar { width: 32px; height: 32px; border-radius: 999px; background: ${isDark ? "rgba(16,185,129,0.18)" : "#ECFDF5"}; color: ${isDark ? "#6EE7B7" : "#14532D"}; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .avatar { width: 32px; height: 32px; border-radius: 999px; background: ${pal.pillBg}; color: ${pal.pillText}; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
-  .featured-pill { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #DCFCE7; color: #14532D; }
+  .featured-pill { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: ${pal.pillBg}; color: ${pal.pillText}; }
   .meta { display: block; font-size: 11px; color: ${mutedColor}; }
-  .stars { color: #F59E0B; font-size: 13px; letter-spacing: 1px; flex-shrink: 0; }
-  .comment { margin: 0; font-size: 13px; line-height: 1.55; color: ${isDark ? "#E2E8F0" : "#334155"}; }
+  .stars { color: ${pal.star}; font-size: 13px; letter-spacing: 1px; flex-shrink: 0; }
+  .comment { margin: 0; font-size: 13px; line-height: 1.55; color: ${textColor}; ${pal.serif ? "font-family: Georgia, serif; font-style: italic;" : ""} }
   .audio { width: 100%; height: 36px; }
   .video { width: 100%; max-height: 200px; border-radius: 10px; background: #000000; }
-  .reply { padding: 8px 10px; border-left: 2px solid #14532D; background: ${isDark ? "rgba(255,255,255,0.05)" : "#F6FAF7"}; border-radius: 0 8px 8px 0; font-size: 11px; line-height: 1.45; color: ${mutedColor}; }
-  .empty { padding: 28px 16px; text-align: center; background: ${cardBg}; border: 1px dashed ${borderColor}; border-radius: 16px; font-size: 13px; color: ${mutedColor}; }
+  .reply { padding: 8px 10px; border: 1px solid ${borderColor}; background: ${pal.replyBg}; border-radius: 10px; font-size: 11px; line-height: 1.45; color: ${mutedColor}; }
+  .empty { padding: 28px 16px; text-align: center; background: ${cardBg}; border: 1px dashed ${borderColor}; border-radius: ${pal.radius}; font-size: 13px; color: ${mutedColor}; }
   .powered { margin-top: 12px; text-align: center; font-size: 11px; color: ${mutedColor}; }
-  .powered a { color: #14532D; font-weight: 700; text-decoration: none; }
+  .powered a { color: ${pal.accent}; font-weight: 700; text-decoration: none; }
 </style>
 </head>
 <body>

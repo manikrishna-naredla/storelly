@@ -12,6 +12,7 @@ import {
   Linkedin,
   Github,
   Globe,
+  Facebook,
   Share2,
   ExternalLink,
   MapPin,
@@ -42,6 +43,7 @@ import {
   Plus,
   Minus,
 } from 'lucide-react';
+import { BrandSocialIcon } from '../common/BrandSocialIcons';
 import {
   BusinessProfile,
   PortfolioItem,
@@ -106,8 +108,12 @@ function normalizeSocialHref(platform: string, raw: string): string {
   switch (platform) {
     case 'instagram':
       return `https://instagram.com/${cleanHandle}`;
+    case 'facebook':
+      return trimmed.includes('facebook.com') ? `https://${trimmed}` : `https://facebook.com/${cleanHandle}`;
+    case 'telegram':
+      return trimmed.includes('t.me') ? `https://${trimmed}` : `https://t.me/${cleanHandle}`;
     case 'twitter':
-      return `https://twitter.com/${cleanHandle}`;
+      return `https://x.com/${cleanHandle}`;
     case 'github':
       return trimmed.includes('github.com') ? `https://${trimmed}` : `https://github.com/${cleanHandle}`;
     case 'linkedin':
@@ -714,9 +720,11 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
     social &&
       (social.instagram ||
         social.youtube ||
+        social.facebook ||
         social.twitter ||
         social.linkedin ||
         social.github ||
+        social.telegram ||
         social.website)
   );
 
@@ -726,6 +734,9 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
     const itemSize = compact
       ? 'w-10 h-10 min-h-[40px] min-w-[40px] rounded-xl'
       : 'w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl';
+    const tileClass = isDark
+      ? 'bg-white/10 border border-white/15 hover:bg-white/15'
+      : 'bg-white border border-slate-200/80 shadow-2xs hover:bg-slate-50';
 
     return (
       <div className={`flex items-center gap-2 flex-wrap ${centered ? 'justify-center' : ''}`}>
@@ -733,76 +744,96 @@ export const StandalonePortfolioView: React.FC<StandalonePortfolioViewProps> = (
           <a
             href={normalizeSocialHref('instagram', social.instagram)}
             target="_blank"
-            rel="noreferrer"
-            className={`${itemSize} flex items-center justify-center bg-pink-500/10 text-pink-500 border border-pink-500/20 transition hover:scale-105 touch-manipulation active:scale-95`}
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
             title="Instagram"
             aria-label="Instagram"
           >
-            <Instagram className="w-4 h-4" />
+            <BrandSocialIcon platform="instagram" className="w-5 h-5" />
           </a>
         )}
         {social.youtube && (
           <a
             href={normalizeSocialHref('youtube', social.youtube)}
             target="_blank"
-            rel="noreferrer"
-            className={`${itemSize} flex items-center justify-center bg-red-500/10 text-red-500 border border-red-500/20 transition hover:scale-105 touch-manipulation active:scale-95`}
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
             title="YouTube"
             aria-label="YouTube"
           >
-            <Youtube className="w-4 h-4" />
+            <BrandSocialIcon platform="youtube" className="w-5 h-5" />
+          </a>
+        )}
+        {social.facebook && (
+          <a
+            href={normalizeSocialHref('facebook', social.facebook)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
+            title="Facebook"
+            aria-label="Facebook"
+          >
+            <BrandSocialIcon platform="facebook" className="w-5 h-5" />
           </a>
         )}
         {social.linkedin && (
           <a
             href={normalizeSocialHref('linkedin', social.linkedin)}
             target="_blank"
-            rel="noreferrer"
-            className={`${itemSize} flex items-center justify-center bg-blue-500/10 text-blue-500 border border-blue-500/20 transition hover:scale-105 touch-manipulation active:scale-95`}
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
             title="LinkedIn"
             aria-label="LinkedIn"
           >
-            <Linkedin className="w-4 h-4" />
+            <BrandSocialIcon platform="linkedin" className="w-5 h-5" />
           </a>
         )}
         {social.github && (
           <a
             href={normalizeSocialHref('github', social.github)}
             target="_blank"
-            rel="noreferrer"
-            className={`${itemSize} flex items-center justify-center ${
-              isDark
-                ? 'bg-slate-800 text-slate-200 border border-slate-700'
-                : 'bg-slate-900/5 text-slate-800 border border-slate-200'
-            } transition hover:scale-105 touch-manipulation active:scale-95`}
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
             title="GitHub"
             aria-label="GitHub"
           >
-            <Github className="w-4 h-4" />
+            <BrandSocialIcon platform="github" className="w-5 h-5" onDark={isDark} />
           </a>
         )}
         {social.twitter && (
           <a
             href={normalizeSocialHref('twitter', social.twitter)}
             target="_blank"
-            rel="noreferrer"
-            className={`${itemSize} flex items-center justify-center bg-sky-500/10 text-sky-500 border border-sky-500/20 transition hover:scale-105 touch-manipulation active:scale-95`}
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
             title="Twitter / X"
             aria-label="Twitter / X"
           >
-            <Twitter className="w-4 h-4" />
+            <BrandSocialIcon platform="twitter" className="w-5 h-5" onDark={isDark} />
+          </a>
+        )}
+        {social.telegram && (
+          <a
+            href={normalizeSocialHref('telegram', social.telegram)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
+            title="Telegram"
+            aria-label="Telegram"
+          >
+            <BrandSocialIcon platform="telegram" className="w-5 h-5" />
           </a>
         )}
         {social.website && (
           <a
             href={normalizeSocialHref('website', social.website)}
             target="_blank"
-            rel="noreferrer"
-            className={`${itemSize} flex items-center justify-center bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 transition hover:scale-105 touch-manipulation active:scale-95`}
+            rel="noopener noreferrer"
+            className={`${itemSize} ${tileClass} flex items-center justify-center transition hover:scale-105 touch-manipulation active:scale-95`}
             title="Website"
             aria-label="Website"
           >
-            <Globe className="w-4 h-4" />
+            <BrandSocialIcon platform="website" className="w-5 h-5" />
           </a>
         )}
       </div>

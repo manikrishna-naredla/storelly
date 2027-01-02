@@ -2178,8 +2178,8 @@ export const EventManager: React.FC<EventManagerProps> = ({ business, onOpenStor
         isOpen={Boolean(eventToDelete)}
         title="Delete Event?"
         message={`Are you sure you want to delete "${eventToDelete?.title}"? This cannot be undone.`}
-        confirmLabel="Delete Event"
-        confirmVariant="danger"
+        confirmText="Delete Event"
+        isDestructive={true}
         isLoading={isDeletingEvent}
         onConfirm={confirmDeleteEvent}
         onCancel={() => setEventToDelete(null)}

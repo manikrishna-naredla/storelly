@@ -1008,8 +1008,8 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
         isOpen={Boolean(deleteTarget)}
         title="Delete Loyalty Member?"
         message={`Remove ${deleteTarget?.name || 'this customer'} (+91 ${deleteTarget?.phone || ''}) and their stamp history? This cannot be undone.`}
-        confirmLabel="Delete Member"
-        variant="danger"
+        confirmText="Delete Member"
+        isDestructive={true}
         onConfirm={handleDeleteMember}
         onCancel={() => setDeleteTarget(null)}
       />
@@ -1019,8 +1019,8 @@ export const StampCardManager: React.FC<StampCardManagerProps> = ({
         isOpen={isResetModalOpen}
         title="Reset Stamp Card Settings?"
         message="This will reset the title, reward text, cooldown, and saved shop GPS coordinates back to defaults. Existing customer stamps are kept."
-        confirmLabel="Reset Settings"
-        variant="warning"
+        confirmText="Reset Settings"
+        isDestructive={false}
         onConfirm={handleResetSettings}
         onCancel={() => setIsResetModalOpen(false)}
       />

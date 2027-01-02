@@ -25,7 +25,20 @@ interface CacheEntry<T> {
 
 const memoryCache = new Map<string, CacheEntry<any>>();
 const inflightRequests = new Map<string, Promise<any>>();
+const localKeyRegistry = new Map<string, string>();
 let hasLoggedQuotaWarning = false;
+
+export function evictLocalCacheKeys(...keys: Array<string | undefined | null>): void {
+  if (typeof window === 'undefined') return;
+  for (const key of keys) {
+    if (!key) continue;
+    try {
+      window.localStorage?.removeItem(key);
+    } catch {
+      // Ignore storage removal errors
+    }
+  }
+}
 
 export function isFirestoreQuotaError(err: unknown): boolean {
   if (!err) return false;
@@ -142,6 +155,10 @@ export async function cachedFirestoreRead<T>(options: {
     fetcher,
   } = options;
 
+  if (localStorageKey) {
+    localKeyRegistry.set(cacheKey, localStorageKey);
+  }
+
   // 1. Fresh in-memory cache hit -> 0 Firestore reads
   const cached = memoryCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
@@ -194,6 +211,25 @@ export function invalidateReadCache(prefix?: string): void {
   for (const key of Array.from(memoryCache.keys())) {
     if (key.startsWith(prefix)) {
       memoryCache.delete(key);
+    }
+  }
+  for (const [cacheKey, lsKey] of Array.from(localKeyRegistry.entries())) {
+    if (cacheKey.startsWith(prefix)) {
+      evictLocalCacheKeys(lsKey);
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const pagebeePrefix = `pagebee_cache_${prefix}`;
+      const storellyPrefix = `storelly_cache_${prefix.replace(/:/g, '_')}`;
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const k = window.localStorage.key(i);
+        if (k && (k.startsWith(pagebeePrefix) || k.startsWith(storellyPrefix))) {
+          window.localStorage.removeItem(k);
+        }
+      }
+    } catch {
+      // Ignore storage scan errors
     }
   }
 }

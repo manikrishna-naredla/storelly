@@ -33,6 +33,7 @@ interface VendorTrustShareCardProps {
   onOpenStore?: () => void;
   standalone?: boolean; // If true, rendered as full standalone page
   onCloseModal?: () => void;
+  onBusinessUpdated?: (updated: BusinessProfile) => void;
 }
 
 export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
@@ -40,6 +41,7 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
   onOpenStore,
   standalone = false,
   onCloseModal,
+  onBusinessUpdated,
 }) => {
   const cardNodeRef = useRef<HTMLDivElement>(null);
 
@@ -242,25 +244,32 @@ export const VendorTrustShareCard: React.FC<VendorTrustShareCardProps> = ({
   const handleSaveCustomization = async () => {
     setIsSavingSettings(true);
     try {
+      const nextTrustCardSettings = {
+        enabled: true,
+        headline,
+        subHeadline,
+        badge1,
+        badge2,
+        trustPill1Text: pill1,
+        trustPill2Text: pill2,
+        trustPill3Text: pill3,
+        trustPill4Text: pill4,
+        taglineDivider,
+        couponCode,
+        couponDiscount,
+        rating: ratingValue,
+        reviewCount: reviewCountValue,
+        happyCustomers: happyCustomersText,
+      };
       await updateBusiness(business.id, {
-        trustCardSettings: {
-          enabled: true,
-          headline,
-          subHeadline,
-          badge1,
-          badge2,
-          trustPill1Text: pill1,
-          trustPill2Text: pill2,
-          trustPill3Text: pill3,
-          trustPill4Text: pill4,
-          taglineDivider,
-          couponCode,
-          couponDiscount,
-          rating: ratingValue,
-          reviewCount: reviewCountValue,
-          happyCustomers: happyCustomersText,
-        },
+        trustCardSettings: nextTrustCardSettings,
       });
+      if (onBusinessUpdated) {
+        onBusinessUpdated({
+          ...business,
+          trustCardSettings: nextTrustCardSettings,
+        });
+      }
       setIsCustomizing(false);
       setExportSuccessMsg('✅ Store card settings saved successfully!');
       setTimeout(() => setExportSuccessMsg(''), 3000);

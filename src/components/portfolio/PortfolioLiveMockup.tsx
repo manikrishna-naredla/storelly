@@ -19,6 +19,7 @@ import {
   GraduationCap,
   Download,
 } from 'lucide-react';
+import { BrandSocialIcon } from '../common/BrandSocialIcons';
 import {
   BusinessProfile,
   PortfolioItem,
@@ -429,33 +430,33 @@ export const PortfolioLiveMockup: React.FC<PortfolioLiveMockupProps> = ({
               {hasSocial && (
                 <div className={`flex items-center gap-1.5 flex-wrap ${isCenteredHero ? 'justify-center' : ''}`}>
                   {social.instagram && (
-                    <span className="w-6 h-6 rounded-lg bg-pink-500/10 text-pink-500 flex items-center justify-center">
-                      <Instagram className="w-3 h-3" />
+                    <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <BrandSocialIcon platform="instagram" className="w-3.5 h-3.5" />
                     </span>
                   )}
                   {social.youtube && (
-                    <span className="w-6 h-6 rounded-lg bg-red-500/10 text-red-500 flex items-center justify-center">
-                      <Youtube className="w-3 h-3" />
+                    <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <BrandSocialIcon platform="youtube" className="w-3.5 h-3.5" />
                     </span>
                   )}
                   {social.linkedin && (
-                    <span className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
-                      <Linkedin className="w-3 h-3" />
+                    <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <BrandSocialIcon platform="linkedin" className="w-3.5 h-3.5" />
                     </span>
                   )}
                   {social.github && (
-                    <span className="w-6 h-6 rounded-lg bg-slate-500/15 flex items-center justify-center">
-                      <Github className="w-3 h-3" />
+                    <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <BrandSocialIcon platform="github" className="w-3.5 h-3.5" />
                     </span>
                   )}
                   {social.twitter && (
-                    <span className="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center">
-                      <Twitter className="w-3 h-3" />
+                    <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <BrandSocialIcon platform="twitter" className="w-3.5 h-3.5" />
                     </span>
                   )}
                   {social.website && (
-                    <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-                      <Globe className="w-3 h-3" />
+                    <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <BrandSocialIcon platform="website" className="w-3.5 h-3.5" />
                     </span>
                   )}
                 </div>

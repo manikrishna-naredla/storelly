@@ -39,9 +39,10 @@ import { VendorTrustShareCard } from './VendorTrustShareCard';
 interface DigitalCardPreviewProps {
   business: BusinessProfile;
   onOpenStore?: () => void;
+  onBusinessUpdated?: (updated: BusinessProfile) => void;
 }
 
-export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business, onOpenStore }) => {
+export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business, onOpenStore, onBusinessUpdated }) => {
   const [copied, setCopied] = useState(false);
   const [copiedRich, setCopiedRich] = useState(false);
   const [copiedSocialText, setCopiedSocialText] = useState(false);
@@ -286,7 +287,7 @@ export const DigitalCardPreview: React.FC<DigitalCardPreviewProps> = ({ business
           </div>
 
           {cardViewStyle === 'trust' ? (
-            <VendorTrustShareCard business={business} onOpenStore={onOpenStore} />
+            <VendorTrustShareCard business={business} onOpenStore={onOpenStore} onBusinessUpdated={onBusinessUpdated} />
           ) : (
             <div
               ref={cardRef}

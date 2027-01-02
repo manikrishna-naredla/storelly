@@ -72,6 +72,18 @@ import { getCanonicalPageBeeUrl, updateBusinessProfile } from '../../services/fi
 import { uploadToCloudinary } from '../../services/cloudinary';
 import { ImageUploadInput } from '../common/ImageUploadInput';
 import type { DashboardTab } from './Sidebar';
+import { getIntentMetadata, resolveEnabledModuleIds } from '../../utils/intentRouting';
+
+const SECTION_TO_MODULE_ID: Record<UnifiedSectionKey, string> = {
+  collections: 'storefront',
+  catalog: 'storefront',
+  digital_products: 'digital_products',
+  offers: 'offers',
+  bio_links: 'bio',
+  affiliate: 'affiliate',
+  vip_club: 'vip_club',
+  reviews: 'reviews',
+};
 
 interface AiDesignStudioProps {
   business: BusinessProfile;
@@ -184,6 +196,26 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
     JSON.stringify(config) !== JSON.stringify(savedConfig) ||
     JSON.stringify(sectionOrder) !== JSON.stringify(savedSectionOrder) ||
     JSON.stringify(enabledSections) !== JSON.stringify(savedEnabledSections);
+
+  const enabledModuleIds = useMemo(
+    () => resolveEnabledModuleIds(business),
+    [business.enabledModules, business.modules, business.creatorModulesConfig, business.specializedTemplate, business.profileType]
+  );
+  const enabledModuleSet = useMemo(() => new Set(enabledModuleIds), [enabledModuleIds]);
+  const primaryModuleId =
+    business.publicPageConfig?.selectedSingleModule ||
+    enabledModuleIds[0] ||
+    (business.profileType === 'creator' ? 'bio' : 'storefront');
+  const primaryModuleMeta = getIntentMetadata(primaryModuleId);
+  const hasStorefront = enabledModuleSet.has('storefront');
+  const visibleSectionOrder = useMemo(
+    () =>
+      sectionOrder.filter((secKey) => {
+        const modId = SECTION_TO_MODULE_ID[secKey];
+        return !modId || enabledModuleSet.has(modId);
+      }),
+    [sectionOrder, enabledModuleSet]
+  );
 
   const isSpecialized = Boolean(business.specializedTemplate);
   const specializedMeta = useMemo(
@@ -414,6 +446,13 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
       } else if (nextConfig.heroBannerComposition || savedConfig.heroBannerImage) {
         updates.banner = '';
         updates.coverImage = '';
+      }
+
+      if (enabledModuleSet.has('reviews')) {
+        updates.reviewsConfig = {
+          ...(business.reviewsConfig || {}),
+          bannerImage: nextConfig.heroBannerImage || '',
+        };
       }
 
       if (business.specializedTemplate) {
@@ -1199,7 +1238,9 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
                 </div>
 
                 <div>
-                  <span className="block text-[11px] font-bold text-slate-600 mb-1.5">Catalog Layout</span>
+                  <span className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                    {hasStorefront ? 'Catalog Layout' : 'Card & Section Layout'}
+                  </span>
                   <div className="grid grid-cols-3 gap-2">
                     {([
                       { id: 'grid', label: 'Grid', icon: LayoutGrid },
@@ -1261,59 +1302,70 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {sectionOrder.map((secKey, idx) => {
-                      const def = UNIFIED_SECTION_DEFINITIONS.find((d) => d.key === secKey);
-                      if (!def) return null;
-                      const visKey = def.visibilityKey;
-                      const isVisible = visKey ? enabledSections[visKey] !== false : true;
-                      return (
-                        <div
-                          key={secKey}
-                          className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition ${
-                            isVisible ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200/70 opacity-70'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#0F172A] truncate">{def.label}</div>
-                            <div className="text-[11px] text-slate-500 truncate">{def.description}</div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveSection(secKey, 'up')}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer text-slate-600"
-                              title="Move up"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === sectionOrder.length - 1}
-                              onClick={() => moveSection(secKey, 'down')}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer text-slate-600"
-                              title="Move down"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                            {visKey && (
+                    {visibleSectionOrder.length === 0 ? (
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
+                        <div className="font-bold text-slate-800">
+                          Focused Mode: {primaryModuleMeta?.label || 'Single Module'}
+                        </div>
+                        <p>
+                          Your public page is focused cleanly on {primaryModuleMeta?.label || 'your active module'}. Unrelated storefront and social blocks are automatically hidden.
+                        </p>
+                      </div>
+                    ) : (
+                      visibleSectionOrder.map((secKey, idx) => {
+                        const def = UNIFIED_SECTION_DEFINITIONS.find((d) => d.key === secKey);
+                        if (!def) return null;
+                        const visKey = def.visibilityKey;
+                        const isVisible = visKey ? enabledSections[visKey] !== false : true;
+                        return (
+                          <div
+                            key={secKey}
+                            className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition ${
+                              isVisible ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200/70 opacity-70'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#0F172A] truncate">{def.label}</div>
+                              <div className="text-[11px] text-slate-500 truncate">{def.description}</div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => toggleSectionVisibility(visKey)}
-                                className={`p-1.5 rounded-lg cursor-pointer transition ${
-                                  isVisible
-                                    ? 'bg-[#EDF7F0] text-[#14532D]'
-                                    : 'bg-slate-200 text-slate-500'
-                                }`}
-                                title={isVisible ? 'Hide section' : 'Show section'}
+                                disabled={idx === 0}
+                                onClick={() => moveSection(secKey, 'up')}
+                                className="p-1.5 rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer text-slate-600"
+                                title="Move up"
                               >
-                                {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                <ArrowUp className="w-3.5 h-3.5" />
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                disabled={idx === visibleSectionOrder.length - 1}
+                                onClick={() => moveSection(secKey, 'down')}
+                                className="p-1.5 rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer text-slate-600"
+                                title="Move down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              {visKey && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSectionVisibility(visKey)}
+                                  className={`p-1.5 rounded-lg cursor-pointer transition ${
+                                    isVisible
+                                      ? 'bg-[#EDF7F0] text-[#14532D]'
+                                      : 'bg-slate-200 text-slate-500'
+                                  }`}
+                                  title={isVisible ? 'Hide section' : 'Show section'}
+                                >
+                                  {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
                 )}
               </div>
@@ -1410,6 +1462,20 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
                       ? 'Table Menu & QR'
                       : business.specializedTemplate === 'leader_trust'
                       ? 'Submit Request'
+                      : primaryModuleId === 'reviews'
+                      ? 'Write a 5★ Review'
+                      : primaryModuleId === 'bio'
+                      ? 'Explore Bio Links'
+                      : primaryModuleId === 'portfolio'
+                      ? 'View Portfolio'
+                      : primaryModuleId === 'offers'
+                      ? 'Claim Offer'
+                      : primaryModuleId === 'bookings'
+                      ? 'Book 1:1 Slot'
+                      : primaryModuleId === 'forms'
+                      ? 'Submit Form'
+                      : primaryModuleId === 'rate_card'
+                      ? 'View Rate Card'
                       : 'Order on WhatsApp'}
                   </span>
                   <span
@@ -1420,12 +1486,12 @@ export const AiDesignStudio: React.FC<AiDesignStudioProps> = ({
                       borderColor: 'rgba(15,23,42,0.14)',
                     }}
                   >
-                    Call / Contact
+                    {primaryModuleId === 'reviews' ? 'Review on Google' : 'Call / Contact'}
                   </span>
                 </div>
 
                 {/* Live Ordered Visible Sections Preview */}
-                {sectionOrder
+                {visibleSectionOrder
                   .filter((k) => {
                     const def = UNIFIED_SECTION_DEFINITIONS.find((d) => d.key === k);
                     return def?.visibilityKey ? enabledSections[def.visibilityKey] !== false : true;

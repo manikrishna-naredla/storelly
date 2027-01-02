@@ -3,6 +3,7 @@ import { BusinessProfile } from '../../types';
 import { VendorTrustShareCard } from './VendorTrustShareCard';
 import { ArrowLeft, Store, ShieldCheck } from 'lucide-react';
 import { getStorefrontUrl } from '../../services/firebaseService';
+import { PublicSocialContactBar } from './PublicSocialContactBar';
 
 interface StandaloneTrustCardViewProps {
   business: BusinessProfile;
@@ -15,7 +16,6 @@ export const StandaloneTrustCardView: React.FC<StandaloneTrustCardViewProps> = (
   business,
   onBackToDashboard,
   onOpenStorefront,
-  isOwner,
 }) => {
   const storeUrl = getStorefrontUrl(business);
 
@@ -63,6 +63,15 @@ export const StandaloneTrustCardView: React.FC<StandaloneTrustCardViewProps> = (
           business={business}
           onOpenStore={handleOpenStore}
           standalone={false}
+        />
+      </div>
+
+      {/* Social & Direct Contact Links */}
+      <div className="w-full max-w-lg mt-5">
+        <PublicSocialContactBar
+          business={business}
+          align="center"
+          compact
         />
       </div>
 

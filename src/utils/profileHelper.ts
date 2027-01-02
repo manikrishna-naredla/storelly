@@ -337,23 +337,31 @@ export function normalizeSocialLinksToObject(
 ): Record<string, string> {
   const result: Record<string, string> = {};
 
+  if (socials && typeof socials === 'object') {
+    Object.entries(socials).forEach(([k, v]) => {
+      if (typeof v === 'string' && v.trim()) {
+        const key = k.toLowerCase() === 'x' ? 'twitter' : k.toLowerCase();
+        result[key] = v.trim();
+      }
+    });
+  }
+
   if (Array.isArray(socialLinks)) {
     socialLinks.forEach((item) => {
-      if (item && item.platform && typeof item.url === 'string') {
-        result[item.platform.toLowerCase()] = item.url.trim();
+      if (item && item.platform && typeof item.url === 'string' && item.url.trim()) {
+        const key = String(item.platform).toLowerCase() === 'x' ? 'twitter' : String(item.platform).toLowerCase();
+        result[key] = item.url.trim();
       }
     });
     return result;
   }
 
-  if (socials && typeof socials === 'object') {
-    Object.entries(socials).forEach(([k, v]) => {
-      if (typeof v === 'string') result[k.toLowerCase()] = v.trim();
-    });
-  }
   if (socialLinks && typeof socialLinks === 'object') {
     Object.entries(socialLinks).forEach(([k, v]) => {
-      if (typeof v === 'string') result[k.toLowerCase()] = v.trim();
+      if (typeof v === 'string' && v.trim()) {
+        const key = k.toLowerCase() === 'x' ? 'twitter' : k.toLowerCase();
+        result[key] = v.trim();
+      }
     });
   }
 

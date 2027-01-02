@@ -187,6 +187,16 @@ export const SpecializedTemplateEditor: React.FC<SpecializedTemplateEditorProps>
                 twitter: payload.socialLinks.twitter || undefined,
                 website: payload.socialLinks.website || undefined,
               },
+              socialLinks: {
+                ...(!Array.isArray(business.socialLinks) && business.socialLinks ? business.socialLinks : {}),
+                ...(payload.socialLinks.instagram ? { instagram: payload.socialLinks.instagram } : {}),
+                ...(payload.socialLinks.youtube ? { youtube: payload.socialLinks.youtube } : {}),
+                ...(payload.socialLinks.facebook ? { facebook: payload.socialLinks.facebook } : {}),
+                ...(payload.socialLinks.twitter ? { twitter: payload.socialLinks.twitter } : {}),
+                ...(payload.socialLinks.website ? { website: payload.socialLinks.website } : {}),
+                ...(payload.socialLinks.whatsapp ? { whatsapp: payload.socialLinks.whatsapp } : {}),
+                ...(payload.socialLinks.phone ? { phone: payload.socialLinks.phone } : {}),
+              },
               whatsapp: payload.socialLinks.whatsapp || business.whatsapp,
               phone: payload.socialLinks.phone || business.phone,
             }

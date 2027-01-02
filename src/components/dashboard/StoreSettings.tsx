@@ -36,6 +36,9 @@ import { requestFcmNotificationPermission, showMerchantNotification } from '../.
 import { SeoManager } from './SeoManager';
 import { normalizeSocialLinksToArray as normalizeHelperToArray, normalizeSocialLinksToObject } from '../../utils/profileHelper';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { getIntentMetadata, resolveEnabledModuleIds } from '../../utils/intentRouting';
+import { resolveDesignStudio } from '../../utils/designStudio';
+import { BrandSocialIcon } from '../common/BrandSocialIcons';
 
 const normalizeSocialLinksToArray = (raw: any): { platform: string; url: string }[] => {
   if (!raw) return [];
@@ -101,13 +104,31 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
   onBusinessUpdated,
   onBusinessDeleted,
 }) => {
+  const enabledModuleIds = resolveEnabledModuleIds(business);
+  const primaryModuleId =
+    business.publicPageConfig?.selectedSingleModule ||
+    enabledModuleIds[0] ||
+    (business.profileType === 'creator' ? 'bio' : 'storefront');
+  const primaryModuleMeta = getIntentMetadata(primaryModuleId);
+  const hasStorefront = enabledModuleIds.includes('storefront');
+  const hasDigitalProducts = enabledModuleIds.includes('digital_products');
+  const hasReviews = enabledModuleIds.includes('reviews');
+  const hasPaidModules =
+    hasStorefront ||
+    hasDigitalProducts ||
+    enabledModuleIds.some((id) =>
+      ['bookings', 'events', 'membership_passes', 'quotes', 'real_estate', 'printing_agency', 'restaurant', 'coaching'].includes(id)
+    );
+
   const [activeTab, setActiveTab] = useState<'profile' | 'seo'>('profile');
   const [name, setName] = useState(business.name);
   const [tagline, setTagline] = useState(business.tagline || '');
   const [type, setType] = useState<BusinessType>(business.type);
   const [description, setDescription] = useState(business.description || '');
   const [logo, setLogo] = useState(business.logo || '');
-  const [coverImage, setCoverImage] = useState(business.coverImage || business.banner || '');
+  const [coverImage, setCoverImage] = useState(
+    business.coverImage || business.banner || business.designStudio?.heroBannerImage || ''
+  );
   const [themeColor, setThemeColor] = useState(business.themeColor || '');
   const [phone, setPhone] = useState(business.phone);
   const [whatsapp, setWhatsapp] = useState(business.whatsapp);
@@ -117,6 +138,9 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
   const [state, setState] = useState(business.state || '');
   const [pincode, setPincode] = useState(business.pincode || '');
   const [gstin, setGstin] = useState(business.gstin || business.sellerGstin || '');
+  const [googleReviewUrl, setGoogleReviewUrl] = useState(
+    business.googleReviewUrl || business.reviewsConfig?.googleReviewUrl || ''
+  );
   const [currencySymbol, setCurrencySymbol] = useState(business.currencySymbol || '₹');
   const [deliveryFee, setDeliveryFee] = useState(business.deliveryFee ?? 0);
   const [minOrderValue, setMinOrderValue] = useState(business.minOrderValue ?? 0);
@@ -204,13 +228,14 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       type: business.type,
       description: business.description || '',
       logo: business.logo || '',
-      coverImage: business.coverImage || '',
+      coverImage: business.coverImage || business.banner || business.designStudio?.heroBannerImage || '',
       themeColor: business.themeColor || '',
       phone: business.phone,
       whatsapp: business.whatsapp,
       email: business.email || '',
       address: business.address || '',
       city: business.city || '',
+      googleReviewUrl: business.googleReviewUrl || business.reviewsConfig?.googleReviewUrl || '',
       currencySymbol: business.currencySymbol || '₹',
       deliveryFee: business.deliveryFee ?? 0,
       minOrderValue: business.minOrderValue ?? 0,
@@ -234,6 +259,13 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     if (!hasInitializedRef.current) return;
     if (!name.trim() || !phone.trim()) return;
 
+    const syncedDesignStudio = {
+      ...(business.designStudio || resolveDesignStudio(business)),
+      heroBannerImage: coverImage || '',
+      ...(themeColor.trim() ? { primaryColor: themeColor.trim() } : {}),
+      updatedAt: Date.now(),
+    };
+
     const payload: Partial<BusinessProfile> = {
       name: name.trim(),
       tagline: tagline.trim() || undefined,
@@ -242,6 +274,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       logo: logo || undefined,
       coverImage: coverImage || undefined,
       banner: coverImage || undefined,
+      designStudio: syncedDesignStudio,
       themeColor: themeColor.trim() || undefined,
       phone: phone.trim(),
       whatsapp: whatsapp.trim() || phone.trim(),
@@ -252,6 +285,16 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       pincode: pincode.trim() || undefined,
       gstin: gstin.trim() || undefined,
       sellerGstin: gstin.trim() || undefined,
+      googleReviewUrl: googleReviewUrl.trim() || undefined,
+      ...(hasReviews || googleReviewUrl.trim()
+        ? {
+            reviewsConfig: {
+              ...(business.reviewsConfig || {}),
+              ...(googleReviewUrl.trim() ? { googleReviewUrl: googleReviewUrl.trim() } : {}),
+              bannerImage: coverImage || '',
+            },
+          }
+        : {}),
       currencySymbol: currencySymbol.trim() || '₹',
       deliveryFee: Number(deliveryFee) || 0,
       minOrderValue: Number(minOrderValue) || 0,
@@ -271,7 +314,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       maintenanceImage: maintenanceImage.trim() || undefined,
     };
 
-    const payloadKey = JSON.stringify(payload);
+    const payloadKey = JSON.stringify({ ...payload, designStudio: undefined });
     // Only proceed if payload has changed compared to last saved state
     if (payloadKey === lastSavedPayloadRef.current) return;
 
@@ -319,7 +362,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     };
   }, [
     name, tagline, type, description, logo, coverImage, themeColor, phone, whatsapp,
-    email, address, city, currencySymbol, deliveryFee, minOrderValue,
+    email, address, city, state, pincode, gstin, googleReviewUrl, currencySymbol, deliveryFee, minOrderValue,
     taxRate, enableCod, enableOnlinePayment, upiId, upiQrImage, checkoutMode, socialLinks,
     seoMetaTitle, seoMetaDescription, seoMetaImage, status,
     maintenanceMessage, maintenanceImage, business, onBusinessUpdated, DRAFT_KEY
@@ -336,13 +379,14 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     setType(business.type);
     setDescription(business.description || '');
     setLogo(business.logo || '');
-    setCoverImage(business.coverImage || '');
+    setCoverImage(business.coverImage || business.banner || business.designStudio?.heroBannerImage || '');
     setThemeColor(business.themeColor || '');
     setPhone(business.phone);
     setWhatsapp(business.whatsapp);
     setEmail(business.email || '');
     setAddress(business.address || '');
     setCity(business.city || '');
+    setGoogleReviewUrl(business.googleReviewUrl || business.reviewsConfig?.googleReviewUrl || '');
     setCurrencySymbol(business.currencySymbol || '₹');
     setDeliveryFee(business.deliveryFee ?? 0);
     setMinOrderValue(business.minOrderValue ?? 0);
@@ -399,6 +443,13 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       setIsSaving(true);
       setError(null);
 
+      const syncedDesignStudio = {
+        ...(business.designStudio || resolveDesignStudio(business)),
+        heroBannerImage: coverImage || '',
+        ...(themeColor.trim() ? { primaryColor: themeColor.trim() } : {}),
+        updatedAt: Date.now(),
+      };
+
       const payload: Partial<BusinessProfile> = {
         name: name.trim(),
         tagline: tagline.trim() || undefined,
@@ -406,7 +457,8 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
         description: description.trim() || undefined,
         logo: logo, // pass empty string to clear it in DB
         coverImage: coverImage, // pass empty string to clear it in DB
-        banner: coverImage, 
+        banner: coverImage,
+        designStudio: syncedDesignStudio,
         themeColor: themeColor.trim() || '',
         phone: phone.trim(),
         whatsapp: whatsapp.trim() || phone.trim(),
@@ -417,6 +469,16 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
         pincode: pincode.trim() || undefined,
         gstin: gstin.trim() || undefined,
         sellerGstin: gstin.trim() || undefined,
+        googleReviewUrl: googleReviewUrl.trim() || '',
+        ...(hasReviews || googleReviewUrl.trim()
+          ? {
+              reviewsConfig: {
+                ...(business.reviewsConfig || {}),
+                googleReviewUrl: googleReviewUrl.trim(),
+                bannerImage: coverImage || '',
+              },
+            }
+          : {}),
         currencySymbol: currencySymbol.trim() || '₹',
         deliveryFee: Number(deliveryFee) || 0,
         minOrderValue: Number(minOrderValue) || 0,
@@ -475,10 +537,10 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-[var(--t1)] font-heading">
-            Store Settings
+            {hasStorefront ? 'Store Settings' : `${primaryModuleMeta?.shortTag || 'Page'} Settings`}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--t2)] mt-0.5">
-            Configure branding, photos, contact numbers, and SEO.
+            Configure branding, hero banner, contact details, social links, and SEO.
           </p>
         </div>
 
@@ -491,7 +553,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
                 : 'text-[var(--t2)] hover:text-[var(--t1)]'
             }`}
           >
-            Store Profile
+            {hasStorefront ? 'Store Profile' : 'Page Profile'}
           </button>
           <button
             onClick={() => setActiveTab('seo')}
@@ -585,26 +647,26 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <ImageUploadInput
-              label="Store Logo"
+              label={hasStorefront ? 'Store Logo' : 'Brand Logo / Avatar'}
               value={logo}
               onChange={setLogo}
               aspectRatio="square"
               suggestedPresetType="logo"
-              helperText="Square icon (1:1) shown on cards, headers, and receipts. < 1MB recommended."
+              helperText="Square icon (1:1) shown on headers and cards. < 1MB recommended."
             />
 
             <ImageUploadInput
-              label="Store Cover Banner"
-              value={coverImage || business.banner || ''}
+              label={hasStorefront ? 'Store Cover Banner' : 'Page Cover Banner'}
+              value={coverImage}
               onChange={(val) => setCoverImage(val)}
               aspectRatio="banner"
               suggestedPresetType="banner"
-              helperText="Wide hero banner displayed on the top of your public storefront. < 1MB recommended."
+              helperText="Wide hero banner displayed at the top of your public page. Syncs live with Design Studio."
             />
           </div>
         </div>
 
-        {/* Storefront Theme & Brand Color */}
+        {/* Page Theme & Brand Color */}
         {(() => {
           const recommendedPreset = getRecommendedPresetForBusinessType(type);
           const effectivePreviewColor = themeColor.trim() || recommendedPreset.color;
@@ -612,7 +674,9 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             { type, themeColor: themeColor.trim() || undefined },
             effectivePreviewColor
           );
-          const verticalLabel = BUSINESS_TYPES[type]?.label || 'Your Store';
+          const verticalLabel = hasStorefront
+            ? BUSINESS_TYPES[type]?.label || 'Your Store'
+            : primaryModuleMeta?.label || 'Public Page';
 
           return (
             <div className="p-6 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-5">
@@ -620,10 +684,10 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
                 <div>
                   <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
                     <Palette className="w-4 h-4 text-emerald-600" />
-                    Storefront Theme &amp; Brand Color
+                    {hasStorefront ? 'Storefront Theme & Brand Color' : 'Public Page Theme & Brand Color'}
                   </h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    Match your storefront accent buttons and fallback hero banner to your brand. Leave untouched to keep your current look.
+                    Match your public page accent buttons and fallback hero banner to your brand.
                   </p>
                 </div>
                 {themeColor && (
@@ -782,7 +846,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Store / Business Name *
+                {hasStorefront ? 'Store / Business Name *' : 'Page / Brand Name *'}
               </label>
               <input
                 type="text"
@@ -793,22 +857,36 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Business Type / Vertical
-              </label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as BusinessType)}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-              >
-                {Object.entries(BUSINESS_TYPES).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {hasStorefront ? (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Business Type / Vertical
+                </label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as BusinessType)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                >
+                  {Object.entries(BUSINESS_TYPES).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Active Workspace Tool
+                </label>
+                <div className="w-full px-3 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-2">
+                  <span className="truncate">{primaryModuleMeta?.label || 'Standalone Public Page'}</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 shrink-0">
+                    Focused Mode
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
@@ -819,20 +897,24 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
               type="text"
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
-              placeholder="e.g. Authentic Homemade Andhra Pickles & Podis"
+              placeholder={
+                hasReviews && !hasStorefront
+                  ? 'e.g. Verified Customer Reviews & Google Feedback Hub'
+                  : 'e.g. Authentic Homemade Andhra Pickles & Podis'
+              }
               className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
           <div>
             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Store Description / About
+              {hasStorefront ? 'Store Description / About' : 'Page Description / About'}
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              placeholder="Tell customers about your craftsmanship, hygiene standards, or story..."
+              placeholder="Tell visitors about your brand, quality standards, or story..."
               className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
             />
           </div>
@@ -943,19 +1025,40 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                GSTIN / Reg No. (Optional)
+            {hasPaidModules && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  GSTIN / Reg No. (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={gstin}
+                  onChange={(e) => setGstin(e.target.value)}
+                  placeholder="e.g. 36AAAAA0000A1Z5"
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono uppercase"
+                />
+              </div>
+            )}
+          </div>
+
+          {(hasReviews || hasStorefront) && (
+            <div className="pt-2 border-t border-slate-100">
+              <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <BrandSocialIcon platform="google" className="w-3.5 h-3.5" />
+                <span>Google Review / Maps GMB Link</span>
               </label>
               <input
-                type="text"
-                value={gstin}
-                onChange={(e) => setGstin(e.target.value)}
-                placeholder="e.g. 36AAAAA0000A1Z5"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono uppercase"
+                type="url"
+                value={googleReviewUrl}
+                onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                placeholder="https://g.page/r/.../review or https://maps.google.com/..."
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               />
+              <p className="text-[10px] text-slate-500 mt-1">
+                Powers the "Review Us on Google" floating button and GMB badge on your public Reviews page.
+              </p>
             </div>
-          </div>
+          )}
         </div>
 
                 
@@ -1011,11 +1114,12 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             </button>
           </div>
         </div>
-{/* Commerce & Pricing Terms */}
+{/* Commerce & Pricing Terms — strictly shown for Commerce / Paid Modules */}
+        {(hasStorefront || hasDigitalProducts) ? (
         <div className="p-6 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-4">
           <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-emerald-600" />
-            Commerce & Checkout Rules
+            Commerce &amp; Checkout Rules
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -1216,6 +1320,44 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             </div>
           </div>
         </div>
+        ) : hasPaidModules ? (
+        <div className="p-6 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-4">
+          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-emerald-600" />
+            Currency &amp; Direct UPI Preferences
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Currency Symbol
+              </label>
+              <select
+                value={currencySymbol}
+                onChange={(e) => setCurrencySymbol(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="₹">₹ (INR)</option>
+                <option value="$">$ (USD)</option>
+                <option value="€">€ (EUR)</option>
+                <option value="£">£ (GBP)</option>
+                <option value="AED">AED</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Direct UPI ID (Optional)
+              </label>
+              <input
+                type="text"
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="yourname@okhdfcbank"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+        </div>
+        ) : null}
 
         {/* Browser & Push Notifications Permission Status */}
         <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-2xs space-y-4">
@@ -1324,8 +1466,14 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
                 <Store className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Shop Maintenance & Closed Mode</h3>
-                <p className="text-[11px] text-slate-600">Temporarily pause orders when closed for days, restocking, or holidays.</p>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {hasStorefront ? 'Shop Maintenance & Closed Mode' : 'Public Page Maintenance Mode'}
+                </h3>
+                <p className="text-[11px] text-slate-600">
+                  {hasStorefront
+                    ? 'Temporarily pause orders when closed for days, restocking, or holidays.'
+                    : 'Temporarily pause public submissions while updating your page.'}
+                </p>
               </div>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
@@ -1337,7 +1485,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
               />
               <div className="w-11 h-6 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
               <span className="ml-2 text-xs font-bold text-slate-700">
-                {status === 'maintenance' ? 'Maintenance ON' : 'Store Open'}
+                {status === 'maintenance' ? 'Maintenance ON' : 'Page Live'}
               </span>
             </label>
           </div>

@@ -19,6 +19,8 @@ import { BusinessProfile, CustomQuoteRequest } from '../../types';
 import { getCustomQuoteRequest, acceptQuotePayment } from '../../services/firebaseService';
 import { loadRazorpayScript } from '../../services/razorpayService';
 import { SmartImage } from '../common/SmartImage';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
 
 interface QuotePaymentViewProps {
   business: BusinessProfile;
@@ -31,6 +33,7 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
   requestId,
   onBackToStorefront,
 }) => {
+  const themeTokens = resolveModuleThemeTokens(business);
   const [request, setRequest] = useState<CustomQuoteRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
@@ -263,7 +266,7 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
             </div>
           )}
 
-          <div className="space-y-1">
+          <div className="space-y-1 flex-1 min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
               Official Price Proposal
             </span>
@@ -273,6 +276,14 @@ export const QuotePaymentView: React.FC<QuotePaymentViewProps> = ({
             <p className="text-xs text-slate-500">
               Custom Order Reference: <strong className="font-mono text-slate-700">{request.requestNumber}</strong>
             </p>
+            <PublicSocialContactBar
+              business={business}
+              isDark={false}
+              primaryColor={themeTokens.primaryColor}
+              align="start"
+              compact
+              className="pt-2"
+            />
           </div>
         </div>
 

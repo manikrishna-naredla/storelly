@@ -23,6 +23,10 @@ import { getCatalogItems, createBooking, getBookedSlotsForDate, recordAnalyticsE
 import { SafeImage } from '../common/SafeImage';
 import { resolveProductPricing } from '../../utils/pricingHelper';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface StandaloneConsultationViewProps {
   business: BusinessProfile;
@@ -44,6 +48,7 @@ export const StandaloneConsultationView: React.FC<StandaloneConsultationViewProp
   onBackToDashboard,
   isOwner = false,
 }) => {
+  const themeTokens = resolveModuleThemeTokens(business);
   const [services, setServices] = useState<CatalogItem[]>([]);
   const [selectedService, setSelectedService] = useState<CatalogItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -199,7 +204,18 @@ export const StandaloneConsultationView: React.FC<StandaloneConsultationViewProp
   const isProfileVerified = Boolean(business.isVerified || (business as any).verified);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-blue-100 selection:text-blue-900">
+    <div
+      className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-blue-100 selection:text-blue-900"
+      style={
+        themeTokens.presetId
+          ? {
+              fontFamily: themeTokens.fontCss,
+              backgroundColor: themeTokens.backgroundColor,
+              backgroundImage: themeTokens.backgroundGradient,
+            }
+          : undefined
+      }
+    >
       {/* Explicit Owner Preview Header */}
       {isOwner && onBackToDashboard && (
         <div className="sticky top-0 z-50 bg-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md">
@@ -220,7 +236,34 @@ export const StandaloneConsultationView: React.FC<StandaloneConsultationViewProp
 
       {/* Hero Header */}
       <header className="bg-white border-b border-slate-200">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <PublicModuleHeroBanner
+          business={business}
+          primaryColor={themeTokens.primaryColor}
+          heightClass="h-32 sm:h-44"
+        />
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-3.5 pb-7 sm:py-9 space-y-5">
+          {/* Top Utility Action Bar */}
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 whitespace-nowrap truncate">
+                <Video className="w-3 h-3 text-blue-600 shrink-0" />
+                <span>1:1 Consultations</span>
+              </span>
+              {isProfileVerified && (
+                <span className="hidden xs:inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold items-center gap-1 shrink-0">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                  Verified
+                </span>
+              )}
+            </div>
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — 1:1 Consultation`}
+              shareText={`Book a 1:1 session with ${business.name}`}
+              primaryColor={themeTokens.primaryColor}
+            />
+          </div>
+
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-blue-50 border-2 border-blue-100 p-1 shrink-0 shadow-sm overflow-hidden flex items-center justify-center">
               <SafeImage
@@ -231,19 +274,7 @@ export const StandaloneConsultationView: React.FC<StandaloneConsultationViewProp
               />
             </div>
 
-            <div className="space-y-2 flex-1">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
-                  <Video className="w-3 h-3 text-blue-600" />
-                  1:1 Consultations
-                </span>
-                {isProfileVerified && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                    Verified Creator
-                  </span>
-                )}
-              </div>
+            <div className="space-y-2 flex-1 min-w-0">
 
               <h1 className="text-2xl sm:text-3xl font-black font-heading tracking-tight text-slate-900">
                 {business.name}
@@ -263,6 +294,15 @@ export const StandaloneConsultationView: React.FC<StandaloneConsultationViewProp
                   Google Meet / Video Call
                 </span>
               </div>
+
+              <PublicSocialContactBar
+                business={business}
+                isDark={false}
+                primaryColor={themeTokens.primaryColor}
+                align="start"
+                compact
+                className="pt-2 justify-center sm:justify-start"
+              />
             </div>
           </div>
         </div>

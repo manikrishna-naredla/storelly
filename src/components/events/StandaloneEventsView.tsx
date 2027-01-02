@@ -27,6 +27,9 @@ import { getEvents, cleanupStaleEventHolds, recordAnalyticsEvent } from '../../s
 import { SafeImage } from '../common/SafeImage';
 import { SmartImage } from '../common/SmartImage';
 import { EventCheckoutModal } from '../storefront/EventCheckoutModal';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
 
 interface StandaloneEventsViewProps {
   business: BusinessProfile;
@@ -39,6 +42,7 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
   onBackToDashboard,
   isOwner = false,
 }) => {
+  const themeTokens = resolveModuleThemeTokens(business);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -149,7 +153,7 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
       `⚡ *Capacity Limit:* ${event.seatsRemaining ?? Math.max(0, event.capacity - event.ticketsSold)} seats left of ${event.capacity} total!\n\n` +
       `👉 *Book your seat directly here:* ${shareUrl}`
     );
-    window.open(`https://api.whatsapp.com/send?text=${message}`, '_blank');
+    window.open(`https://api.whatsapp.com/send?text=${message}`, '_blank', 'noopener,noreferrer');
     setSharingEventId(null);
   };
 
@@ -158,7 +162,18 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
   const isProfileVerified = Boolean(business.isVerified || (business as any).verified);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+    <div
+      className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900"
+      style={
+        themeTokens.presetId
+          ? {
+              fontFamily: themeTokens.fontCss,
+              backgroundColor: themeTokens.backgroundColor,
+              backgroundImage: themeTokens.backgroundGradient,
+            }
+          : undefined
+      }
+    >
       {/* Explicit Owner Preview Header */}
       {isOwner && onBackToDashboard && (
         <div className="sticky top-0 z-50 bg-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md">
@@ -194,6 +209,18 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
             <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#10b981_1px,transparent_1px)] [background-size:16px_16px]" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30" />
+          <div className="absolute top-3 right-3 sm:top-4 sm:right-6 z-20">
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — Events & Workshops`}
+              shareText={`Explore upcoming sessions hosted by ${business.name}`}
+              primaryColor={themeTokens.primaryColor}
+              bgColor="rgba(15,23,42,0.72)"
+              borderColor="rgba(255,255,255,0.22)"
+              textColor="#FFFFFF"
+              isDark
+            />
+          </div>
         </div>
 
         {/* Profile Info Overlay */}
@@ -241,6 +268,15 @@ export const StandaloneEventsView: React.FC<StandaloneEventsViewProps> = ({
                   <span>Atomic Seat Allocation Guarantee</span>
                 </span>
               </div>
+
+              <PublicSocialContactBar
+                business={business}
+                isDark={false}
+                primaryColor={themeTokens.primaryColor}
+                align="start"
+                compact
+                className="pt-2 justify-center sm:justify-start"
+              />
             </div>
           </div>
         </div>

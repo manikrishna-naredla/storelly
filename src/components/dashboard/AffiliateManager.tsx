@@ -823,7 +823,7 @@ export const AffiliateManager: React.FC<AffiliateManagerProps> = ({
           isOpen={true}
           title="Delete Recommendation?"
           message={`Are you sure you want to remove "${itemToDelete.title}" from your recommendations? This action cannot be undone.`}
-          confirmLabel="Delete"
+          confirmText="Delete"
           isDestructive={true}
           onConfirm={handleDelete}
           onCancel={() => setItemToDelete(null)}

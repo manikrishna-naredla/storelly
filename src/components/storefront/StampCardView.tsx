@@ -29,6 +29,10 @@ import {
 } from '../../services/growthModulesService';
 import { useGrowthModuleAnalytics } from '../../hooks/useModuleAnalytics';
 import { PublicModuleUnavailableView } from '../common/PublicModuleUnavailableView';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface StampCardViewProps {
   business: BusinessProfile;
@@ -43,8 +47,9 @@ export const StampCardView: React.FC<StampCardViewProps> = ({
 }) => {
   const [settings, setSettings] = useState<StampCardSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const themeTokens = resolveModuleThemeTokens(business);
 
-  useGrowthModuleAnalytics(business.id, 'stamp_card');
+  useGrowthModuleAnalytics(business.id, 'stamp_card', { disableAutoView: isExplicitPreview });
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -255,41 +260,84 @@ export const StampCardView: React.FC<StampCardViewProps> = ({
     typeof settings.shopLat === 'number' && typeof settings.shopLng === 'number';
 
   return (
-    <div className="min-h-screen bg-[#F6FAF7] py-6 px-4 sm:py-10">
-      <div className="max-w-md mx-auto space-y-4">
-        {/* Top Store Header */}
-        <div className="flex items-center justify-between">
-          <a
-            href={`/${business.slug}/hub`}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#14532D] hover:underline"
+    <div
+      className="min-h-screen flex flex-col"
+      style={{
+        backgroundColor: themeTokens.backgroundColor,
+        backgroundImage: themeTokens.backgroundGradient,
+        color: themeTokens.textColor,
+        fontFamily: themeTokens.fontCss,
+      }}
+    >
+      {isExplicitPreview && onBackToDashboard && (
+        <div
+          className="sticky top-0 z-50 text-white px-4 py-2 text-xs flex items-center justify-between shadow-sm"
+          style={{ backgroundColor: themeTokens.primaryColor }}
+        >
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-300" aria-hidden="true" />
+            <span className="font-bold">Owner Preview</span>
+            <span className="text-white/80 hidden sm:inline">
+              • Digital Loyalty Stamp Card (/{business.slug}/stamp)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onBackToDashboard}
+            className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 font-bold flex items-center gap-1 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Counter Hub
-          </a>
-          <a
-            href={`/${business.slug}`}
-            className="text-xs font-semibold text-slate-500 hover:text-[#0F172A]"
-          >
-            Full Store →
-          </a>
+            Dashboard
+          </button>
         </div>
+      )}
 
-        {/* Main Loyalty Card */}
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-          {/* Forest Green Brand Strip */}
-          <div className="bg-[#14532D] text-white p-5 sm:p-6">
-            <div className="flex items-center gap-3.5">
-              {business.logo ? (
-                <img
-                  src={business.logo}
-                  alt={business.name}
-                  className="w-12 h-12 rounded-2xl object-cover bg-white border border-white/20 shrink-0"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center text-lg font-extrabold shrink-0">
-                  {business.name.slice(0, 1).toUpperCase()}
-                </div>
-              )}
+      <div className="flex-1 py-6 px-4 sm:py-10">
+        <div className="max-w-md mx-auto space-y-4">
+          {/* Top Store Header */}
+          <div className="flex items-center justify-between gap-2">
+            <a
+              href={`/${business.slug}/hub`}
+              className="inline-flex items-center gap-1.5 text-xs font-bold hover:underline shrink-0"
+              style={{ color: themeTokens.primaryColor }}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Counter Hub
+            </a>
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — Loyalty Stamp Card`}
+              shareText={`Collect stamps and unlock rewards at ${business.name}`}
+              primaryColor={themeTokens.primaryColor}
+              borderColor={themeTokens.borderColor}
+              bgColor={themeTokens.isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF'}
+              textColor={themeTokens.textColor}
+              isDark={themeTokens.isDark}
+              storeLabel="Store"
+            />
+          </div>
+
+          {/* Main Loyalty Card */}
+          <div className="bg-white text-[#0F172A] rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <PublicModuleHeroBanner
+              business={business}
+              primaryColor={themeTokens.primaryColor}
+              heightClass="h-28 sm:h-36"
+            />
+            {/* Brand Strip */}
+            <div className="text-white p-5 sm:p-6" style={{ backgroundColor: themeTokens.primaryColor }}>
+              <div className="flex items-center gap-3.5">
+                {business.logo || business.profileImage ? (
+                  <img
+                    src={business.logo || business.profileImage}
+                    alt={business.name}
+                    className="w-12 h-12 rounded-2xl object-cover bg-white border border-white/20 shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center text-lg font-extrabold shrink-0">
+                    {business.name.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-emerald-200 truncate">{business.name}</p>
                 <h1 className="text-xl font-extrabold tracking-tight leading-snug">
@@ -498,6 +546,15 @@ export const StampCardView: React.FC<StampCardViewProps> = ({
             </div>
           </div>
         </div>
+
+        <PublicSocialContactBar
+          business={business}
+          isDark={themeTokens.isDark}
+          primaryColor={themeTokens.primaryColor}
+          align="center"
+          compact
+        />
+      </div>
       </div>
     </div>
   );

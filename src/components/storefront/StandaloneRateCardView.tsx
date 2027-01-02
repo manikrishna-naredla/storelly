@@ -6,15 +6,15 @@ import {
   MapPin,
   MessageCircle,
   Search,
-  Store,
   X,
 } from 'lucide-react';
 import { BusinessProfile, RateCardItem } from '../../types';
-import { getStorefrontUrl } from '../../services/firebaseService';
 import { buildWhatsAppLink } from '../../services/counterModulesService';
 import { listRateCardItems } from '../../services/standaloneModulesService';
 import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
 import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface StandaloneRateCardViewProps {
   business: BusinessProfile;
@@ -125,70 +125,78 @@ export const StandaloneRateCardView: React.FC<StandaloneRateCardViewProps> = ({
 
       {/* Brand Header */}
       <header
-        className="border-b"
+        className="border-b overflow-hidden"
         style={{
           backgroundColor: themeTokens.surfaceColor,
           borderColor: themeTokens.borderColor,
         }}
       >
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 space-y-3">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              {business.logo || business.profileImage ? (
-                <img
-                  src={business.logo || business.profileImage}
-                  alt={business.name}
-                  className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0 bg-white"
-                />
-              ) : (
-                <div
-                  className="w-12 h-12 rounded-2xl text-white font-extrabold text-lg flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: themeTokens.primaryColor }}
-                >
-                  {business.name.slice(0, 1).toUpperCase()}
-                </div>
+        <PublicModuleHeroBanner
+          business={business}
+          primaryColor={themeTokens.primaryColor}
+          heightClass="h-32 sm:h-44"
+        />
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-3.5 pb-5 space-y-3">
+          <div
+            className="flex items-center justify-between gap-2 pb-3 border-b"
+            style={{ borderColor: themeTokens.borderColor }}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider truncate"
+                style={{ color: themeTokens.primaryColor }}
+              >
+                <ListOrdered className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {business.type === 'restaurant' || business.type === 'bakery' || business.type === 'hotel'
+                    ? 'QR Table Digital Menu'
+                    : 'Rate Card & Price List'}
+                </span>
+              </span>
+              {(business.type === 'restaurant' || business.type === 'bakery' || business.type === 'hotel') && (
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[#14532D] text-[10px] font-bold shrink-0">
+                  Pay at Counter
+                </span>
               )}
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider"
-                    style={{ color: themeTokens.primaryColor }}
-                  >
-                    <ListOrdered className="w-3 h-3" />
-                    {business.type === 'restaurant' || business.type === 'bakery' || business.type === 'hotel'
-                      ? 'QR Table Digital Menu'
-                      : 'Rate Card & Price List'}
-                  </div>
-                  {(business.type === 'restaurant' || business.type === 'bakery' || business.type === 'hotel') && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[#14532D] text-[10px] font-bold">
-                      Pay at Counter
-                    </span>
-                  )}
-                </div>
-                <h1 className="text-lg sm:text-xl font-extrabold truncate" style={{ color: themeTokens.textColor }}>
-                  {business.name}
-                </h1>
-                {(business.city || business.address) && (
-                  <p className="text-xs flex items-center gap-1 truncate" style={{ color: themeTokens.mutedTextColor }}>
-                    <MapPin className="w-3 h-3 shrink-0" style={{ color: themeTokens.primaryColor }} />
-                    <span className="truncate">{business.city || business.address}</span>
-                  </p>
-                )}
-              </div>
             </div>
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — Rate Card & Menu`}
+              shareText={`Explore the price list and menu of ${business.name}`}
+              primaryColor={themeTokens.primaryColor}
+              borderColor={themeTokens.borderColor}
+              bgColor={themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor}
+              textColor={themeTokens.textColor}
+              isDark={themeTokens.isDark}
+            />
+          </div>
 
-            <a
-              href={getStorefrontUrl(business)}
-              className="px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-              style={{
-                backgroundColor: themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor,
-                borderColor: themeTokens.borderColor,
-                color: themeTokens.textColor,
-              }}
-            >
-              <Store className="w-3.5 h-3.5" style={{ color: themeTokens.primaryColor }} />
-              <span>Main Page</span>
-            </a>
+          <div className="flex items-center gap-3.5 min-w-0">
+            {business.logo || business.profileImage ? (
+              <img
+                src={business.logo || business.profileImage}
+                alt={business.name}
+                className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0 bg-white"
+              />
+            ) : (
+              <div
+                className="w-12 h-12 rounded-2xl text-white font-extrabold text-lg flex items-center justify-center shrink-0"
+                style={{ backgroundColor: themeTokens.primaryColor }}
+              >
+                {business.name.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-extrabold truncate" style={{ color: themeTokens.textColor }}>
+                {business.name}
+              </h1>
+              {(business.city || business.address) && (
+                <p className="text-xs flex items-center gap-1 truncate" style={{ color: themeTokens.mutedTextColor }}>
+                  <MapPin className="w-3 h-3 shrink-0" style={{ color: themeTokens.primaryColor }} />
+                  <span className="truncate">{business.city || business.address}</span>
+                </p>
+              )}
+            </div>
           </div>
           <PublicSocialContactBar
             business={business}
@@ -230,9 +238,14 @@ export const StandaloneRateCardView: React.FC<StandaloneRateCardViewProps> = ({
                 onClick={() => setSelectedSection('all')}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                   selectedSection === 'all'
-                    ? 'bg-[#14532D] text-white border-[#14532D]'
-                    : 'bg-white text-[#0F172A] border-slate-200 hover:border-[#14532D]/40'
+                    ? 'text-white'
+                    : 'bg-white text-[#0F172A] border-slate-200 hover:border-slate-300'
                 }`}
+                style={
+                  selectedSection === 'all'
+                    ? { backgroundColor: themeTokens.primaryColor, borderColor: themeTokens.primaryColor }
+                    : undefined
+                }
               >
                 All ({items.length})
               </button>
@@ -243,9 +256,14 @@ export const StandaloneRateCardView: React.FC<StandaloneRateCardViewProps> = ({
                   onClick={() => setSelectedSection(sec)}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                     selectedSection === sec
-                      ? 'bg-[#14532D] text-white border-[#14532D]'
-                      : 'bg-white text-[#0F172A] border-slate-200 hover:border-[#14532D]/40'
+                      ? 'text-white'
+                      : 'bg-white text-[#0F172A] border-slate-200 hover:border-slate-300'
                   }`}
+                  style={
+                    selectedSection === sec
+                      ? { backgroundColor: themeTokens.primaryColor, borderColor: themeTokens.primaryColor }
+                      : undefined
+                  }
                 >
                   {sec}
                 </button>

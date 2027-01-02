@@ -8,7 +8,6 @@ import {
   Phone,
   ShoppingBag,
   Sparkles,
-  Store,
   User,
 } from 'lucide-react';
 import {
@@ -31,6 +30,10 @@ import { useGrowthModuleAnalytics } from '../../hooks/useModuleAnalytics';
 import { sanitizePhoneNumberInput } from '../../utils/phoneHelper';
 import { ReelCodeSearchBar } from './ReelCodeSearchBar';
 import { SafeImage } from '../common/SafeImage';
+import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { PublicHeaderActionBar } from '../common/PublicHeaderActionBar';
+import { PublicModuleHeroBanner } from '../common/PublicModuleHeroBanner';
 
 interface StandaloneReelFinderViewProps {
   business: BusinessProfile;
@@ -47,6 +50,7 @@ export const StandaloneReelFinderView: React.FC<StandaloneReelFinderViewProps> =
   const [bioLinks, setBioLinks] = useState<BioLink[]>([]);
   const [affiliateProducts, setAffiliateProducts] = useState<AffiliateProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const themeTokens = resolveModuleThemeTokens(business);
 
   // Optional Reel Drop Alert signup -> feeds unified CRM with source: 'reel_finder'
   const [alertName, setAlertName] = useState('');
@@ -185,13 +189,24 @@ export const StandaloneReelFinderView: React.FC<StandaloneReelFinderViewProps> =
   };
 
   return (
-    <div className="min-h-screen bg-[#F6FAF7] text-[#0F172A] flex flex-col">
+    <div
+      className="min-h-screen flex flex-col"
+      style={{
+        backgroundColor: themeTokens.backgroundColor,
+        backgroundImage: themeTokens.backgroundGradient,
+        color: themeTokens.textColor,
+        fontFamily: themeTokens.fontCss,
+      }}
+    >
       {isOwner && onBackToDashboard && (
-        <div className="sticky top-0 z-50 bg-[#14532D] text-white px-4 py-2 text-xs flex items-center justify-between shadow-sm">
+        <div
+          className="sticky top-0 z-50 text-white px-4 py-2 text-xs flex items-center justify-between shadow-sm"
+          style={{ backgroundColor: themeTokens.primaryColor }}
+        >
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-300" aria-hidden="true" />
             <span className="font-bold">Owner Preview</span>
-            <span className="text-emerald-100 hidden sm:inline">
+            <span className="text-white/80 hidden sm:inline">
               • Standalone Reel Code Finder (/{business.slug}/reels)
             </span>
           </div>
@@ -207,8 +222,42 @@ export const StandaloneReelFinderView: React.FC<StandaloneReelFinderViewProps> =
       )}
 
       {/* Brand Header */}
-      <header className="bg-white border-b border-emerald-900/10">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4">
+      <header
+        className="border-b overflow-hidden"
+        style={{
+          backgroundColor: themeTokens.surfaceColor,
+          borderColor: themeTokens.borderColor,
+        }}
+      >
+        <PublicModuleHeroBanner
+          business={business}
+          primaryColor={themeTokens.primaryColor}
+          heightClass="h-32 sm:h-44"
+        />
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-3.5 pb-5 space-y-3">
+          <div
+            className="flex items-center justify-between gap-2 pb-3 border-b"
+            style={{ borderColor: themeTokens.borderColor }}
+          >
+            <span
+              className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider truncate"
+              style={{ color: themeTokens.primaryColor }}
+            >
+              <Hash className="w-3 h-3 shrink-0" />
+              <span className="truncate">Reel Code Instant Finder</span>
+            </span>
+            <PublicHeaderActionBar
+              business={business}
+              shareTitle={`${business.name} — Reel Code Finder`}
+              shareText={`Find featured products from ${business.name} reels instantly`}
+              primaryColor={themeTokens.primaryColor}
+              borderColor={themeTokens.borderColor}
+              bgColor={themeTokens.isDark ? 'rgba(255,255,255,0.08)' : themeTokens.backgroundColor}
+              textColor={themeTokens.textColor}
+              isDark={themeTokens.isDark}
+            />
+          </div>
+
           <div className="flex items-center gap-3 min-w-0">
             {business.logo || business.profileImage ? (
               <img
@@ -217,28 +266,27 @@ export const StandaloneReelFinderView: React.FC<StandaloneReelFinderViewProps> =
                 className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0 bg-white"
               />
             ) : (
-              <div className="w-12 h-12 rounded-2xl bg-[#14532D] text-white font-extrabold text-lg flex items-center justify-center shrink-0">
+              <div
+                className="w-12 h-12 rounded-2xl text-white font-extrabold text-lg flex items-center justify-center shrink-0"
+                style={{ backgroundColor: themeTokens.primaryColor }}
+              >
                 {business.name.slice(0, 1).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#166534]">
-                <Hash className="w-3 h-3" />
-                Reel Code Instant Finder
-              </div>
-              <h1 className="text-lg sm:text-xl font-extrabold text-[#0F172A] truncate">
+              <h1 className="text-lg sm:text-xl font-extrabold truncate" style={{ color: themeTokens.textColor }}>
                 {business.name}
               </h1>
             </div>
           </div>
 
-          <a
-            href={`/store/${business.slug}`}
-            className="px-3 py-2 rounded-xl bg-[#F6FAF7] border border-[#14532D]/20 text-[#14532D] hover:bg-emerald-50 text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-          >
-            <Store className="w-3.5 h-3.5" />
-            <span>Store</span>
-          </a>
+          <PublicSocialContactBar
+            business={business}
+            isDark={themeTokens.isDark}
+            primaryColor={themeTokens.primaryColor}
+            align="start"
+            compact
+          />
         </div>
       </header>
 
@@ -410,8 +458,8 @@ export const StandaloneReelFinderView: React.FC<StandaloneReelFinderViewProps> =
         )}
       </main>
 
-      <footer className="py-5 text-center text-xs text-slate-500">
-        Powered by <span className="font-bold text-[#14532D]">PageBee.in</span>
+      <footer className="py-5 text-center text-xs" style={{ color: themeTokens.mutedTextColor }}>
+        Powered by <span className="font-bold" style={{ color: themeTokens.primaryColor }}>PageBee.in</span>
       </footer>
     </div>
   );

@@ -20,6 +20,7 @@ import { firestoreSyncManager } from './firestoreSyncService';
 import { deleteImageFromStorage, uploadToCloudinary } from './cloudinary';
 import {
   cachedFirestoreRead,
+  evictLocalCacheKeys,
   invalidateReadCache,
   isFirestoreQuotaError,
   isQuotaCooldownActive,
@@ -668,6 +669,11 @@ export async function forceSyncLocalToFirestore() {
 const slugMemoryCache = new Map<string, { business: BusinessProfile; expiresAt: number }>();
 
 function cacheSlugInMemory(biz: BusinessProfile, requestedSlug?: string) {
+  for (const [existingKey, entry] of Array.from(slugMemoryCache.entries())) {
+    if (entry?.business?.id === biz.id) {
+      slugMemoryCache.delete(existingKey);
+    }
+  }
   const expiresAt = Date.now() + 5 * 60_000;
   const keys = new Set<string>();
   if (requestedSlug) keys.add(requestedSlug.trim().toLowerCase().replace(/^@/, ''));
@@ -1399,6 +1405,12 @@ export async function updateBusiness(
       cacheSlugInMemory(merged);
       syncBusinessesToServerCache([merged]);
     }
+    evictLocalCacheKeys(
+      `storelly_store_cache_${businessId}`,
+      `storelly_portfolio_cache_${businessId}`,
+      `storelly_bio_cache_${businessId}`,
+      `storelly_reviews_cache_${businessId}`
+    );
   } catch (err) {
     console.warn('Firestore updateBusiness error:', err);
     throw err;
@@ -1554,6 +1566,7 @@ export async function createCategory(businessId: string, data: Omit<Category, 'i
     const sanitized = sanitizeForFirestore(category);
     await setDoc(catDocRef, sanitized);
     invalidateReadCache(`categories:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   } catch (err) {
     console.error('Firestore createCategory error:', err);
     throw err;
@@ -1570,6 +1583,7 @@ export async function updateCategory(businessId: string, catId: string, data: Pa
     const docRef = doc(db, 'businesses', businessId, 'categories', catId);
     await setDoc(docRef, sanitized, { merge: true });
     invalidateReadCache(`categories:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   } catch (err) {
     console.error('Firestore updateCategory error:', err);
     throw err;
@@ -1581,6 +1595,7 @@ export async function deleteCategory(businessId: string, catId: string): Promise
     const docRef = doc(db, 'businesses', businessId, 'categories', catId);
     await deleteDoc(docRef);
     invalidateReadCache(`categories:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   } catch (err) {
     console.error('Firestore deleteCategory error:', err);
     throw err;
@@ -1597,6 +1612,7 @@ export async function reorderCategories(businessId: string, orderedCategoryIds: 
     });
     await Promise.all(updatePromises);
     invalidateReadCache(`categories:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   } catch (err) {
     console.error('Firestore reorderCategories error:', err);
     throw err;
@@ -1681,6 +1697,7 @@ export async function createCatalogItem(
   } finally {
     invalidateReadCache(`catalog:${businessId}`);
     invalidateReadCache(`analytics:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`, `storelly_offline_catalog_${businessId}`);
     finishSync();
   }
   return item;
@@ -1716,6 +1733,7 @@ export async function updateCatalogItem(businessId: string, itemId: string, data
     throw err;
   } finally {
     invalidateReadCache(`catalog:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`, `storelly_offline_catalog_${businessId}`);
     finishSync();
   }
 }
@@ -1735,6 +1753,7 @@ export async function deleteCatalogItem(businessId: string, itemId: string): Pro
   } finally {
     invalidateReadCache(`catalog:${businessId}`);
     invalidateReadCache(`analytics:${businessId}`);
+    evictLocalCacheKeys(`storelly_store_cache_${businessId}`, `storelly_offline_catalog_${businessId}`);
     finishSync();
   }
 }
@@ -2460,6 +2479,11 @@ export async function createReview(
 
   await setDoc(reviewDocRef, sanitizeForFirestore(review));
   invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_offline_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 
   // Upsert customer CRM record
   await upsertCustomerFromReview(businessId, review);
@@ -2486,6 +2510,11 @@ export async function replyToReview(businessId: string, reviewId: string, reply:
     replyAt: Date.now(),
   }));
   invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_offline_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 }
 
 export async function updateReview(businessId: string, reviewId: string, updates: Partial<Review>): Promise<void> {
@@ -2501,21 +2530,37 @@ export async function updateReview(businessId: string, reviewId: string, updates
   }
   await updateDoc(docRef, sanitizeForFirestore(updatePayload));
   invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_offline_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 }
 
 export async function updateReviewStatus(businessId: string, reviewId: string, status: 'published' | 'hidden' | 'pending'): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'reviews', reviewId);
   await updateDoc(docRef, sanitizeForFirestore({
     status,
+    isApproved: status === 'published',
     updatedAt: Date.now(),
   }));
   invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_offline_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 }
 
 export async function deleteReview(businessId: string, reviewId: string): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'reviews', reviewId);
   await deleteDoc(docRef);
   invalidateReadCache(`reviews:${businessId}`);
+  evictLocalCacheKeys(
+    `storelly_reviews_cache_${businessId}`,
+    `storelly_offline_reviews_${businessId}`,
+    `storelly_store_cache_${businessId}`
+  );
 }
 
 /**
@@ -2717,6 +2762,7 @@ export async function createOffer(
 
   await setDoc(offerDocRef, sanitizeForFirestore(offer));
   invalidateReadCache(`offers:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   return offer;
 }
 
@@ -2724,12 +2770,14 @@ export async function updateOffer(businessId: string, offerId: string, data: Par
   const docRef = doc(db, 'businesses', businessId, 'offers', offerId);
   await updateDoc(docRef, sanitizeForFirestore(data));
   invalidateReadCache(`offers:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 }
 
 export async function deleteOffer(businessId: string, offerId: string): Promise<void> {
   const docRef = doc(db, 'businesses', businessId, 'offers', offerId);
   await deleteDoc(docRef);
   invalidateReadCache(`offers:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3379,6 +3427,7 @@ export const createBioLink = async (businessId: string, data: any) => {
   const tempId = tempDocRef.id;
   saveLocalBioLinks(businessId, sortBioLinks([...current, { ...newLink, id: tempId }]));
   invalidateReadCache(`biolinks:${businessId}`);
+  evictLocalCacheKeys(`storelly_bio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 
   try {
     await setDoc(tempDocRef, sanitizeForFirestore(newLink));
@@ -3407,8 +3456,12 @@ export const updateBioLink = async (linkId: string, data: any) => {
       break;
     }
   }
-  if (matchedBusinessId) invalidateReadCache(`biolinks:${matchedBusinessId}`);
-  else invalidateReadCache('biolinks:');
+  if (matchedBusinessId) {
+    invalidateReadCache(`biolinks:${matchedBusinessId}`);
+    evictLocalCacheKeys(`storelly_bio_cache_${matchedBusinessId}`, `storelly_store_cache_${matchedBusinessId}`);
+  } else {
+    invalidateReadCache('biolinks:');
+  }
 
   try {
     const docRef = doc(db, 'biolinks', linkId);
@@ -3438,6 +3491,7 @@ export const deleteBioLink = async (linkId: string) => {
         bLinks.filter((l) => l.id !== linkId)
       );
       invalidateReadCache(`biolinks:${b.id}`);
+      evictLocalCacheKeys(`storelly_bio_cache_${b.id}`, `storelly_store_cache_${b.id}`);
       break;
     }
   }
@@ -3467,6 +3521,7 @@ export const updateBioLinksOrder = async (links: any[], fallbackBusinessId?: str
   if (resolvedBusinessId) {
     saveLocalBioLinks(resolvedBusinessId, normalizedLinks);
     invalidateReadCache(`biolinks:${resolvedBusinessId}`);
+    evictLocalCacheKeys(`storelly_bio_cache_${resolvedBusinessId}`, `storelly_store_cache_${resolvedBusinessId}`);
   }
 
   try {
@@ -3745,6 +3800,7 @@ export async function createPortfolioItem(
 
   const docRef = await addDoc(portfolioRef, cleanData);
   invalidateReadCache(`portfolio:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 
   return {
     id: docRef.id,
@@ -3769,6 +3825,7 @@ export async function updatePortfolioItem(
 
   await updateDoc(itemRef, cleanData);
   invalidateReadCache(`portfolio:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3800,6 +3857,7 @@ export async function deletePortfolioItem(
   const itemRef = doc(db, 'businesses', businessId, 'portfolio', itemId);
   await deleteDoc(itemRef);
   invalidateReadCache(`portfolio:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3816,6 +3874,7 @@ export async function reorderPortfolioItems(
   });
   await batch.commit();
   invalidateReadCache(`portfolio:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3867,6 +3926,7 @@ export async function createTestimonial(
 
   const docRef = await addDoc(testimonialsRef, cleanData);
   invalidateReadCache(`testimonials:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 
   return {
     id: docRef.id,
@@ -3891,6 +3951,7 @@ export async function updateTestimonial(
 
   await updateDoc(testimonialRef, cleanData);
   invalidateReadCache(`testimonials:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3907,6 +3968,7 @@ export async function deleteTestimonial(
   const testimonialRef = doc(db, 'businesses', businessId, 'testimonials', testimonialId);
   await deleteDoc(testimonialRef);
   invalidateReadCache(`testimonials:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3923,6 +3985,7 @@ export async function reorderTestimonials(
   });
   await batch.commit();
   invalidateReadCache(`testimonials:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -3942,6 +4005,21 @@ export async function updatePortfolioSettings(
     updatePayload.template = cleanSettings.templateId;
   }
   await updateDoc(bizRef, updatePayload);
+  const localList = getLocalBusinesses();
+  const existing = localList.find((b) => b.id === businessId);
+  if (existing) {
+    const merged: BusinessProfile = {
+      ...existing,
+      portfolioSettings: cleanSettings as PortfolioSettings,
+      ...(cleanSettings.templateId ? { template: cleanSettings.templateId } : {}),
+      updatedAt: updatePayload.updatedAt,
+    };
+    saveLocalBusiness(merged);
+    cacheSlugInMemory(merged);
+    syncBusinessesToServerCache([merged]);
+  }
+  invalidateReadCache(`portfolio:${businessId}`);
+  evictLocalCacheKeys(`storelly_portfolio_cache_${businessId}`, `storelly_store_cache_${businessId}`);
 }
 
 // ==========================================
@@ -4035,6 +4113,7 @@ export async function createEvent(
   const cleanData = sanitizeForFirestore(newEvent);
   await setDoc(newDocRef, cleanData);
   invalidateReadCache(`events:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   return newEvent;
 }
 
@@ -4053,6 +4132,7 @@ export async function updateEvent(
   });
   await updateDoc(eventRef, cleanData);
   invalidateReadCache(`events:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -4069,6 +4149,7 @@ export async function deleteEvent(
   const eventRef = doc(db, 'businesses', businessId, 'events', eventId);
   await deleteDoc(eventRef);
   invalidateReadCache(`events:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -4198,6 +4279,10 @@ export async function cancelEvent(
       failedRefundCount++;
     }
   }
+
+  invalidateReadCache(`events:${businessId}`);
+  invalidateReadCache(`tickets:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 
   return {
     event: { ...eventData, status: 'cancelled', cancellationReason },
@@ -4775,6 +4860,8 @@ export async function createCustomQuoteRequest(
     metadata: { requestId: newDocRef.id, requestNumber: requestNumber }
   });
 
+  invalidateReadCache(`quote_requests:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_quote_reqs_${businessId}`);
   return newRequest;
 }
 
@@ -4812,6 +4899,8 @@ export async function submitQuoteOffer(
   };
 
   await updateDoc(quoteRef, updatePayload);
+  invalidateReadCache(`quote_requests:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_quote_reqs_${businessId}`);
 
   const updatedReq: CustomQuoteRequest = {
     ...(quoteSnap.data() as CustomQuoteRequest),
@@ -4850,6 +4939,8 @@ export async function acceptQuotePayment(
   };
 
   await updateDoc(quoteRef, updatePayload);
+  invalidateReadCache(`quote_requests:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_quote_reqs_${businessId}`);
   return { ...current, ...updatePayload };
 }
 
@@ -4867,6 +4958,8 @@ export async function updateCustomQuoteRequest(
     updatedAt: Date.now(),
   });
   await updateDoc(quoteRef, cleanData);
+  invalidateReadCache(`quote_requests:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_quote_reqs_${businessId}`);
 }
 
 /**
@@ -4882,6 +4975,8 @@ export async function archiveCustomQuoteRequest(
     isArchived,
     updatedAt: Date.now(),
   });
+  invalidateReadCache(`quote_requests:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_quote_reqs_${businessId}`);
 }
 
 /**
@@ -4893,6 +4988,8 @@ export async function deleteCustomQuoteRequest(
 ): Promise<void> {
   const quoteRef = doc(db, 'businesses', businessId, 'quote_requests', requestId);
   await deleteDoc(quoteRef);
+  invalidateReadCache(`quote_requests:${businessId}`);
+  evictLocalCacheKeys(`storelly_cache_quote_reqs_${businessId}`);
 }
 
 /**
@@ -5259,6 +5356,7 @@ export async function createAffiliateProduct(
   const clean = sanitizeForFirestore(newItem);
   await setDoc(docRef, clean);
   invalidateReadCache(`affiliate:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
   return newItem;
 }
 
@@ -5277,6 +5375,7 @@ export async function updateAffiliateProduct(
   });
   await updateDoc(docRef, clean);
   invalidateReadCache(`affiliate:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 }
 
 /**
@@ -5285,6 +5384,7 @@ export async function updateAffiliateProduct(
 export async function deleteAffiliateProduct(businessId: string, itemId: string): Promise<void> {
   await deleteCreatorAsset(businessId, itemId, 'affiliate');
   invalidateReadCache(`affiliate:${businessId}`);
+  evictLocalCacheKeys(`storelly_store_cache_${businessId}`);
 }
 
 /**

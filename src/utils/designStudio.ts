@@ -171,9 +171,13 @@ export function resolveDesignStudio(business?: BusinessProfile | null): DesignSt
   const base = buildDefaultDesignStudio(business);
   const saved = business?.designStudio;
   if (!saved) return base;
+  const effectiveHeroBanner =
+    saved.heroBannerImage ||
+    (!saved.heroBannerComposition ? base.heroBannerImage : '');
   return {
     ...base,
     ...saved,
+    heroBannerImage: effectiveHeroBanner,
     primaryColor: isValidHexColor(saved.primaryColor) ? saved.primaryColor : base.primaryColor,
     secondaryColor: isValidHexColor(saved.secondaryColor) ? saved.secondaryColor : base.secondaryColor,
     backgroundColor: isValidHexColor(saved.backgroundColor) ? saved.backgroundColor : base.backgroundColor,

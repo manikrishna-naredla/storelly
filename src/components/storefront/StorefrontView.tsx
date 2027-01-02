@@ -21,6 +21,8 @@ import { useStorefrontCart } from '../../context/StorefrontCartContext';
 import { CurrencySwitcherPill } from '../common/CurrencySwitcherPill';
 import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
 import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
+import { BrandSocialIcon } from '../common/BrandSocialIcons';
+import { resolveReviewTemplate } from '../../utils/reviewTemplates';
 import { formatPrice, usePreferredCurrency } from '../../utils/currencyHelper';
 import { sortBioLinks } from '../../utils/bioLinkOrder';
 import {
@@ -605,7 +607,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       const activeCategories = sortVisibleCategories(fetchedCategories);
       const activeOffers = fetchedOffers.filter((o) => o.isActive);
       const publishedReviews = fetchedReviews
-        .filter((r) => r.status === 'published' || r.isApproved === true)
+        .filter(
+          (r) =>
+            r.status !== 'hidden' &&
+            r.status !== 'pending' &&
+            (r.status === 'published' || r.isApproved === true || !r.status)
+        )
         .sort((a, b) => {
           const featDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
           if (featDiff !== 0) return featDiff;
@@ -1014,7 +1021,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   className={`flex-1 md:flex-none min-h-[44px] px-5 py-2.5 text-white font-bold text-xs sm:text-sm ${designStudio?.buttonStyle ? designBtnRadiusClass : 'rounded-xl'} shadow-md transition flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 active:scale-95`}
                   style={{ backgroundColor: primaryThemeColor }}
                 >
-                  <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <BrandSocialIcon platform="whatsapp" className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" colored={false} />
                   <span>WhatsApp Now</span>
                 </a>
               )}
@@ -1966,6 +1973,24 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           </div>
                         )}
 
+                        {(() => {
+                          const rawGoogleUrl = String(
+                            business.googleReviewUrl || business.reviewsConfig?.googleReviewUrl || ''
+                          ).trim();
+                          if (!/^https?:\/\//i.test(rawGoogleUrl)) return null;
+                          return (
+                            <a
+                              href={rawGoogleUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[44px] px-4 py-2.5 rounded-[var(--r12)] bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[var(--shadow-xs)]"
+                            >
+                              <span>Review Us on Google</span>
+                              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600" />
+                            </a>
+                          );
+                        })()}
+
                         <button
                           type="button"
                           onClick={() => setIsReviewModalOpen(true)}
@@ -1999,80 +2024,160 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           Be the first to share your experience with {business.name}!
                         </p>
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                        {reviews.map((rev) => (
-                          <div
-                            key={rev.id}
-                            className={`p-5 rounded-[var(--r16)] bg-[var(--bg)] border space-y-3 shadow-[var(--shadow-xs)] hover:border-[var(--g500)] transition ${
-                              rev.isFeatured ? 'border-amber-300 ring-1 ring-amber-200/70' : 'border-[var(--border)]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-full bg-[var(--g100)] text-[var(--g700)] flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                                  {rev.customerName.charAt(0)}
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <h4 className="text-xs font-bold text-[var(--t1)] uppercase tracking-wide truncate">{rev.customerName}</h4>
-                                    {rev.isFeatured && (
-                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase tracking-wider">
-                                        Featured
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-[10px] text-[var(--t3)] font-medium block truncate">
-                                    {rev.cityOrTag ? `${rev.cityOrTag} • ` : ''}
-                                    {new Date(rev.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                                  </span>
-                                </div>
-                              </div>
+                    ) : (() => {
+                      const revTpl = resolveReviewTemplate(business.reviewSettings?.template);
+                      const revLayout = business.reviewSettings?.layout || 'grid';
+                      const containerCls =
+                        revLayout === 'carousel'
+                          ? 'flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory'
+                          : revLayout === 'masonry'
+                          ? 'columns-1 md:columns-2 lg:columns-3 gap-4 space-y-4'
+                          : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5';
 
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                {Array.from({ length: 5 }).map((_, i) => (
-                                  <Star key={i} className={`w-3 h-3 ${i < rev.rating ? 'fill-amber-400 text-amber-400' : 'fill-[var(--g200)] text-[var(--g200)]'}`} />
-                                ))}
-                              </div>
+                      return (
+                        <div className="space-y-4">
+                          {revLayout === 'badge' && (
+                            <div
+                              className="p-3.5 rounded-2xl border flex items-center justify-between gap-2 flex-wrap text-white"
+                              style={{
+                                backgroundColor: revTpl.accentColor,
+                                borderColor: revTpl.accentColor,
+                              }}
+                            >
+                              <span className="text-xs font-black">
+                                ★ {averageRating || '5.0'} Verified Trust Score • {reviews.length} Review{reviews.length === 1 ? '' : 's'}
+                              </span>
+                              <span className="text-[10px] font-bold uppercase tracking-wider opacity-90">
+                                {revTpl.name}
+                              </span>
                             </div>
+                          )}
+                          <div className={containerCls}>
+                            {reviews.map((rev) => (
+                              <div
+                                key={rev.id}
+                                style={{
+                                  backgroundColor: revTpl.cardBg,
+                                  borderColor: rev.isFeatured ? revTpl.featuredBorder : revTpl.cardBorder,
+                                  color: revTpl.cardText,
+                                }}
+                                className={`p-5 border space-y-3 shadow-[var(--shadow-xs)] transition ${revTpl.cardRadiusClass} ${
+                                  revLayout === 'carousel' ? 'min-w-[270px] max-w-[310px] shrink-0 snap-start' : ''
+                                } ${revLayout === 'masonry' ? 'break-inside-avoid' : ''}`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div
+                                      className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs uppercase shrink-0"
+                                      style={{ backgroundColor: revTpl.avatarBg, color: revTpl.avatarText }}
+                                    >
+                                      {rev.customerName.charAt(0)}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <h4 className="text-xs font-bold uppercase tracking-wide truncate" style={{ color: revTpl.cardText }}>
+                                          {rev.customerName}
+                                        </h4>
+                                        {rev.isFeatured && (
+                                          <span
+                                            className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider"
+                                            style={{ backgroundColor: revTpl.pillBg, color: revTpl.pillText }}
+                                          >
+                                            Featured
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="text-[10px] font-medium block truncate" style={{ color: revTpl.cardMuted }}>
+                                        {rev.cityOrTag ? `${rev.cityOrTag} • ` : ''}
+                                        {new Date(rev.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                                      </span>
+                                    </div>
+                                  </div>
 
-                            {rev.mediaType === 'audio' && rev.mediaUrl && (
-                              <div className="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
-                                  Voice Review{rev.mediaDuration ? ` (${rev.mediaDuration}s)` : ''}
-                                </span>
-                                <audio controls preload="metadata" src={rev.mediaUrl} className="w-full h-9" />
-                              </div>
-                            )}
-
-                            {rev.mediaType === 'video' && rev.mediaUrl && (
-                              <div className="rounded-xl overflow-hidden bg-slate-950 border border-[var(--border)]">
-                                <video
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                  src={rev.mediaUrl}
-                                  className="w-full max-h-56 object-cover"
-                                />
-                              </div>
-                            )}
-
-                            {rev.comment && (
-                              <p className="text-xs text-[var(--t2)] font-medium leading-relaxed italic">"{rev.comment}"</p>
-                            )}
-
-                            {rev.reply && (
-                              <div className="p-3 rounded-[var(--r8)] bg-[var(--card)] border border-[var(--border)] text-[11px] space-y-1 relative">
-                                <div className="text-[var(--g700)] font-bold text-[9px] uppercase tracking-wider">
-                                  Merchant Reply
+                                  {revTpl.trustpilotBlocks ? (
+                                    <div className="flex items-center gap-0.5 shrink-0">
+                                      {Array.from({ length: 5 }).map((_, i) => (
+                                        <span
+                                          key={i}
+                                          className="w-3.5 h-3.5 rounded-[2px] text-[8px] text-white flex items-center justify-center font-bold"
+                                          style={{ backgroundColor: i < rev.rating ? revTpl.starColor : '#CBD5E1' }}
+                                        >
+                                          ★
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-0.5 shrink-0">
+                                      {Array.from({ length: 5 }).map((_, i) => (
+                                        <Star
+                                          key={i}
+                                          className="w-3 h-3"
+                                          style={{
+                                            color: i < rev.rating ? revTpl.starColor : '#CBD5E1',
+                                            fill: i < rev.rating ? revTpl.starColor : '#CBD5E1',
+                                          }}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
-                                <p className="text-[var(--t2)] font-medium">{rev.reply}</p>
+
+                                {rev.mediaType === 'audio' && rev.mediaUrl && (
+                                  <div
+                                    className="p-2.5 rounded-xl border space-y-1"
+                                    style={{
+                                      backgroundColor: revTpl.isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC',
+                                      borderColor: revTpl.cardBorder,
+                                    }}
+                                  >
+                                    <span className="text-[10px] font-bold uppercase tracking-wider block" style={{ color: revTpl.pillText }}>
+                                      Voice Review{rev.mediaDuration ? ` (${rev.mediaDuration}s)` : ''}
+                                    </span>
+                                    <audio controls preload="metadata" src={rev.mediaUrl} className="w-full h-9" />
+                                  </div>
+                                )}
+
+                                {rev.mediaType === 'video' && rev.mediaUrl && (
+                                  <div className="rounded-xl overflow-hidden bg-slate-950 border" style={{ borderColor: revTpl.cardBorder }}>
+                                    <video
+                                      controls
+                                      playsInline
+                                      preload="metadata"
+                                      src={rev.mediaUrl}
+                                      className="w-full max-h-56 object-cover"
+                                    />
+                                  </div>
+                                )}
+
+                                {rev.comment && (
+                                  <p
+                                    className={`leading-relaxed ${revTpl.serifQuote ? 'font-serif italic text-sm' : 'text-xs font-medium italic'}`}
+                                    style={{ color: revTpl.cardText }}
+                                  >
+                                    &ldquo;{rev.comment}&rdquo;
+                                  </p>
+                                )}
+
+                                {rev.reply && (
+                                  <div
+                                    className="p-3 rounded-xl border text-[11px] space-y-1"
+                                    style={{
+                                      backgroundColor: revTpl.replyBg,
+                                      borderColor: revTpl.replyBorder,
+                                    }}
+                                  >
+                                    <div className="font-bold text-[9px] uppercase tracking-wider" style={{ color: revTpl.isDark ? revTpl.pillText : revTpl.accentColor }}>
+                                      Merchant Reply
+                                    </div>
+                                    <p className="font-medium" style={{ color: revTpl.cardMuted }}>{rev.reply}</p>
+                                  </div>
+                                )}
                               </div>
-                            )}
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    )}
+                        </div>
+                      );
+                    })()}
                   </section>
                 );
               }
@@ -2244,17 +2349,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           {business.description || business.bio || `${business.name} is a verified partner committed to providing high-quality offerings and exceptional customer service.`}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2.5 pt-2 border-t border-[var(--border)]">
-                        <div className="w-8 h-8 rounded-full bg-[var(--g100)] flex items-center justify-center text-[var(--t2)] hover:text-[var(--g600)] transition-colors cursor-pointer">
-                          <Globe className="w-3.5 h-3.5" />
-                        </div>
-                        <div className="w-8 h-8 rounded-full bg-[var(--g100)] flex items-center justify-center text-[var(--t2)] hover:text-[var(--g600)] transition-colors cursor-pointer">
-                          <Instagram className="w-3.5 h-3.5" />
-                        </div>
-                        <div className="w-8 h-8 rounded-full bg-[var(--g100)] flex items-center justify-center text-[var(--t2)] hover:text-[var(--g600)] transition-colors cursor-pointer">
-                          <Facebook className="w-3.5 h-3.5" />
-                        </div>
-                      </div>
+                      <PublicSocialContactBar
+                        business={business}
+                        isDark={false}
+                        primaryColor={primaryThemeColor}
+                        align="start"
+                        compact
+                        className="pt-2 border-t border-[var(--border)]"
+                      />
                     </div>
 
                     <div className="p-6 sm:p-7 rounded-[var(--r24)] bg-[var(--card)] border border-[var(--border)] shadow-[var(--shadow-xs)] space-y-5 flex flex-col justify-between">
@@ -2416,70 +2518,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
             <div className="flex flex-col items-center md:items-end gap-3">
               {/* Connected Social Channels */}
-              {(() => {
-                const socialsObj = normalizeSocialLinksToObject(business.socialLinks, business.socials);
-                const hasSocials = Object.keys(socialsObj).length > 0 || Boolean(business.whatsapp);
-                if (!hasSocials) return null;
-                return (
-                  <div className="flex items-center gap-2">
-                    {socialsObj.instagram && (
-                      <a
-                        href={socialsObj.instagram}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-pink-50 text-slate-600 hover:text-pink-600 flex items-center justify-center transition shadow-2xs"
-                        title="Instagram"
-                      >
-                        <Instagram className="w-4 h-4" />
-                      </a>
-                    )}
-                    {socialsObj.website && (
-                      <a
-                        href={socialsObj.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 flex items-center justify-center transition shadow-2xs"
-                        title="Website"
-                      >
-                        <Globe className="w-4 h-4" />
-                      </a>
-                    )}
-                    {socialsObj.youtube && (
-                      <a
-                        href={socialsObj.youtube}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 flex items-center justify-center transition shadow-2xs"
-                        title="YouTube"
-                      >
-                        <Youtube className="w-4 h-4" />
-                      </a>
-                    )}
-                    {socialsObj.twitter && (
-                      <a
-                        href={socialsObj.twitter}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-950 flex items-center justify-center transition shadow-2xs"
-                        title="Twitter / X"
-                      >
-                        <Twitter className="w-4 h-4" />
-                      </a>
-                    )}
-                    {business.whatsapp && (
-                      <a
-                        href={`https://wa.me/${business.whatsapp.replace(/[^0-9]/g, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-600 flex items-center justify-center transition shadow-2xs"
-                        title="WhatsApp"
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                      </a>
-                    )}
-                  </div>
-                );
-              })()}
+              <PublicSocialContactBar
+                business={business}
+                isDark={false}
+                primaryColor={primaryThemeColor}
+                align="end"
+                compact
+                className="justify-center md:justify-end"
+              />
 
               <div className="text-center md:text-right space-y-1">
                 <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">© {new Date().getFullYear()} {business.name}</p>

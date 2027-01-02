@@ -265,8 +265,30 @@ export interface BusinessProfile {
   trustCardSettings?: StoreTrustCardSettings;
   autoApproveReviews?: boolean;
   googleReviewUrl?: string;
+  reviewsConfig?: {
+    googleReviewUrl?: string;
+    bannerImage?: string;
+    showReviewFab?: boolean;
+    showGoogleFab?: boolean;
+    reviewFabLabel?: string;
+    googleFabLabel?: string;
+    [key: string]: any;
+  };
   reviewSettings?: {
     layout?: 'grid' | 'carousel' | 'masonry' | 'badge';
+    template?:
+      | 'classic_wall'
+      | 'dark_luxury'
+      | 'editorial_spotlight'
+      | 'warm_story'
+      | 'verified_strip'
+      | 'bento_mosaic'
+      | 'minimal_journal'
+      | 'media_stage';
+    showReviewFab?: boolean;
+    showGoogleFab?: boolean;
+    reviewFabLabel?: string;
+    googleFabLabel?: string;
     updatedAt?: number;
   };
   moduleThemeId?: string;

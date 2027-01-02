@@ -8,15 +8,11 @@ import {
   CreditCard,
   Download,
   ExternalLink,
-  Facebook,
   FileText,
-  Globe,
   Image as ImageIcon,
-  Instagram,
   Layers,
   Loader2,
   MapPin,
-  MessageCircle,
   Phone,
   PlayCircle,
   Printer,
@@ -24,11 +20,10 @@ import {
   ShieldCheck,
   Sparkles,
   Tag,
-  Twitter,
   UserCheck,
   X,
-  Youtube,
 } from 'lucide-react';
+import { BrandSocialIcon } from '../common/BrandSocialIcons';
 import type { BusinessProfile } from '../../types';
 import type {
   CoachingPdfItem,
@@ -48,6 +43,7 @@ import {
   resolveEffectiveBackgroundState,
 } from '../../utils/designStudio';
 import { resolveModuleThemeTokens } from '../../utils/moduleThemes';
+import { normalizeSocialLinksToObject } from '../../utils/profileHelper';
 import { PublicSocialContactBar } from '../common/PublicSocialContactBar';
 
 interface SpecializedPublicPageViewProps {
@@ -305,7 +301,8 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
     fallbackMaps?: string,
     onDarkSurface = false
   ) => {
-    const s = data.socialLinks || {};
+    const bizSocials = normalizeSocialLinksToObject(business.socialLinks, business.socials);
+    const s = { ...bizSocials, ...(data.socialLinks || {}) } as Record<string, string | undefined>;
     const waDigits = buildCleanPhoneDigits(
       s.whatsapp || fallbackPhone || business.whatsapp || business.phone
     );
@@ -313,25 +310,25 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
     const items: Array<{ label: string; href: string; icon: React.ReactNode }> = [];
 
     const ig = safeExternalUrl(s.instagram);
-    if (ig) items.push({ label: 'Instagram', href: ig, icon: <Instagram className="w-4 h-4" /> });
+    if (ig) items.push({ label: 'Instagram', href: ig, icon: <BrandSocialIcon platform="instagram" className="w-4 h-4 shrink-0" /> });
     const yt = safeExternalUrl(s.youtube);
-    if (yt) items.push({ label: 'YouTube', href: yt, icon: <Youtube className="w-4 h-4" /> });
+    if (yt) items.push({ label: 'YouTube', href: yt, icon: <BrandSocialIcon platform="youtube" className="w-4 h-4 shrink-0" /> });
     const fb = safeExternalUrl(s.facebook);
-    if (fb) items.push({ label: 'Facebook', href: fb, icon: <Facebook className="w-4 h-4" /> });
-    const tw = safeExternalUrl(s.twitter);
-    if (tw) items.push({ label: 'X', href: tw, icon: <Twitter className="w-4 h-4" /> });
+    if (fb) items.push({ label: 'Facebook', href: fb, icon: <BrandSocialIcon platform="facebook" className="w-4 h-4 shrink-0" /> });
+    const tw = safeExternalUrl(s.twitter || s.x);
+    if (tw) items.push({ label: 'X', href: tw, icon: <BrandSocialIcon platform="twitter" className="w-4 h-4 shrink-0" onDark={onDarkSurface} /> });
     if (waDigits) {
       items.push({
         label: 'WhatsApp',
         href: `https://wa.me/${waDigits}`,
-        icon: <MessageCircle className="w-4 h-4" />,
+        icon: <BrandSocialIcon platform="whatsapp" className="w-4 h-4 shrink-0" />,
       });
     }
     if (callDigits.length >= 10) {
       items.push({
         label: 'Call',
         href: `tel:${callDigits}`,
-        icon: <Phone className="w-4 h-4" />,
+        icon: <BrandSocialIcon platform="phone" className="w-4 h-4 shrink-0" />,
       });
     }
     const web = safeExternalUrl(s.website || fallbackMaps || business.locationUrl);
@@ -339,7 +336,7 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
       items.push({
         label: s.website ? 'Website' : 'Location',
         href: web,
-        icon: s.website ? <Globe className="w-4 h-4" /> : <MapPin className="w-4 h-4" />,
+        icon: <BrandSocialIcon platform={s.website ? 'website' : 'maps'} className="w-4 h-4 shrink-0" />,
       });
     }
 
@@ -564,7 +561,7 @@ const SpecializedPublicPageViewInner: React.FC<SpecializedPublicPageViewProps> =
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl text-sm font-semibold bg-white/15 backdrop-blur-md border border-white/30 text-white hover:bg-white/25 whitespace-nowrap"
                 >
-                  <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
+                  <BrandSocialIcon platform="whatsapp" size={16} onDark /> Chat on WhatsApp
                 </a>
               )}
               {videoLink && (

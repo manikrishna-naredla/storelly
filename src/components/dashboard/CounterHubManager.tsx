@@ -879,8 +879,8 @@ export const CounterHubManager: React.FC<CounterHubManagerProps> = ({
         isOpen={isDeleteModalOpen}
         title="Delete Counter Hub Setup?"
         message="This removes your saved Counter Hub configuration and pauses the /{slug}/hub page until you save again."
-        confirmLabel="Delete Hub Setup"
-        variant="danger"
+        confirmText="Delete Hub Setup"
+        isDestructive={true}
         onConfirm={handleDeleteHub}
         onCancel={() => setIsDeleteModalOpen(false)}
       />
